@@ -8,6 +8,23 @@ import type { Case } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { MovingTaka } from "./bits";
 
+/** What the officer has to do, because we do the rest. */
+function whatToDo(found: Case) {
+  if (found.only_reported) return "Nothing. We found no theft, so nothing is frozen.";
+  if (found.outcome === "RELEASE_REFUSED") return "Check the owner's papers, because we cannot. The bank's records alone do not prove where this money came from.";
+  if (found.run_over && !found.outcome) return "Nothing. This run is over.";
+  if (found.frozen_amount > 0 && found.unsure) return "Check the accounts we froze. If one owner is honest, open its Freeze step and tell us that the decision is wrong.";
+  return found.outcome ? "Nothing. This case is finished." : "Nothing yet. We are still following the money.";
+}
+
+/** "49,615 Tk at NEON, 35,000 Tk at DOEL": the freezes that this bank may see and that still hold money. */
+function whereFrozen(found: Case) {
+  const held = new Map<string, number>();
+  for (const freeze of found.freezes)
+    if (["Active", "Starting", "Under review"].includes(freeze.status)) held.set(freeze.bank, (held.get(freeze.bank) ?? 0) + freeze.amount);
+  return [...held].map(([bank, amount]) => `${taka(amount)} at ${bank}`).join(", ");
+}
+
 export const isForRelease = (found: Case) => found.outcome === "RELEASED" || found.outcome === "RELEASE_REFUSED";
 
 /** What matters first: what came of it, how much is saved, and how much is still at risk. */
@@ -52,6 +69,8 @@ export function Summary({ found }: { found: Case }) {
             <span className="font-semibold tabular-nums">{frozenShare(found)}% frozen</span>
           </div>
         )}
+
+        <p className="max-w-[85ch] text-pretty"><strong className="font-semibold">What you need to do:</strong> {whatToDo(found)}</p>
 
         {(found.unsure_reason || doubts.length > 0) && (
           <Alert variant="unsure">
@@ -99,7 +118,7 @@ function Figures({ found }: { found: Case }) {
       ) : (
         <>
           <Figure name="Stolen">{stolen ? <MovingTaka amount={stolen} /> : found.outcome ? "None found" : "Not known yet"}</Figure>
-          <Figure name="Frozen" className="text-frozen"><MovingTaka amount={found.frozen_amount} /></Figure>
+          <Figure name="Frozen" note={whereFrozen(found)} className="text-frozen"><MovingTaka amount={found.frozen_amount} /></Figure>
           {Boolean(stolen) && <Figure name="Not frozen" className={cn(notFrozen > 0 && "text-risk")}><MovingTaka amount={notFrozen} /></Figure>}
         </>
       )}
