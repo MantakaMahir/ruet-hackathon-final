@@ -229,6 +229,7 @@ def score_account(facts):
     innocent (dict)             the result of innocent_check()
     correction (dict)           a bank officer's correction that fits, from corrections.find_correction(), or None
     limited_view (bool)         the bank is not connected, so some records are hidden
+    bank (str)                  the account's bank, to name it in "unsure_about"
     unsure_about (list)         sentences to show on the case page
     """
     innocent = facts.get("innocent") or {}
@@ -260,7 +261,7 @@ def score_account(facts):
         caps.append((CORRECTION_CAP, "A bank officer said that this account is honest"))
     unsure = list(facts.get("unsure_about") or []) + list(innocent.get("unsure_about") or [])
     if facts.get("limited_view"):
-        unsure.insert(0, "This bank is not connected, so owner, balance and notes are hidden")
+        unsure.insert(0, f"{facts.get('bank') or 'This bank'} is not connected, so owner, balance and notes are hidden")
     return _score(points, caps, unsure)
 
 

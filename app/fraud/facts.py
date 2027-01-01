@@ -138,7 +138,7 @@ def account_facts(account, transfers, trace, now, account_scores=None, other_con
         "paid_by_suspect": any(scores.get(hop["from_account"], 0) >= FREEZE_BAR for hop in arrivals),
         "shop_like": is_shop_like(account, transfers),
         "innocent": innocent_check(account, transfers),
-        "limited_view": account["view"] == "LIMITED", "unsure_about": [],
+        "limited_view": account["view"] == "LIMITED", "bank": account.get("bank"), "unsure_about": [],
     }
     changed = account.get("sim_changed")
     if changed and now - datetime.fromisoformat(changed) <= timedelta(hours=72):

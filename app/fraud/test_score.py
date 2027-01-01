@@ -262,7 +262,7 @@ def test_limited_account_is_scored_but_marked_unsure():
     trace = trace_run(thefts, mine)
     score = score_account(account_facts(hidden, mine, trace, NOW))
     assert score.total >= 65
-    assert any("not connected" in text for text in score.unsure_about)
+    assert any(text.startswith("BANK1 is not connected") for text in score.unsure_about)  # the report names the bank
     assert any("could not check who" in text for text in score.unsure_about)
     assert trace.holdings["far"][0]["amount"] == 5000
 
