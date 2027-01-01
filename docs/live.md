@@ -69,8 +69,8 @@ The deploy script refuses every deploy after 4:00 PM on 1 January. After that we
 | `/health` gives `502` | The web service is down: `sudo systemctl restart golden-hour-web` |
 | The address does not answer at all | `sudo nginx -t && sudo systemctl restart nginx` |
 | The browser says the certificate is old | `sudo certbot renew`. It normally renews by itself |
-| The admin page shows a job as FAILED | Read its error, then restart the worker. It tries again while the run goes on |
-| The city was away | Nothing. The worker asks again every few seconds |
+| The admin page shows a job as FAILED | Read its error. While the run goes on, it gets new tries every 20 seconds |
+| The city was away, or answers with errors | Nothing. The worker asks again every few seconds |
 | The server is lost | Set up a new one (below) and restore the last backup |
 
 ## Back up and restore the database
@@ -86,6 +86,8 @@ sudo systemctl stop golden-hour-web golden-hour-worker && sudo -u postgres pg_re
 ```
 
 Copy the file to your own computer too: `scp bdix-vps:golden.dump .`
+
+Tried on the live server on 1 January at 12:07: a fresh backup restored into a spare database in 5 seconds, and all 7 tables we counted had the same number of rows (1,302 steps, 977 events, 118 cases). There is no automatic backup yet.
 
 ## Set up a new server
 
