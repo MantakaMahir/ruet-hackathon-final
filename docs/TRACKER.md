@@ -18,7 +18,7 @@ Status: TODO, DOING, DONE, BLOCKED. Ids in brackets point to `docs/question.md`.
 | Attack the spec with 3 agents | 9:30 | DONE, fixes made |
 | MA4 Spec and contract | 9:45 | DONE, frozen |
 | Bank rule choice, `choose_rule()` | 10:00 | DONE, 77 tests, no live run yet |
-| Gates, score, tracing, amounts [M12 M13] | 9:45 | DOING | `docs/SPEC.md`, `docs/CONTRACT.md` |
+| Gates, score, tracing, amounts [M12 M13] | 9:45 | DONE, 121 tests with the rules, no live run yet | `docs/SPEC.md`, `docs/CONTRACT.md` |
 | MA5 AI instructions (M1 to M13) | 10:15 | DONE, first version works live. Repeat after each score | `app/ai/` |
 | MA6 Judge us | 12:30 | TODO | 3 fixes |
 | MA7 Pitch, 4 minutes live plus 4 minutes of questions | 2:30 | TODO | `docs/pitch.md` |
