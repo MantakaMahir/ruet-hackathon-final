@@ -4,18 +4,24 @@ Tested at 09:50 on commit b064ec9, on a private local copy with sample data, and
 
 ## Open problems
 
+Updated at 09:58 on commit 05b607e.
+
 | # | Level | Owner | What happens | How to repeat it |
 | --- | --- | --- | --- | --- |
-| 1 | FIX, before the demo | Mantaka | The Documents page says "The rules we follow" and shows FC-02, "Emergency Directive 2", as **In force**. Its issuer may not make bank rules. The freeze code already refuses it, so only the page is wrong | Sign in, open Documents, find "Byte City Fraud Control Council". The page's `in_force` in `app/web/page_data.py` does not check the issuer. `document_problem()` in `rules.py` does |
-| 2 | FIX, decision needed | Mantaka | A caller who really paid an honest person, then calls it a trick, gets that person's money frozen. At Old Harbour Bank it is permanent. An ordinary personal account that gets the money first scores 65 even with no other warning sign: 50 as first receiver, and 15 because no record supports an innocent reason | Case 9 with the story changed to a trick. With 20,000 Tk at NEON, or 28,000 Tk at OHB, the freeze is permanent |
 | 3 | FIX, decision needed | Mantaka | If the AI cannot tell what the story is, a real theft stops at 64. Only NEON has temporary freezes, so at the other banks nothing is frozen. A later statement can repair this, but only if the AI reads that one well | Cases 6, 8 and 11 with the story set to UNKNOWN |
+| 5 | FIX, decision needed | Mantaka | Side effect of fixing number 2: if the thief uses an old, normal-looking account and the money is still there, the score stops at 64. Outside NEON nothing is frozen until the money moves | Cases 6 and 8 with the receiver opened in 2023 and 12 payments a month |
 | 4 | LATER | Mantaka | After signing out, a copied old sign-in cookie still works, for up to 12 hours | Copy the cookie, sign out, open /cases with the old cookie |
 
-**Care with number 2:** asking for an extra warning sign before every permanent freeze would also stop cases 6 and 8, where the money is still waiting in a new account. Run `python tests/run_cases.py` after any change to the points.
+## Fixed and tested again
+
+| # | What was wrong | Checked at 09:58 |
+| --- | --- | --- |
+| 1 | The Documents page showed FC-02, from an issuer that may not make rules, as in force | FC-02 is now "not in force", and real rules such as BC-M04 still are. Checked in the code, not on the live page |
+| 2 | A caller who really paid an honest person could get that person's money frozen for good | The same two tries now end with a temporary freeze at NEON and no freeze at OHB. All 12 cases still pass |
 
 ## Checked and working
 
-- 45 of 46 checks as BCB officer, NEON officer, waiting officer and admin. The one that failed is number 4
+- 45 of 46 checks as BCB officer, NEON officer, waiting officer and admin. The one that failed is number 4. These ran before the 09:52 changes
 - A bank cannot open, change or find another bank's case, message or notice. A hidden case looks the same as a missing one
 - Waiting and suspended officers see nothing, at once
 - Bangla, HTML in a message, empty and too long forms, wrong passwords
