@@ -1,4 +1,5 @@
 """A bank changed a rule during the run. The change counts for this run only."""
+from app.ai.checks import NOT_USED
 from app.fraud.rules import apply_rule_change
 from app.worker.database import db, one
 from app.worker.handle import change_freeze
@@ -28,9 +29,11 @@ async def change_freeze_later(run: RunState, job: dict) -> None:
 
 def keep_old_rules(run: RunState, document: dict, withdrawn: str) -> None:
     """A new document may only say what is different. For an action it gives no full rule for, the old
-    rule goes on under the new document's id. If that is not enough, the bank's answer will say so."""
+    rule goes on under the new document's id. If that is not enough, the bank's answer will say so.
+    An action whose new rule failed our checks gets no rule at all: we know that it changed, but not how."""
     cards = run.cards()
-    complete = {card["action"] for card in cards if card["source_id"] == document["id"] and card["effect"] == "ALLOWS"}
+    complete = {card["action"] for card in cards if card["source_id"] == document["id"]
+                and (card["effect"] == "ALLOWS" or any(text.startswith(NOT_USED) for text in card["conditions"]))}
     with db() as conn:
         for card in cards:
             if card["source_id"] == withdrawn and card["effect"] == "ALLOWS" and card["action"] not in complete:

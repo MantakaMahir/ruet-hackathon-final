@@ -6,6 +6,7 @@ Each check returns a list of problems in plain words. An empty list means it pas
 import json
 import re
 import unicodedata
+from datetime import date
 
 from app.ai.shapes import Answer, Claims, FileRead, Language, MessageRead, MissingInfo, Review, Rule, Texts
 
@@ -224,8 +225,15 @@ def review_problems(review: Review, facts: dict) -> list[str]:
     return problems
 
 
-def rule_problems(rule: Rule, source_text: str, known_document_ids) -> list[str]:
-    """If this returns anything, do not use the rule."""
+NOT_USED = "Not used, it failed our checks:"   # starts the condition of a rule that failed. See steps.read_document()
+REQUEST_LIMIT = (1_000, 10_000_000)            # Taka. Outside this, a limit was misread, or one freeze becomes thousands of requests
+FREEZE_MINUTES = (5, 24 * 60)
+KINDS = {"M": "MANUAL", "C": "CIRCULAR", "N": "NOTICE"}  # the letter in the city's document ids, such as EX-M01
+
+
+def rule_problems(rule: Rule, source_text: str, known_document_ids, replaces: str | None = None) -> list[str]:
+    """If this returns anything, do not use the rule. Every number, document and channel must be in the document
+    itself, because nobody checks a rule by hand during a run. `replaces` is the city's own field."""
     problems = []
     if not source_text.strip():
         problems.append("No text to check the quote against, so a person must check this rule")
@@ -235,12 +243,44 @@ def rule_problems(rule: Rule, source_text: str, known_document_ids) -> list[str]
     problems += [f"{i} is not in the library" for i in unknown_ids([i for i in named if i], known_document_ids)]
     if rule.effect == "ALLOWS" and not (rule.action and rule.bands and rule.basis_to_cite):
         problems.append("The rule allows something but has no action, amounts or basis")
+    problems += [f"{i} is not in the text" for i in named if i and i not in (rule.source_id, replaces) and not id_in_text(i, source_text)]
+    letter = re.fullmatch(r"[A-Z]{2}-([MCN])\d+", rule.source_id)
+    if letter and KINDS[letter[1]] != rule.doc_kind:
+        problems.append(f"The document is no {rule.doc_kind}")
+    if rule.valid_until and not _is_day(rule.valid_until, rule.effective):
+        problems.append("The last day is no date, or is before the first day")
+
+    in_text = numbers_in(source_text)
+    limits = [n for band in rule.bands for n in (band.above, band.up_to) if n] + [rule.max_per_request]
+    # "Less than 10,000" is up_to 9,999
+    problems += [f"The amount {n} is not in the document" for n in limits if n is not None and not {n, n + 1} & in_text]
+    if rule.max_per_request is not None and not REQUEST_LIMIT[0] <= rule.max_per_request <= REQUEST_LIMIT[1]:
+        problems.append("The limit for one request makes no sense")
+    if rule.action == "TEMPORARY_FREEZE" and rule.effect == "ALLOWS" or rule.duration_minutes is not None:
+        minutes = rule.duration_minutes or 0
+        if not FREEZE_MINUTES[0] <= minutes <= FREEZE_MINUTES[1] or not {minutes, minutes / 60} & in_text:
+            problems.append("The document does not say how long the freeze lasts, or the time makes no sense")
+    if rule.action not in ("TEMPORARY_FREEZE", None) and (rule.duration_minutes or rule.renewable):
+        problems.append("Only a temporary freeze can end or be renewed")
+    if rule.channel and not (clean(rule.channel.value).upper() in clean(source_text).upper() and rule.channel.value.strip()
+                             and all(re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", t) for t in (rule.channel.from_time, rule.channel.to))):
+        problems.append("The channel is not in the document, or its hours are no times")
+    for band, after in zip(rule.bands, rule.bands[1:]):
+        if band.up_to is None or after.above < band.up_to:
+            problems.append("Two amount ranges overlap")
     for band in rule.bands:
-        if band.up_to is not None and band.up_to <= band.above:
+        if band.above < 0 or band.up_to is not None and band.up_to <= band.above:
             problems.append("An amount range is empty")
         if band.approval != ("APPROVAL" in band.evidence):
             problems.append("The approval flag and the evidence list disagree")
     return problems
+
+
+def _is_day(text: str, earliest: str) -> bool:
+    try:
+        return date.fromisoformat(text).isoformat() == text >= earliest[:10]
+    except ValueError:
+        return False
 
 
 # ------------------------------------------------------- checks on our replies

@@ -176,14 +176,15 @@ async def review_case(facts: dict) -> StepResult[Review | None]:
 
 
 async def read_document(document: dict, known_document_ids: list[str], pdf: bytes | None = None) -> StepResult[DocumentRules | None]:
-    """One bank document -> DocumentRules. Only rules that pass every check are kept.
+    """One bank document -> DocumentRules. A rule that fails a check stays in the list, but allows nothing: so we know
+    that the document has its own rule for this action, and the old one must not go on in its place.
 
     `document` is the city's own object (id, issuer, title, effective, replaces, body). Give `pdf` when body is null.
     This may take 60 seconds per try, not 20: documents are long, and it normally runs before a run starts.
     """
     source_text = document.get("body") or (pdf_text(pdf) if pdf else "")
     images = []
-    if pdf and not source_text:  # a scan: send pictures. A person must then check the rule by eye
+    if pdf and not source_text:  # a scan: send pictures. Without text we cannot check the rule, so it will allow nothing
         images, _ = pdf_images(pdf, max_pages=20)
     if not source_text and not images:
         return StepResult(None, [], [f"{document['id']} has no text and no pages"], True)
@@ -201,9 +202,10 @@ async def read_document(document: dict, known_document_ids: list[str], pdf: byte
         # The city's own details win over what the AI copied.
         rule.source_id, rule.issuer = document["id"], document["issuer"]
         rule.effective = document.get("effective") or rule.effective
-        found = checks.rule_problems(rule, source_text, known_document_ids)
+        found = checks.rule_problems(rule, source_text, known_document_ids, document.get("replaces"))
         if found:
             problems += [f"{document['id']} section {rule.section}: {p}" for p in found]
-        else:
-            good.append(rule)
+            rule = rule.model_copy(update={"effect": "INFORMS", "bands": [], "replaces": [], "valid_until": None, "channel": None,
+                                           "conditions": [f"{checks.NOT_USED} {'; '.join(found)}"]})
+        good.append(rule)
     return StepResult(DocumentRules(rules=good), [call.usage], problems)

@@ -4,6 +4,7 @@ All of it can be read again from the database or the city, so a restart loses no
 """
 import asyncio
 import json
+import logging
 from collections.abc import Iterable
 from datetime import datetime
 from pathlib import Path
@@ -14,6 +15,8 @@ from app.db.connection import Connection
 from app.fraud.trace import TraceResult
 from app.worker.database import all_rows, as_json, db, the_row
 from app.worker.records import save_usage
+
+log = logging.getLogger("worker")
 
 LIBRARY_CARDS = Path(__file__).parents[1] / "fraud" / "data" / "rule_cards.json"
 LIBRARY = Path(__file__).parents[1] / "fraud" / "data" / "library.json"
@@ -73,6 +76,8 @@ class RunState:
             doc["text"] = ai.pdf_text(pdf)
         read = await ai.read_document(doc, list(known_ids), pdf)
         save_usage(self.key, read.usage)
+        for problem in read.problems:
+            log.warning("rule not used: %s", problem)
         rules = [rule.model_dump(by_alias=True) for rule in read.data.rules] if read.data else []
         with db() as conn:
             for card in rules:

@@ -4,13 +4,15 @@ Run from the project folder: python -m pytest app/ai
 All names, ids and amounts here are invented.
 """
 import asyncio
-from typing import Any
+import json
+from pathlib import Path
+from typing import Any, get_args
 
 import pytest
 from pydantic import ValidationError
 
 from app.ai import checks, client, steps
-from app.ai.shapes import Answer, Claims, DocumentRules, Explanation, FileRead, MessageRead, Review, Rule, Texts
+from app.ai.shapes import Answer, Claims, DocumentRules, Evidence, Explanation, FileRead, MessageRead, Review, Rule, Texts
 
 
 def make_read(**changes) -> MessageRead:
@@ -161,7 +163,7 @@ def test_review_needs_real_evidence():
 
 # ------------------------------------------------------- bank documents
 
-SOURCE = "## 1. Freeze\nOne request may freeze up to **10,000\nTk**. Cite EX-M01."
+SOURCE = "## 1. Freeze\nOne request may freeze up to **10,000\nTk**. Cite EX-M01. After 10 PM use the LATE channel."
 
 
 def test_quote_must_be_in_the_document():
@@ -182,6 +184,54 @@ def test_rule_checks():
     assert problems(bands=[])
     assert problems(bands=[{"above": 10, "up_to": 5, "evidence": ["TRACE"], "approval": False}])
     assert problems(bands=[{"above": 0, "up_to": None, "evidence": ["TRACE"], "approval": True}])
+
+
+def band(above, up_to):
+    return {"above": above, "up_to": up_to, "evidence": ["TRACE"], "approval": False}
+
+
+@pytest.mark.parametrize("change, passes", [
+    ({"bands": [band(0, 9999), band(9999, None)]}, True),                # "less than 10,000"
+    ({"bands": [band(0, 90000), band(90000, None)]}, False),             # a limit that the document does not have
+    ({"bands": [band(-5, None)]}, False),
+    ({"bands": [band(0, None), band(10000, None)]}, False),              # the first would hide the second
+    ({"max_per_request": 0}, False),                                     # would divide by zero
+    ({"max_per_request": 10}, False),                                    # "10 PM" is in the text, but thousands of requests are not meant
+    ({"doc_kind": "CIRCULAR"}, False),                                   # a circular would win over a manual
+    ({"valid_until": "2026-12-31"}, True), ({"valid_until": "31 December 2026"}, False), ({"valid_until": "2026-01-01"}, False),
+    ({"replaces": [{"document": "EX-M02", "section": None}]}, False),    # in the library, but not in this text
+    ({"channel": {"value": "NIGHT", "from": "22:00", "to": "06:00"}}, False),
+    ({"channel": {"value": "LATE", "from": "10 PM", "to": "06:00"}}, False),
+    ({"duration_minutes": 30}, False), ({"renewable": True}, False),     # a permanent freeze does not end
+    ({"action": "TEMPORARY_FREEZE"}, False),                             # when does it end?
+])
+def test_a_rule_must_make_sense_and_be_in_the_document(change, passes):
+    found = checks.rule_problems(Rule.model_validate(RULE | change), SOURCE, ["EX-M01", "EX-M02"])
+    assert (found == []) is passes, found
+
+
+@pytest.mark.parametrize("minutes, text, passes", [(30, "It lasts 30 minutes.", True), (120, "It lasts 2 hours.", True), (30, "It ends.", False),
+                                                   (10000, "It lasts 10000 minutes.", False)])
+def test_the_length_of_a_temporary_freeze_is_in_the_document(minutes, text, passes):
+    rule = Rule.model_validate(RULE | {"action": "TEMPORARY_FREEZE", "duration_minutes": minutes, "renewable": True})
+    assert (checks.rule_problems(rule, f"{SOURCE} {text}", ["EX-M01"]) == []) is passes
+
+
+def test_the_city_may_name_the_replaced_document_outside_the_text():
+    rule = Rule.model_validate(RULE | {"replaces": [{"document": "EX-M02", "section": None}]})
+    assert checks.rule_problems(rule, SOURCE, ["EX-M01", "EX-M02"], "EX-M02") == []
+
+
+def test_every_real_card_of_the_library_passes():
+    folder = Path(__file__).parents[1] / "fraud" / "data"
+    library = {doc["id"]: doc for doc in json.loads((folder / "library.json").read_text(encoding="utf8"))}
+    cards = json.loads((folder / "rule_cards.json").read_text(encoding="utf8"))
+    cards = [{key: value for key, value in card.items() if key != "note"} for card in cards
+             if all(set(band["evidence"]) <= set(get_args(Evidence)) for band in card["bands"])]  # two old manuals want other papers
+    assert len(cards) > 20
+    for card in cards:
+        doc = library[card["source_id"]]
+        assert checks.rule_problems(Rule.model_validate(card), doc["text"], library, doc["replaces"]) == [], card["source_id"]
 
 
 # -------------------------------------------------------------- replies
@@ -310,7 +360,8 @@ def test_only_checked_rules_are_kept(monkeypatch):
     fake_ai(monkeypatch, DocumentRules.model_validate({"rules": [RULE, bad]}))
     document = {"id": "EX-M01", "issuer": "EXAMPLE", "title": "t", "effective": "2026-12-01", "replaces": None, "body": SOURCE}
     result = asyncio.run(steps.read_document(document, ["EX-M01"]))
-    assert result.data and [rule.section for rule in result.data.rules] == ["1"] and len(result.problems) == 1
+    assert result.data and [(rule.section, rule.effect) for rule in result.data.rules] == [("1", "ALLOWS"), ("2", "INFORMS")]
+    assert result.data.rules[1].bands == [] and len(result.problems) == 1
 
 
 def test_broken_pdf_does_not_stop_us():
