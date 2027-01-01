@@ -33,12 +33,12 @@ Nothing else is needed. After a start, the worker continues its unfinished work 
 | Officer corrections | Not built. Do not claim it | - |
 | Private logs | Not proven yet | Search the logs of both services for the victim's phone number: `sudo journalctl -u golden-hour-web -u golden-hour-worker \| grep "<number>"`. It should find nothing |
 
-Private logs: a search at 9:49 found no phone number in 584 log lines. But no event had contained one yet, so search again after a run that has phone numbers.
+Private logs: a search at 9:47 found no phone number in 584 log lines. But no event had contained one yet, so search again after a run that has phone numbers.
 
 ## Before we press submit
 
 - [ ] Team name and reference are filled in
-- [ ] The organisers can open the repository. At 9:46 it was still private
+- [ ] The organisers can open the repository. At 9:45 it was still private
 - [ ] The admin, BCB and NEON logins work on the live link
 - [ ] The Evaluator address and key are set and tested: [live.md](live.md)
 - [ ] `/health` looks healthy
