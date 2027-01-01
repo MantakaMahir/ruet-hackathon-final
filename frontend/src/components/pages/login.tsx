@@ -34,7 +34,6 @@ export function LoginPage() {
         <SendProblem problem={problem} />
         <Button type="submit" disabled={busy}>Sign in</Button>
       </form>
-      {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
       <p className="border-t pt-5 text-muted-foreground">New here? <a className="link" href="/signup">Sign up for your bank</a></p>
     </Door>
   );
