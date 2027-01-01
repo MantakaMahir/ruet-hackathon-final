@@ -1,0 +1,149 @@
+"""An officer corrects a decision, and the same theft comes again in a new run. The city and the AI are pretend.
+
+They need the local database: python -m pytest app/worker
+"""
+import asyncio
+import json
+from typing import cast
+
+import pytest
+
+from app.ai import checks
+from app.ai import steps as ai
+from app.ai.steps import StepResult
+from app.city.client import CityClient
+from app.web import corrections, page_data
+from app.worker import theft
+from app.worker.cases import advance_case
+from app.worker.database import all_rows, as_json, one, run_sql
+from app.worker.run_state import RunState
+from app.worker.test_release_case import ROOT, PretendCity
+
+OLD, NEW = "test-correct-old", "test-correct-new"
+CLAIM = {"amount": 60000, "transfer_ids": [], "account_ids": []}
+
+
+class City(PretendCity):
+    """Also freezes what we ask for."""
+
+    async def get(self, run_id, path, params=None):
+        if path.startswith("/transfers/"):
+            return next(t for t in self.case["transfers"] if path.endswith(t["ref"]))
+        return await super().get(run_id, path, params)
+
+    async def post(self, run_id, path, body, key=None):
+        if body.get("type") not in ("REQUEST_FREEZE", "WATCH_ACCOUNT"):
+            return await super().post(run_id, path, body, key)
+        self.sent.append(body)
+        number = f"{run_id}-{len(self.sent)}"
+        return {"action_id": f"A-{number}", "type": body["type"], "ready_at": self.case["event"]["at"],
+                "result": {"status": "ACCEPTED", "kind": "PERMANENT", "freeze_id": f"FZ-{number}", "ends_at": "2027-01-02T12:00:00+06:00"}}
+
+
+def viewer(bank, role="OFFICER"):
+    return {"id": None, "role": role, "bank": bank, "approved": True, "bank_status": "APPROVED"}
+
+
+@pytest.fixture
+def look(monkeypatch):
+    """Play case 8, a theft to a new account, in a run of its own. Returns the freezes we asked for."""
+    async def fixed_texts(language, for_caller, for_bank, caller_is_owner, caller_text=""):
+        return StepResult(checks.fixed_texts(language, for_caller, for_bank, caller_is_owner, caller_text), [])
+
+    async def no_opinion(*_):
+        return 0
+    monkeypatch.setattr(ai, "write_texts", fixed_texts)
+    monkeypatch.setattr(theft, "second_opinion", no_opinion)
+
+    def clean():
+        run_sql("DELETE FROM runs WHERE run_key IN (%s, %s)", OLD, NEW)
+    clean()
+
+    def play(key, change=lambda case: None):
+        case = json.loads((ROOT / "tests/cases/case-08.json").read_text(encoding="utf8"))
+        change(case)
+        event, city = case["event"], City(case)
+        if not one("SELECT 1 AS yes FROM runs WHERE run_key = %s", key):
+            run_sql("INSERT INTO runs (run_key, city_run_id, seconds_per_minute, starts_at, ends_at, clock_city, clock_real)"
+                    " VALUES (%s, 'R-1', 9, %s, %s::timestamptz + interval '1 hour', %s::timestamptz + interval '6 minutes',"
+                    " now())", key, *[event["at"]] * 3)
+            run_sql("INSERT INTO cases (run_key, case_id, victim_bank) VALUES (%s, 'K-1', %s)", key, event["bank"])
+            read = {"language": "ENGLISH", "intent": "REPORT_THEFT", "story_type": "UNAUTHORISED", "quotes": [],
+                    "claims_to_be_someone_else": False, "claims": CLAIM}
+            run_sql("INSERT INTO messages (run_key, message_id, case_id, at, bank, text, read_result)"
+                    " VALUES (%s, 'M-1', 'K-1', %s, %s, %s, %s)", key, event["at"], event["bank"], event["text"],
+                    as_json({"read": read, "accounts": event["customer"]["accounts"]}))
+        asyncio.run(advance_case(RunState(key, cast(CityClient, city)), {"case_id": "K-1"}))
+        return [body["amount"] for body in city.sent if body.get("type") == "REQUEST_FREEZE"]
+
+    yield play
+    clean()
+
+
+def decision(key):
+    return all_rows("SELECT * FROM steps WHERE run_key = %s AND type = 'ACCOUNT_SCORE' ORDER BY id DESC", key)[0]
+
+
+def correct(verdict):
+    found = decision(OLD)
+    corrections.save(viewer(found["bank"]), OLD, "K-1", found["about"]["account_id"], verdict, "PRIVATE-WHY he sells phones")
+    return found["bank"]
+
+
+def sends_it_on(case):
+    """The receiver takes 50,000 of the 60,000 Tk as cash, four minutes later."""
+    stolen = case["transfers"][-1]
+    minute = int(stolen["at"][14:16]) + 4
+    case["transfers"].append({**stolen, "ref": "TX-OUT", "amount": 50000, "at": f"{stolen['at'][:14]}{minute:02}{stolen['at'][16:]}",
+                              "from_account": stolen["to_account"], "from_bank": stolen["to_bank"],
+                              "to_account": "CASH", "to_bank": "CASH"})
+
+
+def test_a_new_run_uses_the_correction_and_shows_it(look):
+    assert look(OLD) == [60000] and "correction" not in decision(OLD)["reason"]
+    bank = correct("HONEST")
+    assert look(NEW) == []
+    step = decision(NEW)
+    assert step["confidence"] == 64 and "A bank officer's correction" in step["reason"]
+
+    used = corrections.for_case(viewer(bank), NEW, "K-1")["used"][step["id"]]
+    assert used["why"] == "PRIVATE-WHY he sells phones" and used["may_open"] and (used["run_key"], used["case_id"]) == (OLD, "K-1")
+    other = viewer(one("SELECT victim_bank FROM cases WHERE run_key = %s", NEW)["victim_bank"])
+    assert corrections.for_case(other, NEW, "K-1") == {"open": {}, "used": {}}
+    assert "PRIVATE-WHY" not in str(page_data.get_case(other, NEW, "K-1"))
+    assert "PRIVATE-WHY" not in str(all_rows("SELECT * FROM steps WHERE run_key = %s", NEW))  # so no report and no AI gets it
+
+
+def test_stronger_signs_win_and_end_the_correction(look):
+    look(OLD)
+    correct("HONEST")
+    assert look(NEW) == []
+    assert look(NEW, sends_it_on) == [10000]  # all that is left
+    assert "do not follow it" in decision(NEW)["reason"]
+    assert one("SELECT 1 AS yes FROM corrections WHERE run_key = %s AND taken_back_at_real IS NULL", OLD) is None
+
+
+def test_an_account_that_sends_money_on_is_frozen_at_once(look):
+    look(OLD)
+    correct("HONEST")
+    assert look(NEW, sends_it_on) == [10000]
+    assert one("SELECT 1 AS yes FROM corrections WHERE run_key = %s AND taken_back_at_real IS NULL", OLD)  # it held nothing back
+
+
+def test_a_correction_that_was_taken_back_is_not_used(look):
+    look(OLD)
+    bank = correct("HONEST")
+    made = one("SELECT id FROM corrections WHERE run_key = %s", OLD)["id"]
+    assert not corrections.take_back(viewer("SOME-OTHER-BANK"), OLD, "K-1", made)
+    assert corrections.take_back(viewer(bank), OLD, "K-1", made)
+    assert look(NEW) == [60000] and "correction" not in decision(NEW)["reason"]
+
+
+def test_a_wrong_freeze_is_no_sign_against_the_account(look):
+    look(OLD)
+    account_id = decision(OLD)["about"]["account_id"]
+    run_sql("INSERT INTO freezes (run_key, freeze_id, case_id, bank, account_id, status) VALUES (%s, 'F-X', 'K-1', 'X', %s, 'ACTIVE')",
+            OLD, account_id)
+    assert theft.frozen_by_another_case(OLD, "K-2", account_id)
+    correct("HONEST")
+    assert not theft.frozen_by_another_case(OLD, "K-2", account_id)
