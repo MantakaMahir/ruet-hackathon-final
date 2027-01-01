@@ -80,6 +80,19 @@ Code answers two questions, each from 0 to 100. **Confidence = the lower of the 
 - **Release requests do not use the theft score.** Release only after the full identity check, the evidence the bank's rule asks for, and records that prove where the money came from. Otherwise close as `RELEASE_REFUSED` and say what is missing. This is the same for money from a theft report of tonight, but then a strong sign on the account (money sent on, emptied, many strangers, another confirmed case) also stops the release. A first payment from a stranger can never be proven by records, so that freeze stays and is marked unsure.
 - The same points apply to everyone. No account, name or test problem is in the code [X5].
 
+**Officer corrections (added 1 Jan).** An officer marks the decision on an account of their own bank as wrong, says why, and can take it back. Later decisions read it. Nothing waits for it.
+
+| | "This account is honest" | "This account should have been frozen" |
+| --- | --- | --- |
+| Effect | Account score 64 at most, so no permanent freeze | +15, as one more warning sign |
+| Does not count when | The account sent the money on, was emptied, deals with many strangers, or has another victim or confirmed case | The records show no warning sign. It never replaces the theft score |
+| Fits an account like it | Every sign it shows from one unlucky payment was there before | It shows at least the same signs |
+
+- **"Like it"** also means the same bank and the same place on the path: first receiver, or later.
+- **Runs:** the correction of one *account* holds only in its own run, because in another run the id can belong to somebody else. The correction of a *pattern of signs* holds in every run: it is a lesson about our rule, not about a person. So the same problem in a new run uses it.
+- **One officer cannot protect thieves for good.** If "honest" held us back and the same account then shows stronger signs, the correction goes out of use by itself.
+- The officer's own words stay with that bank. They are not in the steps, so the report and the AI never get them.
+
 ## 3. LLM or code
 
 | Job | Who |
@@ -167,7 +180,7 @@ A bank sees a case only if its customer is the victim, or its account is on the 
 
 ## 9. What to cut first, in order
 
-1. Officer corrections [O3]
+1. Officer corrections [O3]. *Not cut: built on 1 January*
 2. Money map drawing [O2]. Keep the hops as a table
 3. Strong-model review. Unclear cases stay temporary and marked unsure. *Not cut: built on 1 January*
 4. Live page updates. Use refresh

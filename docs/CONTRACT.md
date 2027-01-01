@@ -65,6 +65,7 @@ Passwords are hashed. Phone numbers and one-time codes are never logged, and nev
 | `GET /admin` | Admin | Banks, activity, failures, cost |
 | `POST /admin/banks/{bank}/approve`, `/suspend`, `POST /admin/users/{id}/approve` | Admin | Checked again on every request, so suspending works at once |
 | `GET /cases`, `GET /cases/{run_key}/{case_id}` | Admin, approved officer | List and one case |
+| `POST /cases/{run_key}/{case_id}/corrections`, `/corrections/{id}/take-back` | Admin, approved officer | Mark a decision as wrong, or take that back. Only accounts of the own bank |
 | `GET /messages` | Admin, approved officer | Every message and our reply, also those without a case. Own customers only |
 | `GET /notices`, `POST /notices`, `/notices/{id}`, `/notices/{id}/delete` | Approved officer | Own bank only |
 | `GET /documents` | Admin, approved officer | Read only |
