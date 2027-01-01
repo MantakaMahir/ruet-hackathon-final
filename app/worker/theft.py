@@ -95,20 +95,7 @@ async def advance(run: RunState, case: dict) -> float | None:
         choice = not_twice(run.key, case_id, account_id, decide(theft, account_score))
         here = sum(lot["amount"] for lot in trace.holdings.get(account_id, []) if lot["case_id"] == case_id)
         small = here < SMALL_PART * match["total"]  # a freeze would hurt the receiver more than it saves
-        if not here:
-            title = "Money passed through"
-        elif small:
-            title = "Too little left to freeze:"
-        else:
-            title = {"TEMPORARY_OR_WATCH": "Freeze for now, or watch:", "REFUSE": "Do not freeze:"}.get(
-                choice["action"], f"{choice['action'].replace('_', ' ').capitalize()}:")
-        record_step(run.key, case_id, "ACCOUNT_SCORE", f"{title} {account_id}",
-                    bank=account["bank"], confidence=choice["confidence"], points=account_score.points,
-                    reason=f"{choice['reason']} {score.signs_in_words(facts)} Stolen money here now: {here:,} Tk."
-                           f" Innocent explanation: {facts['innocent']['explanation']}{correction_sentence(facts)}",
-                    shared_text=f"{here:,} Tk of the reported money is in an account at {account['bank']}.",
-                    evidence=[hop["transfer_ref"] for hop in arrived],
-                    unsure_about=account_score.unsure_about + weak_sign(choice, facts), about=about_decision(account_id, facts))
+        record_account(run, case_id, account, facts, account_score, choice, here, small, [hop["transfer_ref"] for hop in arrived])
         if choice["action"] == "FREEZE":
             certain.add(account_id)
         if not small and score.ASK_BAR <= choice["confidence"] < score.FREEZE_BAR and review_can_change(theft, account_score):
@@ -171,6 +158,25 @@ def not_twice(run_key: str, case_id: str, account_id: str, choice: dict) -> dict
         return {"action": "REFUSE", "confidence": 0,
                 "reason": "The owner proved where this money came from, and we lifted the freeze."}
     return choice
+
+
+def record_account(run: RunState, case_id: str, account: dict, facts: dict, account_score: score.Score, choice: dict,
+                   here: int, small: bool, arrived: list[str]) -> None:
+    """Write down what we decided about one account on the trail, and why."""
+    if not here:
+        title = "Money passed through"
+    elif small:
+        title = "Too little left to freeze:"
+    else:
+        title = {"TEMPORARY_OR_WATCH": "Freeze for now, or watch:", "REFUSE": "Do not freeze:"}.get(
+            choice["action"], f"{choice['action'].replace('_', ' ').capitalize()}:")
+    record_step(run.key, case_id, "ACCOUNT_SCORE", f"{title} {account['account_id']}",
+                bank=account["bank"], confidence=choice["confidence"], points=account_score.points,
+                reason=f"{choice['reason']} {score.signs_in_words(facts)} Stolen money here now: {here:,} Tk."
+                       f" Innocent explanation: {facts['innocent']['explanation']}{correction_sentence(facts)}",
+                shared_text=f"{here:,} Tk of the reported money is in an account at {account['bank']}.",
+                evidence=arrived, unsure_about=account_score.unsure_about + weak_sign(choice, facts),
+                about=about_decision(account["account_id"], facts))
 
 
 def weak_sign(choice: dict, facts: dict) -> list[str]:
