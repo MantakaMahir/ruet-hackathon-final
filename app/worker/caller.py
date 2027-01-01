@@ -61,15 +61,17 @@ async def read_answers(run: RunState, case_id: str) -> bool:
     """Let the AI read new answers and files of the caller. True if there was something new."""
     new = all_rows("SELECT * FROM evidence WHERE run_key = %s AND case_id = %s AND NOT read_result ? 'read'"
                    " AND (kind = 'FILE' OR kind = 'STATEMENT' AND read_result ->> 'text' <> '')", run.key, case_id)
+    something_new = False
     for row in new:
         if row["kind"] == "FILE":
-            await read_file(run, row["evidence_id"])
+            something_new |= await read_file(run, row["evidence_id"])
             continue
+        something_new = True
         step = await ai.read_message(row["read_result"]["text"])
         save_usage(run.key, step.usage, case_id)
         run_sql("UPDATE evidence SET read_result = read_result || %s WHERE run_key = %s AND evidence_id = %s",
                 as_json({"read": step.data.model_dump()}), run.key, row["evidence_id"])
-    return bool(new)
+    return something_new
 
 
 def files(run_key: str, case_id: str) -> list[dict]:

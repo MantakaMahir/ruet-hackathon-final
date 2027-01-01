@@ -125,9 +125,7 @@ async def advance(run: RunState, case: dict) -> float | None:
     # The freezes are on their way, so there is time to read files such as a police report.
     new = all_rows("SELECT evidence_id FROM evidence WHERE run_key = %s AND case_id = %s AND kind = 'FILE'"
                    " AND NOT read_result ? 'read'", run.key, case_id)
-    for file in new:
-        await read_file(run, file["evidence_id"])
-    if new:
+    if any([await read_file(run, file["evidence_id"]) for file in new]):
         return 0  # look again, now with what the files say
     await confirm_temporary(run, case_id, certain)
     save_results(run, case_id)

@@ -4,7 +4,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.worker import caller, theft
+from app.city.client import BankDown
+from app.worker import caller, files, theft
 
 FREEZE = {"freeze_id": "FZ-1", "account_id": "NB-1", "bank": "NEON", "amount": 20000, "kind": "TEMPORARY", "expires_at": None}
 RULE = SimpleNamespace(ready=True, missing_evidence=[], needed_evidence=["TRACE"], basis="NB-C14", reason="", shape="ONE_REQUEST")
@@ -46,3 +47,12 @@ def test_a_file_must_say_the_same_as_our_records(monkeypatch, amount, transfers,
     monkeypatch.setattr(caller, "run_sql", lambda _sql, value, *_: saved.append(value))
     caller.compare_files("r", "K-1", [{"ref": "TX-1111", "amount": 25000}, {"ref": "TX-2222", "amount": 25000}])
     assert saved == [{"matches_records": fits}]
+
+
+def test_a_file_that_cannot_be_downloaded_does_not_stop_the_case(monkeypatch):
+    async def download(run_id, url):
+        raise BankDown(503, "BANK_UNAVAILABLE")
+
+    monkeypatch.setattr(files, "one", lambda *_: {"read_result": {"url": "/v1/x"}})
+    run = SimpleNamespace(key="r", city_id="R-1", city=SimpleNamespace(file=download))
+    assert asyncio.run(files.read_file(run, "F-1")) is False  # so the case goes on, and does not look again at once

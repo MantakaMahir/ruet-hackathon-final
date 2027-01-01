@@ -1,17 +1,31 @@
 """Read one PDF from a caller."""
+import logging
+
 from app.ai import steps as ai
+from app.city.client import CityError, RunOver
 from app.worker.database import as_json, one, run_sql
 from app.worker.records import save_usage
 from app.worker.run_state import RunState
 
+log = logging.getLogger("worker")
 
-async def read_file(run: RunState, file_id: str) -> None:
-    """Download one PDF and save what it says. It is only a claim until the records agree."""
+
+async def read_file(run: RunState, file_id: str) -> bool:
+    """Download one PDF and save what it says. It is only a claim until the records agree.
+
+    False if there is nothing new. A failed download never stops the case: its next look tries again."""
     row = one("SELECT * FROM evidence WHERE run_key = %s AND evidence_id = %s", run.key, file_id)
     if "read" in row["read_result"]:
-        return
-    pdf = await run.city.file(run.city_id, row["read_result"]["url"])
+        return False
+    try:
+        pdf = await run.city.file(run.city_id, row["read_result"]["url"])
+    except RunOver:
+        raise
+    except CityError as problem:
+        log.warning("file=%s not downloaded: %s", file_id, problem)
+        return False
     step = await ai.read_file(file_id, pdf)
     save_usage(run.key, step.usage, row["case_id"], row["message_id"])
     run_sql("UPDATE evidence SET read_result = read_result || %s WHERE run_key = %s AND evidence_id = %s",
             as_json({"read": step.data.model_dump()}), run.key, file_id)
+    return True
