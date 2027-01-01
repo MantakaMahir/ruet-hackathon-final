@@ -98,6 +98,6 @@ How to restart, read logs and roll back: [docs/live.md](docs/live.md).
 ## Known limits
 
 - The scores are our own choices. We still have to tune them on more test problems.
-- A real payment plus a convincing lie can still cause a wrong freeze. We lift it only when the owner asks and the records prove the money is honest.
+- A real payment plus a convincing lie can still cause a wrong freeze. The owner can get it lifted if the bank's records prove the money: a known shop, or a sender who paid them regularly before. A first payment from a stranger, such as a car sale, stays frozen until a bank officer checks it.
 - A bank that is not connected shows us less, so the trail there is less certain.
 - Everything runs on one server. If it stops, work waits until it is back.

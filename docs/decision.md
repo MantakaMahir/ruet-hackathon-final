@@ -70,14 +70,14 @@ Code answers two questions, each from 0 to 100. **Confidence = the lower of the 
 | 50 to 64 | Temporary freeze, where the bank allows it. Elsewhere ask and watch, and freeze as soon as the score reaches 65 |
 | 30 to 49 | Do not freeze. Ask and watch |
 | Under 30 | Refuse or just answer, with a polite reason |
-| Falls under 40 after **our own** freeze | Release, with the evidence the bank's rule asks for |
+| The caller's own later answer is a quarrel or a wrong number, after **our own** freeze | Freeze and confirm nothing more. A temporary freeze ends by itself. A permanent one stays, and the case is marked unsure for an officer |
 
 - A temporary freeze ends by itself, so its bar is low. A permanent freeze hurts longer, so its bar is higher.
-- **Only Neon Bank has temporary freezes today.** At the other four, an accepted freeze is permanent at once. We first set that bar at 80 and lowered it to 65: waiting loses the money, and we can still release a wrong freeze.
+- **Only Neon Bank has temporary freezes today.** At the other four, an accepted freeze is permanent at once. We first set that bar at 80 and lowered it to 65: waiting loses the money, and a wrong freeze can be lifted when the records prove the money.
 - The code asks the rule card whether a temporary freeze exists. It never checks the bank's name.
 - An honest shop's money is not frozen, even if the buyer paid with stolen money (CN-03).
 - If a temporary freeze never reaches 65, let it end and close the case as unsure. No case waits for a person [X1].
-- **Release requests do not use the theft score.** Release only after the full identity check, the evidence the bank's rule asks for, and records that prove where the money came from. Otherwise close as `RELEASE_REFUSED` and say what is missing.
+- **Release requests do not use the theft score.** Release only after the full identity check, the evidence the bank's rule asks for, and records that prove where the money came from. Otherwise close as `RELEASE_REFUSED` and say what is missing. This is the same for money from a theft report of tonight, but then a strong sign on the account (money sent on, emptied, many strangers, another confirmed case) also stops the release. A first payment from a stranger can never be proven by records, so that freeze stays and is marked unsure.
 - The same points apply to everyone. No account, name or test problem is in the code [X5].
 
 ## 3. LLM or code

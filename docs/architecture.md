@@ -129,7 +129,7 @@ Everything from outside is untrusted: customer messages, files, web forms, and w
 ## 7. Known limits
 
 - The scores and bars are our own choices. We still have to tune them on the Test Runner.
-- A theft story alone can never cause a permanent freeze: the bank's records must show a warning sign on the account. A liar who names a really new account can still pass, so we release a freeze when the owner asks and the records prove the money is honest.
+- A theft story alone can never cause a permanent freeze: the bank's records must show a warning sign on the account. A liar who names a really new account can still pass. Such a freeze is marked unsure. The owner can get it lifted if the records prove the money, for example regular payments from the same sender. A first payment from a stranger stays frozen until a bank officer checks it.
 - A bank that is not connected shows less, so the trail there is marked unsure.
 - Everything runs on one server. If it stops, so do we, until it is back and catches up.
 
