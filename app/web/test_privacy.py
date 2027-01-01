@@ -246,9 +246,13 @@ def test_a_prepared_result_is_not_shown_before_the_case_closes():
         return next(bank["open_cases"] for bank in page_data.admin_overview()["banks"] if bank["bank"] == "TEST-A")
 
     with connect() as db:
-        db.execute("UPDATE cases SET outcome = 'LOST', status = 'OPEN' WHERE run_key = %s", [RUN])
+        db.execute("UPDATE cases SET outcome = 'LOST', status = 'OPEN', urgent = true WHERE run_key = %s", [RUN])
     page = sign_in("A").get(f"/cases/{RUN}/K-1").text
-    assert "we are still working on it" in page and "could not be saved" not in page
+    assert "Not closed before the run ended" in page and ">Urgent<" not in page  # nobody can act on it any more
+    with connect() as db:
+        db.execute("UPDATE runs SET status = 'RUNNING' WHERE run_key = %s", [RUN])
+    page = sign_in("A").get(f"/cases/{RUN}/K-1").text
+    assert "we are still working on it" in page and ">Urgent<" in page and "could not be saved" not in page
     assert "PRIVATE-REPLY" not in page and "PRIVATE-REPORT" not in page
     assert page_data.list_cases(viewer("TEST-A"))[0]["outcome"] is None and open_cases() == 1
     with connect() as db:

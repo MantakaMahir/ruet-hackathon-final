@@ -35,7 +35,7 @@
           </span>
           <span class="case-state">
             {{ outcome_tag(case.outcome) }}
-            <span class="muted">{{ case.outcome | outcome if case.outcome else 'Still working on it' }}</span>
+            <span class="muted">{{ case.outcome | outcome if case.outcome else 'Not closed before the run ended' if case.run_over else 'Still working on it' }}</span>
             {% if case.unsure_reason %}<span class="step-unsure">Unsure: {{ case.unsure_reason }}</span>{% endif %}
           </span>
           <span class="case-stolen number">{% if not case.only_reported %}<span class="label">Stolen</span>{% endif %}{% if case.only_reported %}<span class="muted">{{ 'Reported ' ~ case.stolen_amount | taka if case.stolen_amount else 'No amount' }}</span>{% elif case.stolen_amount %}<strong>{{ case.stolen_amount | taka }}</strong>{% else %}<span class="muted">{{ 'None found' if case.outcome else 'Not known yet' }}</span>{% endif %}</span>

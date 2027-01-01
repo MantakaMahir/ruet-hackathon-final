@@ -13,7 +13,7 @@
   <div class="summary-head">
     <div>
       <p class="muted">{% if case.run_id %}Run {{ case.run_id }}, {% endif %}case {{ case.case_id }}, {{ case.victim_bank or 'bank not known' }} customer, opened {{ case.opened_at or 'time not known' }}</p>
-      <h1>{{ case.outcome | outcome if case.outcome else 'Open: we are still working on it' }}</h1>
+      <h1>{{ case.outcome | outcome if case.outcome else 'Not closed before the run ended' if case.run_over else 'Open: we are still working on it' }}</h1>
       {% if first and first.stolen_amount == case.stolen_amount %}
       <p class="lead">{% if first.at %}At {{ first.at }}, {% endif %}{{ first.stolen_amount | taka }} went from {{ first.from_bank or 'a bank we do not know' }} to {{ 'cash' if first.to_bank == 'CASH' else first.to_bank or 'a bank we do not know' }}.</p>
       {% endif %}
@@ -195,6 +195,7 @@
         <p class="file"><strong>File {{ file.name }}:</strong> {{ file.what_it_says }}.
           {% if file.matches_records is true %}Matches our records.{% elif file.matches_records is false %}<strong class="step-unsure">Does not match our records, so it was not used as evidence.</strong>{% else %}Not checked against our records yet.{% endif %}</p>
         {% endfor %}
+        {% if message.reply %}<p><strong>We replied:</strong></p><blockquote dir="auto">{{ message.reply }}</blockquote>{% endif %}
         {% for asked in message.questions %}
         <p><strong>We asked:</strong> {{ asked.question }}</p>
         {% if asked.answer %}<blockquote dir="auto"><strong>Answer:</strong> {{ asked.answer }}</blockquote>{% else %}<p class="muted">{{ asked.note }}</p>{% endif %}
@@ -204,7 +205,7 @@
     </section>
 
     <section aria-labelledby="caller-title">
-      <h2 id="caller-title">What we told the customer</h2>
+      <h2 id="caller-title">What we said when the case closed</h2>
       {% if case.message_to_caller %}<p class="text card" dir="auto">{{ case.message_to_caller }}</p>{% else %}<p class="empty">Written when the case closes.</p>{% endif %}
     </section>
 

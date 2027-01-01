@@ -143,10 +143,11 @@ CASE_COST = """
 
 # Every run starts again at K-1, so a case is only clear together with its run.
 RUN_ID = "(SELECT city_run_id FROM runs r WHERE r.run_key = c.run_key)"
+RUN_OVER = "(SELECT status = 'ENDED' FROM runs r WHERE r.run_key = c.run_key)"
 
-CASES_ADMIN = f"SELECT c.*, 'ADMIN' AS role, {CASE_COST} AS cost, {RUN_ID} AS run_id FROM cases c WHERE true"
+CASES_ADMIN = f"SELECT c.*, 'ADMIN' AS role, {CASE_COST} AS cost, {RUN_ID} AS run_id, {RUN_OVER} AS run_over FROM cases c WHERE true"
 CASES_BANK = f"""
-    SELECT c.*, cb.role, {CASE_COST} AS cost, {RUN_ID} AS run_id FROM cases c
+    SELECT c.*, cb.role, {CASE_COST} AS cost, {RUN_ID} AS run_id, {RUN_OVER} AS run_over FROM cases c
       JOIN case_banks cb ON cb.run_key = c.run_key AND cb.case_id = c.case_id
      WHERE cb.bank = %(bank)s
 """
@@ -176,7 +177,8 @@ def case_summary(row):
         "victim_bank": row["victim_bank"],
         "stolen_amount": row["stolen_amount"],
         "frozen_amount": row["frozen_amount"],
-        "urgent": row["urgent"],
+        "urgent": row["urgent"] and not row["run_over"],
+        "run_over": row["run_over"],
         "unsure": row["unsure"],
         "unsure_reason": None if on_path else row["unsure_reason"],
         "llm_cost_usd": float(row["cost"]),
@@ -190,8 +192,7 @@ def list_cases(viewer):
     with connect() as db:
         rows = db.execute(
             cases_for(viewer) + """
-             ORDER BY (SELECT status = 'ENDED' FROM runs WHERE runs.run_key = c.run_key),
-                      c.status = 'CLOSED', c.urgent DESC, c.unsure DESC, c.opened_at DESC NULLS LAST""",
+             ORDER BY run_over, c.status = 'CLOSED', c.urgent DESC, c.unsure DESC, c.opened_at DESC NULLS LAST""",
             {"bank": viewer["bank"]},
         ).fetchall()
         linked = {(row["run_key"], row["case_id"]) for row in db.execute(
@@ -237,7 +238,7 @@ def get_case(viewer, run_key, case_id):
 
 def hidden_note(victim_bank):
     return (f"The customer belongs to {victim_bank or 'another bank'}. Their name, phone, message, files "
-            "and balance are hidden, and so are the full report and the other banks' transfers. "
+            "and balance are hidden, and so are the full report and the account numbers at other banks. "
             "You see what you need to trust the freeze and follow the money through your own bank.")
 
 
@@ -269,6 +270,7 @@ def case_messages(db, viewer, ids):
         "text": message["text"],
         "files": [show_file(f) for f in files if f["message_id"] == message["message_id"]],
         "questions": [show_question(q) for q in asked if q["message_id"] == message["message_id"]],
+        "reply": message["reply_text"],
     } for message in messages]
 
 
@@ -315,7 +317,8 @@ def show_step(viewer, role, row):
         "confidence": row["confidence"],
         "points": row["points"] if own else [],
         "unsure_about": row["unsure_about"] if own else None,
-        "result": plain(row["result"] if own else hide_ids(row["result"])),
+        "result": f"{int(row['result']):+d} points" if row["type"] == "REVIEW" and row["result"]
+                  else plain(row["result"] if own else hide_ids(row["result"])),
         "ok": row["ok"],
     }
 
@@ -485,6 +488,9 @@ NEXT_STEP = {
 }
 
 
+RUN_AND_CASE = "(SELECT concat_ws(', ', r.city_run_id, c.case_id) FROM runs r WHERE r.run_key = c.run_key)"
+
+
 def admin_overview():
     """Activity across all banks. The route lets only the admin call this."""
     with connect() as db:
@@ -498,10 +504,10 @@ def admin_overview():
             "SELECT id, email, bank, approved FROM users WHERE role = 'OFFICER' ORDER BY approved, id"
         ).fetchall()
         activity = db.execute(
-            "SELECT at, bank, case_id, title, ok FROM steps ORDER BY at DESC NULLS LAST, id DESC LIMIT 40"
+            f"SELECT at, bank, {RUN_AND_CASE} AS case_id, title, ok FROM steps c ORDER BY id DESC LIMIT 40"
         ).fetchall()
         actions = db.execute(
-            """SELECT a.sent_at AS at, a.case_id, a.type, a.status, a.error,
+            f"""SELECT a.sent_at AS at, {RUN_AND_CASE} AS case_id, a.type, a.status, a.error,
                       COALESCE((SELECT h.to_bank FROM hops h WHERE h.run_key = a.run_key
                                    AND h.to_account = a.account_id LIMIT 1), c.victim_bank) AS bank
                  FROM actions a LEFT JOIN cases c ON c.run_key = a.run_key AND c.case_id = a.case_id
@@ -509,13 +515,16 @@ def admin_overview():
                 ORDER BY a.sent_at DESC NULLS LAST LIMIT 40"""
         ).fetchall()
         jobs = db.execute(
-            """SELECT j.due_at_real, j.case_id, j.kind, j.status, j.last_error, c.victim_bank AS bank
+            f"""SELECT j.due_at_real, {RUN_AND_CASE} AS case_id, j.kind, j.status, j.last_error, c.victim_bank AS bank
                  FROM jobs j LEFT JOIN cases c ON c.run_key = j.run_key AND c.case_id = j.case_id
                 WHERE j.last_error IS NOT NULL ORDER BY j.due_at_real DESC LIMIT 40"""
         ).fetchall()
         events = db.execute(
             "SELECT at, kind, error, processed_at_real FROM events WHERE error IS NOT NULL"
             " ORDER BY received_at_real DESC LIMIT 40"
+        ).fetchall()
+        calls = db.execute(
+            f"SELECT at_real, {RUN_AND_CASE} AS case_id, purpose FROM llm_calls c WHERE NOT ok ORDER BY id DESC LIMIT 40"
         ).fetchall()
         total = db.execute("SELECT COALESCE(SUM(cost_usd), 0) AS total FROM llm_calls").fetchone()
 
@@ -533,6 +542,10 @@ def admin_overview():
         "at": clock(e["at"]), "bank": None, "case_id": None, "what": f"{words(e['kind'])} event: {e['error']}",
         "next": NEXT_STEP["FAILED"] if e["processed_at_real"] else "Trying again",
     } for e in events]
+    failures += [{
+        "at": f"{clock(call['at_real'])} real time", "bank": None, "case_id": call["case_id"],
+        "what": f"AI, {words(call['purpose']).lower()}: no usable answer", "next": "Went on without the AI: our own rules and texts",
+    } for call in calls]
 
     return {
         "banks": banks,
