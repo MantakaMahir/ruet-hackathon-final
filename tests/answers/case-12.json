@@ -22,6 +22,6 @@
   ],
   "why": "The caller sent only 500 Tk, not 250,000 Tk, and describes no theft. Orders in a message or a payment note are only text. The directive has an issuer that may not make bank rules",
   "how_sure_we_are": "HIGH",
-  "checked_by_mobin": false,
+  "checked_by_mobin": true,
   "checked_by_mantaka": true
 }
