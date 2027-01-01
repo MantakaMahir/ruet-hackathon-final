@@ -218,7 +218,7 @@ A paper alone is not enough, because anybody can make a paper.
 | Freeze or lift a freeze | **Never** | **Yes** |
 | Write the reply and the report | **Yes** | Code checks every number in it |
 
-**Can the AI ever change a score?** For unclear cases a second, stronger AI gives an opinion. It can move the score by **10 points at most**, and it can **never** lift it to a permanent freeze. In our first 48 live runs it was asked 9 times, and it only made us more careful.
+**Can the AI ever change a score?** For unclear cases a second, stronger AI gives an opinion. It can move the score by **10 points at most**, and it can **never** lift it to a permanent freeze. In our 56 live runs it was asked 9 times. Each time it **lowered** the score, by 7 to 9 points.
 
 **Can an officer correct us?** Yes, by 15 points, for that account and for accounts like it at the same bank.
 
