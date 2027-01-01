@@ -55,6 +55,38 @@ def show_account(viewer, account, bank):
     return account if is_admin(viewer) or bank == viewer["bank"] else mask(account)
 
 
+def readable_ids(db, viewer):
+    """What an id may start with to be shown in full, learned from the records: the accounts of the viewer's
+    own bank, and ids that are no account, such as transfers. Anything we do not know stays hidden."""
+    return {row["prefix"] for row in db.execute(
+        """SELECT split_part(id, '-', 1) AS prefix FROM (
+               SELECT from_account AS id, from_bank AS bank FROM hops UNION SELECT to_account, to_bank FROM hops
+               UNION SELECT account_id, bank FROM freezes
+               UNION SELECT transfer_ref, %(bank)s FROM hops UNION SELECT freeze_id, %(bank)s FROM freezes
+               UNION SELECT case_id, %(bank)s FROM cases UNION SELECT city_run_id, %(bank)s FROM runs
+               UNION SELECT message_id, %(bank)s FROM messages UNION SELECT evidence_id, %(bank)s FROM evidence
+               UNION SELECT action_id, %(bank)s FROM actions) AS known
+            GROUP BY 1 HAVING bool_and(coalesce(bank, '?') = %(bank)s)""", {"bank": viewer["bank"]}).fetchall()}
+
+
+def hide_foreign_accounts(db, viewer, shown):
+    """The last step for everything an officer gets: no text may name another bank's account in full."""
+    if is_admin(viewer):
+        return shown
+    readable = readable_ids(db, viewer)
+
+    def hide(value):
+        if isinstance(value, dict):
+            return {key: hide(part) for key, part in value.items()}
+        if isinstance(value, list):
+            return [hide(part) for part in value]
+        if isinstance(value, str):
+            return re.sub(r"\b([A-Z]{1,3})-\d{3,}\b", lambda found: found.group()
+                          if found[1].upper() in readable else mask(found.group()), value, flags=re.I)
+        return value
+    return hide(shown)
+
+
 def clock(moment):
     return moment.astimezone(CITY_TIME).strftime("%H:%M") if moment else None
 
@@ -114,7 +146,7 @@ def list_cases(viewer):
              ORDER BY c.outcome IS NOT NULL, c.urgent DESC, c.unsure DESC, c.opened_at DESC NULLS LAST""",
             {"bank": viewer["bank"]},
         ).fetchall()
-    return [case_summary(row) for row in rows]
+        return hide_foreign_accounts(db, viewer, [case_summary(row) for row in rows])
 
 
 def get_case(viewer, run_key, case_id):
@@ -143,7 +175,7 @@ def get_case(viewer, run_key, case_id):
             freezes=case_freezes(db, viewer, role, ids, hops),
             linked_cases=linked_cases(db, viewer, ids),
         )
-    return case
+        return hide_foreign_accounts(db, viewer, case)
 
 
 def hidden_note(victim_bank):
@@ -267,11 +299,11 @@ def list_messages(viewer):
             + ("" if is_admin(viewer) else " WHERE m.bank = %(bank)s")
             + " ORDER BY m.at DESC NULLS LAST, m.message_id DESC LIMIT 300", {"bank": viewer["bank"]}
         ).fetchall()
-    return [{
-        "at": clock(m["at"]), "bank": m["bank"], "text": m["text"], "reply": m["reply_text"],
-        "reply_status": m["reply_status"], "reason": m["reply_reason"], "sources": m["reply_sources"] or [],
-        "run_key": m["run_key"], "case_id": m["case_id"], "llm_cost_usd": float(m["cost"]),
-    } for m in rows]
+        return hide_foreign_accounts(db, viewer, [{
+            "at": clock(m["at"]), "bank": m["bank"], "text": m["text"], "reply": m["reply_text"],
+            "reply_status": m["reply_status"], "reason": m["reply_reason"], "sources": m["reply_sources"] or [],
+            "run_key": m["run_key"], "case_id": m["case_id"], "llm_cost_usd": float(m["cost"]),
+        } for m in rows])
 
 
 # --- Admin ---------------------------------------------------------------------------------

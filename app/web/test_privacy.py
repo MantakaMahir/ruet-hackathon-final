@@ -101,6 +101,31 @@ def test_victim_bank_sees_its_customer_but_not_the_other_banks_details():
     assert case["hops"][0]["from"] == "TA-111111" and case["hops"][0]["to"] == "TB-***22"
 
 
+FOREIGN = "TB-222222 tb-222222 TC-444444 TX-700000 ZZ-9876"  # ZZ: an account we know nothing about
+
+
+def test_no_text_names_another_banks_account_in_full():
+    """Every text field of a case names accounts of other banks. An officer must see none of them in full."""
+    with connect() as db:
+        for column in ("unsure_reason", "message_to_caller", "report_to_bank"):
+            db.execute(f"UPDATE cases SET {column} = %s WHERE run_key = %s", ["TA-111111 " + FOREIGN, RUN])
+        db.execute("UPDATE messages SET text = %s, reply_text = %s, reply_reason = %s, reply_status = 'SENT'"
+                   " WHERE run_key = %s", [FOREIGN, FOREIGN, FOREIGN, RUN])
+        db.execute("UPDATE hops SET transfer_ref = 'TX-700000' WHERE run_key = %s AND transfer_ref = 'T1'", [RUN])
+        insert(db, "steps", dict(run_key=RUN, case_id="K-1", title=f"Watching {FOREIGN}", reason=FOREIGN, result=FOREIGN,
+                                 shared_text=FOREIGN, unsure_about=FOREIGN, evidence='["TB-222222", "TX-700000"]',
+                                 points='[{"why": "Paid TC-444444", "points": 5}]'))
+    for bank, own, foreign in [("A", "TA-111111", ["TB-222222", "TC-333333", "TC-444444", "ZZ-9876"]),
+                               ("B", "TB-222222", ["TA-111111", "TC-333333", "TC-444444", "ZZ-9876"])]:
+        client = sign_in(bank)
+        pages = "".join(client.get(path).text for path in (f"/cases/{RUN}/K-1", "/cases", "/messages")).upper()
+        assert own in pages and "TC-***44" in pages
+        assert not [account for account in foreign if account in pages]
+    assert "TX-700000" in str(page_data.get_case(viewer("TEST-A"), RUN, "K-1"))  # evidence stays readable
+    admin = page_data.get_case({"role": "ADMIN", "bank": None, "approved": True}, RUN, "K-1")
+    assert admin and "TC-444444" in admin["report_to_bank"]
+
+
 def test_unrelated_bank_gets_404():
     client = sign_in("D")
     assert client.get(f"/cases/{RUN}/K-1").status_code == 404
