@@ -63,30 +63,35 @@ Delivery: D1 to D5 are in `TRACKER.md`.
 | OHB | Look up the account first. From 23:30, use the `NIGHT` channel |
 | SKY | Needs the caller's statement, so ask early |
 
-**Time limits before the run ends, in city minutes:** start the last confirm at 5, the last freeze plus confirm at 12, and close every case by 2. These include a small margin.
+**On every theft report:** ask for the caller's statement (`HOW_IT_HAPPENED`) at once. SKY needs it, and so does a temporary freeze at NEON.
+
+**Latest start before the run ends, in city minutes**
+
+| Confirm | Freeze | Freeze, then confirm | Ask, then freeze | Approval, then freeze |
+| --- | --- | --- | --- | --- |
+| 6 | 9 | 12 | 14 | 17 |
+
+Prepare closing texts by 6, with a template if the AI is slow. Keep cases that hold freezes open until 3, because a rule change may need a new confirm. Close everything by 2. Renew a temporary freeze 8 minutes before it ends.
 
 ## 7. Build order
 
-| Ismail | Mobin |
-| --- | --- |
-| 1. App, database, `/health`, live on the VPS | 1. Sign in and sign up |
-| 2. `/events`, bank connect, duplicates, catch-up | 2. Case list with sample data |
-| 3. City client with saved actions | 3. Case page: summary, steps, freezes, path |
-| 4. Read a message, reply to a question | 4. Connect both to real data |
-| 5. **One theft: trace, freeze, close. Live by 11:00** | 5. Admin: approve, activity, failures, cost |
-| 6. Score, amounts, all bank rules | 6. Notices and documents |
-| 7. Watch, confirm, release, rule change | 7. Bank privacy tests |
-| 8. Unknown results, restart test | 8. Full runs at 9 seconds per city minute |
+**Target: a working prototype at 10:00.**
 
-Mantaka: AI instructions and output shapes, rule cards checked by eye, then score tuning.
-
-Pieces 1 to 5 on the left and 1 to 4 on the right make one real case work from message to screen.
+| Ismail | Mantaka, with agents | Mobin, testing only |
+| --- | --- | --- |
+| 1. `/events`, `/health`, bank connect, duplicates, catch-up | 1. AI step and rule cards | 1. 12 test cases with answers checked by a person |
+| 2. City client with saved actions and jobs | 2. Gates, score, tracing, amounts | 2. Run single cases D1 to D12 as soon as one works |
+| 3. Read a message, reply to a question | 3. Database tables, sign-in and all screens | 3. Try the screens as a bank officer |
+| 4. **One theft: trace, freeze, close. By 10:00** | 4. Connect the screens to real records | 4. Bank privacy tests |
+| 5. Live on the VPS | 5. Tune the points, keep a results table | 5. Full-speed run by 12:15, again at 2:45 |
+| 6. All bank rules, watch, confirm, release | 6. Architecture diagram, then the pitch | |
+| 7. Rule change, unknown results, restart test | | |
 
 ## 8. Not building
 
 Customer pages, email or SMS checks, payments, a mobile app, a separate React app, model training, returning money to victims, and an approve-freeze button.
 
-Later, only if the core works: strong-model review, then O4, O1, O2 and O3.
+Later, only if the core works: O4, O1, O2, then the strong-model review. Officer corrections (O3) are dropped.
 
 ## 9. Numbers we will measure
 
