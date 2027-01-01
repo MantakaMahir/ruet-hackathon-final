@@ -278,12 +278,34 @@ Open two browsers before we start: one signed in as **BCB**, one as **NEON**. Zo
 
 | Task | Like I'm five | Show | Honest limit |
 | --- | --- | --- | --- |
-| **Linked cases** | Two victims, one thief: put the two stories side by side | A case page names the other case if the money of both reached the same account | In practice problems 1 to 8 this never happened, so we show a picture with our sample data: [linked-cases.png](images/linked-cases.png) |
+| **Linked cases** | Two victims, one thief: put the two stories side by side | A case page names the other case if the money of both reached the same account | In practice problems 1 to 8 this never happened, so we show it with **sample data** on our own computer. See below |
 | **Money map** | A treasure map of the money | R-52, K-2, **Money path** | Shows only transfers that the banks tell us |
 | **Officer corrections** | The guard learns when the boss says "that one was fine" | In a **Freeze** step: **Is this decision wrong?** Say why. The next similar case shows it and counts it: 15 points | One click never decides alone, or one officer could open the door for thieves |
 | **Private logs** | Our diary never holds a phone number | `app/test_private_logs.py`. In 10,456 live log lines: no phone number, no customer message | The practice problems never sent us a phone number, so the test is the proof |
 
-For the corrections demo, choose an account with a score of **65**. At 100 the freeze stays even after minus 15, and it looks as if nothing happened. **Take the correction back afterwards, and never try this during a judged run,** because it changes later decisions.
+### Linked cases in 30 seconds (Mobin)
+
+This runs on Mantaka's computer, not on the live site: `http://localhost:8100`, with the admin login.
+
+1. Open **Cases**. Two cases have the tag **Linked**. Open **S-1**: a BCB customer lost 60,000 Tk.
+2. Click **Linked cases**, then **Case S-3**: a NEON customer lost 20,000 Tk. Both victims' money reached the same account, NB-200734.
+3. Say: "**This is sample data**, because the practice problems never had two victims of one thief. On the live site the same code runs, and a link appears by itself when it happens."
+
+Don't show a live case with the tag "Linked" as two victims. There it links a theft with the person who asks to lift the freeze. If the computer fails, show [the picture](images/linked-cases.png).
+
+To start it again, or on another computer that is set up as in the [README](../README.md), use a database made only for this:
+
+```bash
+export DATABASE_URL=postgresql://<user>:<password>@127.0.0.1:<port>/golden_demo
+python -m app.db.setup && python -m app.db.sample
+python -m uvicorn app.web.main:app --host 127.0.0.1 --port 8100
+```
+
+### Officer corrections
+
+**The safe way, without changing anything:** sign in as NEON on the live site, open **R-36, K-1**, go to "Freeze: NB-7315" and click **Why this score**. The correction took 15 points away.
+
+For a new correction, choose an account with a score of **65**. At 100 the freeze stays even after minus 15, and it looks as if nothing happened. **Take the correction back afterwards, and never try this during a judged run,** because it changes later decisions.
 
 ---
 

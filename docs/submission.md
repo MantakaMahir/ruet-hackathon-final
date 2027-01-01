@@ -46,7 +46,7 @@ After a start, the worker continues its unfinished work and fetches the events i
 
 OPTIONAL TASKS: all four are built.
 
-1. Linked cases. Open a case and look at the box "Linked cases": it names every other case that touches the same account. In the case list, such cases have the tag "Linked" (type "linked" into the search). In the practice problems, no two victims paid the same account, so there it links a request to lift a freeze with the theft behind it. Two linked victims are shown with sample data in docs/images/linked-cases.png and in an automatic test.
+1. Linked cases. Open a case and look at the box "Linked cases": it names every other case that touches the same account. In the case list, such cases have the tag "Linked" (type "linked" into the search). In the practice problems, no two victims paid the same account, so there it links a request to lift a freeze with the theft behind it. We show two linked victims with sample data on our own computer (ask us at the visit), in docs/images/linked-cases.png and in an automatic test.
 
 2. Money map. Open a theft case and click "Money path": every move of the money, bank by bank. "Freezes", next to it, shows what was frozen. Example: run R-52, case K-2.
 
