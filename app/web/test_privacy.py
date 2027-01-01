@@ -17,6 +17,7 @@ from app.web import page_data
 from app.web.main import app
 
 RUN, PASSWORD = "TEST-PRIVACY", "only-for-this-test"
+PASSWORD_HASH = hash_password(PASSWORD)  # once, because it is slow on purpose
 PRIVATE = ["PRIVATE-MESSAGE", "PRIVATE-REPLY", "PRIVATE-REPORT", "PRIVATE-UNSURE", "PRIVATE-REASON",
            "PRIVATE-EVIDENCE", "PRIVATE-POINT", "PRIVATE-DOUBT", "TA-111111", "TC-333333", "01711111111"]
 
@@ -54,7 +55,7 @@ def records():
         clean(db)
         for bank in "ABD":
             insert(db, "banks", dict(bank=f"TEST-{bank}", status="APPROVED"))
-            insert(db, "users", dict(email=f"{bank.lower()}@test.invalid", password_hash=hash_password(PASSWORD),
+            insert(db, "users", dict(email=f"{bank.lower()}@test.invalid", password_hash=PASSWORD_HASH,
                                      role="OFFICER", bank=f"TEST-{bank}", approved=True))
         for table, row in rows:
             insert(db, table, row if table == "runs" else {"run_key": RUN, **row})

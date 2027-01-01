@@ -5,10 +5,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.db.connection import connect
-from app.db.passwords import hash_password
 from app.db.sample import insert
 from app.web.main import app
-from app.web.test_privacy import PASSWORD, form_token, records, try_password  # noqa: F401
+from app.web.test_privacy import PASSWORD, PASSWORD_HASH, form_token, records, try_password  # noqa: F401
 
 ADMIN_EMAIL = "admin@test.invalid"
 
@@ -18,7 +17,7 @@ def admin(records):  # noqa: F811
     """An admin who is signed in."""
     with connect() as db:
         db.execute("DELETE FROM users WHERE email = %s", [ADMIN_EMAIL])
-        insert(db, "users", dict(email=ADMIN_EMAIL, password_hash=hash_password(PASSWORD), role="ADMIN", approved=True))
+        insert(db, "users", dict(email=ADMIN_EMAIL, password_hash=PASSWORD_HASH, role="ADMIN", approved=True))
     client = TestClient(app)
     assert try_password(client, PASSWORD, ADMIN_EMAIL) == 303
     yield client
