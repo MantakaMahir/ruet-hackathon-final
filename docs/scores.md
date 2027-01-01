@@ -25,6 +25,7 @@ Live runs, with the real AI, the Test Runner and the deployed app. 9 seconds per
 | 12:27 to 12:39 | test-8 (R-52), live server, version 1568435 | 9 s | **All 9 cases closed in time, all right.** 334,615 of 355,000 Tk frozen, 3 releases and 1 stranger refused. One freeze request was refused with 503 and sent again, one got no answer and was found in the bank's list |
 | 12:27 to 12:38 | test-7 (R-51), live server, version 1568435 | 9 s | **All 5 cases closed in time, all right.** 67,000 Tk of 3 thefts frozen in full, the honest tutor's 8,000 Tk released, one false claim of 18,500 Tk refused |
 | 12:42 to 12:54 | test-8 (R-53), live server, **the final version ff264d9** | 9 s | **All 9 cases closed in time, all right.** 334,615 of 355,000 Tk frozen, 3 releases and 1 stranger refused, no error in the log. A victim who gave away a code is now told to change the PIN. $0.032 for the AI |
+| 12:48 to 12:58 | test-7 (R-56), live server, **the final version ff264d9** | 9 s | **All 5 cases closed in time, all right**, with the same amounts as in R-51. 1 of 5 cases is marked unsure, before it was 3 of 5. Not perfect: the customer of the refused 18,500 Tk was not told the exact reason this time, in R-51 they were. R-54 and R-55 are two earlier tries that somebody stopped in the Test Runner after one to three minutes |
 
 ## All 12 practice problems, one by one
 
