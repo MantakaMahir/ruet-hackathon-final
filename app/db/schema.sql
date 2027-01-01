@@ -186,7 +186,7 @@ CREATE TABLE IF NOT EXISTS freezes (
     expires_at  timestamptz,
     PRIMARY KEY (run_key, freeze_id)
 );
-ALTER TABLE freezes ADD COLUMN IF NOT EXISTS since timestamptz;  -- city time when the bank accepted it
+ALTER TABLE freezes ADD COLUMN IF NOT EXISTS since timestamptz;  -- city time of the request the bank accepted
 CREATE INDEX IF NOT EXISTS freezes_by_case ON freezes (run_key, case_id);
 
 CREATE TABLE IF NOT EXISTS hops (
