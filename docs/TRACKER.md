@@ -8,8 +8,8 @@ Status: TODO, DOING, DONE, BLOCKED. Ids in brackets point to `docs/question.md`.
 | --- | --- | --- | --- |
 | MA1 Break down the question | 9:05 | DONE | `docs/question.md` |
 | City API map from the Test Runner docs | 9:15 | DOING | `docs/city-api.md` |
-| MA2 Compare designs and choose | 9:20 | DOING | `docs/decision.md` |
-| MA3 Attack the choice | 9:25 | TODO | `docs/decision.md` |
+| MA2 Compare designs and choose | 9:20 | DONE, stack needs Mantaka's yes | `docs/decision.md` |
+| MA3 Attack the choice | 9:25 | DONE, verdict SHRINK | `docs/decision.md` |
 | MA4 Spec and contract | 9:45 | TODO | `docs/SPEC.md`, `docs/CONTRACT.md` |
 | MA5 AI instructions (M1 to M13) | 10:15 | TODO | AI instructions folder |
 | MA6 Judge us | 12:30 | TODO | 3 fixes |
