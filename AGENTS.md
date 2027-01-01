@@ -21,9 +21,9 @@ The question paper wins over the playbook. Never hard-code a case, person, accou
 
 | Person | Only they change |
 | --- | --- |
-| Mantaka | `docs/question.md`, `docs/decision.md`, `docs/SPEC.md`, `docs/CONTRACT.md`, `docs/pitch.md`, the AI instructions folder |
+| Mantaka | `docs/question.md`, `docs/decision.md`, `docs/SPEC.md`, `docs/CONTRACT.md`, `docs/pitch.md`, `app/ai/`, `app/fraud/`, `app/web/` (screens, sign-in, page data), `app/db/` |
 | Ismail | `docs/question-check.md`, `docs/question-pages/`, server, database, settings, packages, deployment, `AGENTS.md`, `README.md`, `docs/live.md`, `docs/speed.md` |
-| Mobin | screens, `tests/`, `docs/facts.md`, `docs/FEEDBACK.md`, `docs/scores.md` |
+| Mobin | Testing only: `tests/`, `docs/facts.md`, `docs/FEEDBACK.md`, `docs/scores.md` |
 
 Each person also owns their own file in `docs/ideas/` and `docs/status/`. If you need a change in someone else's file, write a REQUEST line in your own status file. Only Ismail installs packages and deploys.
 
@@ -57,7 +57,8 @@ These stay fixed: no new features after 12:30, the break rules, our submission a
 | 8:30 | Build starts |
 | 9:20 | Idea chosen |
 | 9:45 | SPEC.md and CONTRACT.md frozen |
-| 11:00 | One real case works on the live link |
+| **10:00** | **Team target: prototype works.** One real case from message to screen |
+| 11:00 | One real case works on the live link, at the latest |
 | 12:30 | No new features. Fixes only |
 | 12:50 | Working version online |
 | 1:00 to 2:30 PM | Break. No code changes unless the organisers allow it |
