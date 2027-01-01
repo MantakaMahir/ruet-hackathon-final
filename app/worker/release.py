@@ -175,5 +175,5 @@ async def check_source(run: RunState, account: dict, rows: list[dict], freeze: d
         why = "The bank's records do not show where this money came from. The sender has no regular payments to this" \
               " account that fit it, and it is no known shop or school fee."
         unsure = unsure + ["The owner may be honest. Only papers that we cannot check could prove this payment"]
-    return {**result, "proven": proven, "why": why, "unsure_about": unsure,
+    return {**result, "proven": proven, "why": why, "unsure_about": [] if proven else unsure,  # known sender = the proof
             "evidence": list(dict.fromkeys(result["evidence"] + innocent["evidence"]))}
