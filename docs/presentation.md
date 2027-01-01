@@ -19,6 +19,21 @@ For Mantaka, Ismail and Mobin. Read your own part three times, and everybody rea
 
 That is 10 minutes. **If we only get 4 or 5 minutes:** part 1 (30 s), part 2 (45 s), part 3 together with the demo (2 min), part 4 (45 s), then the closing sentence. Ask the organisers for the exact time before you practise.
 
+## The whole flow on one page
+
+Read this table aloud together once. The last column is the sentence that gives the word to the next person.
+
+| # | Who | Starts with | Must be said | Hands over with |
+| --- | --- | --- | --- | --- |
+| 1 | Mantaka | "It is 11 at night. Rahima opens her phone and 85,000 Taka is gone." | The bank is asleep. Be fast with thieves, careful with honest people | "So who decides what to freeze? Not the AI." |
+| 2 | Mantaka | "Our AI makes no decision." | Translator in a locked room. Same principle as CaMeL, a small part built | "Let me show you that with Rahima's case." |
+| 3 | Mantaka, Mobin clicks | "23:10. Rahima writes in Banglish." | Two questions, the lower score counts. 84,615 of 85,000 Tk frozen. Three stories where we did **not** freeze or gave money free | "This must also work when something breaks. Ismail?" |
+| 4 | Ismail | "Think of a restaurant: waiter, cook, order slips." | Save first, then answer. Two minutes switched off, nothing lost. A missing answer from a bank is checked, never repeated blindly | "Now see it working. Mobin?" |
+| 5 | Mobin | "This is what an officer sees in the morning." | What you need to do, money map, why this score, what the other bank can't see | "We also did all four optional tasks." |
+| 6 | Mobin | "Two victims, one thief." | Linked cases, money map, corrections, private logs | "Ismail, how does this run every day?" |
+| 7 | Ismail | "We push the code, and tests decide if it goes live." | Tests, live in two minutes, way back. Half of all cases cost under $0.0006 | "Mantaka, please close." |
+| 8 | Mantaka | "Thieves do not wait for the bank to open." | The closing sentence, then "Thank you, we are happy to take your questions." | |
+
 ---
 
 ## Part 0. Everything in one minute
@@ -116,7 +131,7 @@ Everything with sources is in [evidence.md](evidence.md).
 
 ## Part 3. How one theft is solved (Mantaka)
 
-Use the real case: live site, run **R-40**, case **K-2**. It is the organisers' practice problem, played at real speed.
+Use the real case: live site, run **R-52**, case **K-2**. It is the organisers' practice problem, played at real speed.
 
 **Say this while Mobin shows the case:**
 
@@ -132,8 +147,10 @@ Use the real case: live site, run **R-40**, case **K-2**. It is the organisers' 
 | 23:10 | DOEL's rule allows a freeze at once. **Request for 35,000 Tk sent** | Code |
 | 23:10 | NEON's rule first wants the customer's own statement, so we ask her | Code |
 | 23:15 | She answers how it happened | Customer |
-| 23:16 | **Request for 49,615 Tk sent to NEON.** DOEL says yes | Code |
-| 23:22 | NEON says yes, for now. Its rule wants a confirmation later, and we do that too | Code |
+| 23:15 | **Request for 49,615 Tk sent to NEON.** One minute later DOEL says yes | Code |
+| 23:21 | NEON says yes, but only for a short time. Its rule wants the police report for more | Code |
+| 23:50 | DOEL has changed its rule in the night. We read the new one and confirm our freeze again. Yes at 23:53 | Code |
+| 23:52 | Her police report is there, so we ask NEON to freeze for good. Yes at 23:56 | Code |
 | The end | **84,615 of 85,000 Tk frozen.** She gets a reply in Banglish, the bank gets a report | Code decides, AI writes |
 
 The missing 385 Tk went to an account where it was too small to act on.
@@ -169,9 +186,9 @@ We ask two questions, and **the lower score counts**. Both must be true, like tw
 
 | Story | What we did | Where to show it |
 | --- | --- | --- |
-| "18,500 Taka was stolen. I did not make this payment." | The records show earlier payments to the same person. **We froze nothing** and told the customer why | R-47, case K-4 |
-| A tutor's pay of 8,000 Tk was frozen | The records prove it. **We lifted the freeze** | R-47, case K-5 |
-| A husband asks what is in his wife's account | **No details.** The owner must ask herself | R-40, case K-7 |
+| "18,500 Taka was stolen. I did not make this payment." | The records show earlier payments to the same person. **We froze nothing** and told the customer why | R-51, case K-4 |
+| A tutor's pay of 8,000 Tk was frozen | The records prove it. **We lifted the freeze** | R-51, case K-5 |
+| A husband asks what is in his wife's account | **No details.** The owner must ask herself | R-52, case K-7 |
 
 ---
 
@@ -244,13 +261,13 @@ Open two browsers before we start: one signed in as **BCB**, one as **NEON**. Zo
 | # | Click | Say |
 | --- | --- | --- |
 | 1 | BCB, **Cases** | "This is what an officer sees in the morning. Open cases come first. It updates by itself, and I can search by case, bank or amount." |
-| 2 | Open R-40, K-2 | "In ten seconds I know: 85,000 stolen, 84,615 frozen, at which bank, and what I need to do." |
+| 2 | Open R-52, K-2 (type `R-52 K-2` in the search) | "In ten seconds I know: 85,000 stolen, 84,615 frozen, at which bank, and what I need to do." |
 | 3 | Yellow box | "We also say what we are **not** sure about." |
 | 4 | **Money path** | "Here is the money, account by account." |
-| 5 | **Steps**, open "Why this score" | "Every decision shows its points, its evidence and the bank's rule. I can open the rule." |
+| 5 | **Steps** (six on a page), open "Why this score" | "Every decision shows its points, its evidence and the bank's rule. I can open the rule." |
 | 6 | **Customer** | "She wrote in Banglish, so we answered in Banglish." |
-| 7 | R-47, K-4 | "And here we did **not** freeze. She had paid this person before." |
-| 8 | NEON, the same case R-40, K-2 | "NEON sees enough to trust the freeze. It does not see her name or her message." |
+| 7 | R-51, K-4 | "And here we did **not** freeze. She had paid this person before." |
+| 8 | NEON, the same case R-52, K-2 | "NEON sees enough to trust the freeze. It does not see her name or her message." |
 | 9 | **How we decide** | "All rules on one page, in simple words." |
 
 **If something breaks:** stay calm, say "the page tries again by itself", and go to the next step. If the internet is gone, use the pictures of the pages that we saved before.
@@ -261,8 +278,8 @@ Open two browsers before we start: one signed in as **BCB**, one as **NEON**. Zo
 
 | Task | Like I'm five | Show | Honest limit |
 | --- | --- | --- | --- |
-| **Linked cases** | Two victims, one thief: put the two stories side by side | A case page names the other case if the money of both reached the same account | In practice problems 1 to 8 this never happened, so we show it with our sample data |
-| **Money map** | A treasure map of the money | R-40, K-2, **Money path** | Shows only transfers that the banks tell us |
+| **Linked cases** | Two victims, one thief: put the two stories side by side | A case page names the other case if the money of both reached the same account | In practice problems 1 to 8 this never happened, so we show a picture with our sample data: [linked-cases.png](images/linked-cases.png) |
+| **Money map** | A treasure map of the money | R-52, K-2, **Money path** | Shows only transfers that the banks tell us |
 | **Officer corrections** | The guard learns when the boss says "that one was fine" | In a **Freeze** step: **Is this decision wrong?** Say why. The next similar case shows it and counts it: 15 points | One click never decides alone, or one officer could open the door for thieves |
 | **Private logs** | Our diary never holds a phone number | `app/test_private_logs.py`. In 10,456 live log lines: no phone number, no customer message | The practice problems never sent us a phone number, so the test is the proof |
 
@@ -274,7 +291,7 @@ For the corrections demo, choose an account with a score of **65**. At 100 the f
 
 **Say this:**
 
-> When we push code to GitHub, more than 640 automatic tests run first. Only if all pass, the new version goes to our server in Bangladesh. The server checks its own health. If something is wrong, it goes back to the last version by itself. That takes about two minutes.
+> When we push code to GitHub, more than 660 automatic tests run first. Only if all pass, the new version goes to our server in Bangladesh. The server checks its own health. If something is wrong, it goes back to the last version by itself. That takes about two minutes.
 >
 > Our AI cost is small, because the cheap model does almost everything. The strong model is only asked when its answer could change something.
 
@@ -314,7 +331,7 @@ Answer in one breath, under 40 words. First the answer, then the reason. Then st
 
 ### About fraud decisions (Mantaka)
 
-10. **Why 65 points?** We tried every bar from 50 to 90 on 12 sample cases. Only 65 got all right. It is a small test. A real bank must tune it on real cases.
+10. **Why 65 points?** We tried every bar from 50 to 90 on 12 sample cases. Only 65 got all right. Then a tester who had never seen our points wrote 10 new ones: 9 right. A real bank must still tune it on real cases.
 11. **You freeze without asking a human. Is that fair?** Only the stolen amount, and only with a sign in the bank's records. Waiting until morning means the money is gone. A wrong freeze can be lifted, lost cash cannot come back.
 12. **How can a liar beat you?** By naming a really new account, or by first paying someone over 3 times their normal month. Then we may freeze wrongly. We mark it unsure, so an officer checks it.
 13. **What about an honest person who sold a phone to the thief?** We may freeze that amount. If the records can't prove the sale, a bank officer must look at the papers. We say this openly on the page.
@@ -322,7 +339,7 @@ Answer in one breath, under 40 words. First the answer, then the reason. Then st
 15. **Why freeze only the stolen part?** The rest belongs to the account's owner. Two honest shops on the path of one stolen 50,000 Tk kept everything.
 16. **Honest and stolen money are mixed in one account. Which is which?** We count the stolen money as leaving first, so the owner's own money stays untouched. It is a choice, not a law of nature.
 17. **A bank changes its rule in the middle of the night?** We read the new document at once, check it, and confirm our open freezes again. If we can't read it safely, it allows nothing.
-18. **Are your practice results an accuracy figure?** No. All 12 practice problems came out right by the bank's records, but the Test Runner does not tell who is guilty. We say 12 of 12, never "100% accurate".
+18. **Are your practice results an accuracy figure?** No. All 12 practice problems came out right by the bank's records, but the Test Runner does not tell who is guilty. On 10 new cases that our rules had never seen, 9 were right. We never say "100% accurate".
 
 ### About the backend (Ismail)
 
@@ -349,7 +366,7 @@ Answer in one breath, under 40 words. First the answer, then the reason. Then st
 
 34. **Why two AI models?** The cheap one is good enough for reading and writing. The strong one costs about 50 times more per call, so we ask it only when its answer could change something.
 35. **What would you do with one more week?** Real labelled cases to tune the points, automatic backups, a load test, and a second sign-in step.
-36. **Did you use AI to write the code?** Yes, AI tools helped us. We chose the design, tested it, and each of us can explain their part. Ask us about any file.
+36. **Show us a case that you get wrong.** A man buys a used motorbike, regrets it and says he was hacked. We froze 2,000 Tk of the honest seller, because he spent the money within an hour. Our rule does not look at whom he paid: a hospital. That is the next thing to fix.
 37. **What went wrong today?** One case stayed open after a two-minute stop, and once the AI service told us to wait and we waited too long. Both are fixed and written down.
 
 ---
@@ -366,7 +383,7 @@ Answer in one breath, under 40 words. First the answer, then the reason. Then st
 
 - [ ] The live site opens, and `/health` says `"ok":true`
 - [ ] BCB and NEON are signed in, in two browsers
-- [ ] The tabs are open: R-40 K-2, R-47 K-4, R-47 K-5, How we decide
+- [ ] The tabs are open: R-52 K-2, R-51 K-4, R-51 K-5, How we decide
 - [ ] Pictures of these pages are saved on the laptop
 - [ ] No test run and no deployment is going on
 - [ ] Each of us said their part aloud once, with a clock
