@@ -9,7 +9,7 @@ from app.city.client import BankDown
 from app.db.connection import load_env
 from app.fraud.score import ASK_BAR, FREEZE_BAR, RECORD_SIGNS, score_theft
 from app.worker import caller, closing, files, theft
-from app.worker.database import as_json, run_sql
+from app.worker.database import as_json, run_sql, the_row
 from app.worker.run_state import RunState
 
 load_env()
@@ -205,3 +205,20 @@ def test_a_case_in_any_language_closes_even_if_the_reply_fails(two_writers, monk
     else:
         with pytest.raises(BankDown):
             asyncio.run(work)  # the job tries again
+
+
+def test_a_quarrel_with_a_freeze_tells_that_the_money_is_still_frozen(two_writers, monkeypatch):
+    run_sql("INSERT INTO freezes (run_key, freeze_id, case_id, account_id, amount, kind, status)"
+            " VALUES (%s, 'FZ-1', 'K-1', 'NB-1', 35000, 'PERMANENT', 'ACTIVE')", two_writers)
+    monkeypatch.setattr(theft, "the_row", lambda sql, *args: {"stolen_amount": 85000} if "stolen_amount" in sql else the_row(sql, *args))
+    closed = []
+
+    async def close_case(run, case_id, outcome, facts, told):
+        closed.append((outcome, facts["why"]))
+
+    monkeypatch.setattr(theft, "close_case", close_case)
+    monkeypatch.setattr(theft, "minutes_left", lambda _: 0)
+    monkeypatch.setattr(theft, "seconds_per_minute", lambda _: 60)
+    run = cast(RunState, SimpleNamespace(key=two_writers, row=lambda: {}))
+    asyncio.run(theft.close_when_ready(run, "K-1", 25, "GOODS_QUARREL", ["VICTIM"]))
+    assert closed[0][0] == "REJECTED" and "35,000 Tk" in closed[0][1] and "stays frozen" in closed[0][1]

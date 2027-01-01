@@ -25,7 +25,7 @@ from app.worker.run_state import RunState
 
 PREPARE_TEXTS_AT, CLOSE_AT = 7.5, 3               # city minutes before the run ends
 WHY_NOT = {
-    "GOODS_QUARREL": "This is a disagreement about a purchase, not a theft, so we may not freeze the other account.",
+    "GOODS_QUARREL": "This is a disagreement about a purchase, not a theft.",
     "WRONG_NUMBER": "The money was sent to the wrong person by mistake, which is not a theft.",
     "NOT_A_LOSS": "No loss of the caller's own money was reported.",
 }
@@ -349,6 +349,11 @@ async def renew(run: RunState, case_id: str, frozen: dict, evidence: dict[str, s
 
 # --- Closing ---
 
+def still_frozen(kept: int) -> str:
+    """A freeze from before we knew that it was no theft must be told too, or the text says that nothing is frozen."""
+    return f" {kept:,} Tk was frozen before we knew this. It stays frozen until a bank officer checks it." if kept else ""
+
+
 async def close_when_ready(run: RunState, case_id: str, best: int, story: str, told: list[str]) -> float | None:
     """A case that holds a freeze stays open until the end, because a rule change may need a new confirm."""
     left = minutes_left(run.row())
@@ -367,7 +372,7 @@ async def close_when_ready(run: RunState, case_id: str, best: int, story: str, t
     # Only a permanent freeze counts when the run ends.
     facts = {"stolen_amount": stolen, "frozen_amount": kept, "not_frozen_amount": stolen - kept}
     if story in WHY_NOT:
-        outcome, facts["why"] = "REJECTED", f"{WHY_NOT[story]} {FREEZE_STAYS if kept else ''}".strip()
+        outcome, facts["why"] = "REJECTED", WHY_NOT[story] + still_frozen(kept)
     elif kept >= stolen:
         outcome, facts["why"] = "RECOVERED", "All of the reported money is frozen."
     elif kept:
