@@ -264,7 +264,7 @@ def test_a_case_that_is_no_loss_of_its_own_says_reported(outcome):
     client = sign_in("A")
     for page in (client.get(f"/cases/{RUN}/K-1").text, client.get("/cases").text):
         assert "Reported" in page and "18,500 Tk" in page
-        assert "<dt>Stolen" not in page and "Not frozen" not in page and "% frozen" not in page
+        assert "<dt>Stolen" not in page and '"label">Stolen' not in page and "Not frozen" not in page and "% frozen" not in page
         assert "at-risk" not in page and "Money map" not in page
 
 
