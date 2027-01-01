@@ -93,7 +93,7 @@ async def follow_money(run: RunState) -> tuple[TraceResult, dict[str, tuple[dict
     async with run.tracing:
         thefts = all_rows(
             "SELECT case_id, key AS transfer_ref FROM case_keys JOIN cases USING (run_key, case_id) WHERE run_key = %s"
-            " AND key NOT LIKE '%% %%' AND (outcome IS NULL OR outcome NOT IN ('REJECTED', 'DUPLICATE'))"
+            " AND key NOT LIKE '%% %%' AND (status = 'OPEN' OR outcome NOT IN ('REJECTED', 'DUPLICATE'))"
             " ORDER BY key", run.key)
         moved = one("SELECT max(received_at_real) AS at FROM events WHERE run_key = %s AND kind = 'TRANSFER_SEEN'",
                     run.key)["at"]
