@@ -64,10 +64,10 @@ def save_freeze_result(run: RunState, case_id: str, action: dict, result: dict) 
                    run.key, action["body"].get("freeze_id")) or {}).get("to_bank")
     if accepted and action["type"] == "REQUEST_FREEZE":
         run_sql("INSERT INTO freezes (run_key, freeze_id, case_id, bank, account_id, amount, kind, status, document_id,"
-                " expires_at) VALUES (%s, %s, %s, %s, %s, %s, %s, 'ACTIVE', %s, %s) ON CONFLICT (run_key, freeze_id)"
+                " expires_at, since) VALUES (%s, %s, %s, %s, %s, %s, %s, 'ACTIVE', %s, %s, %s) ON CONFLICT (run_key, freeze_id)"
                 " DO UPDATE SET expires_at = excluded.expires_at, status = 'ACTIVE'", run.key,  # a renewal
                 result["freeze_id"], case_id, bank, action["account_id"], action["amount"], result["kind"],
-                action["body"]["basis"], temporary_end(run, action, result))
+                action["body"]["basis"], temporary_end(run, action, result), city_now(run.row()))
     elif accepted:
         run_sql("UPDATE freezes SET kind = %s, status = 'ACTIVE', document_id = %s, expires_at = NULL"
                 " WHERE run_key = %s AND freeze_id = %s AND status <> 'LAPSED'", result["kind"],

@@ -34,7 +34,7 @@ def one_per_ref(transfers):
     return list(rows.values())
 
 
-def trace_run(thefts, transfers):
+def trace_run(thefts, transfers, freezes=()):
     """Trace every theft of one run together, so shared accounts are counted once.
 
     thefts:    [{"case_id", "transfer_ref"}]
@@ -42,6 +42,8 @@ def trace_run(thefts, transfers):
                "to_bank", "memo"}]. Any order, repeats allowed. to_account may be None when a
                bank that is not connected hides it: the money is then marked as gone from the
                first account, and the hop shows where the trail stops.
+    freezes:   [{"account_id", "amount", "since" (datetime)}] that hold stolen money. Frozen money
+               cannot leave, so what the account spends after that is its own money.
     """
     case_of = {}
     for theft in thefts:
@@ -54,8 +56,11 @@ def trace_run(thefts, transfers):
                            key=lambda t: (t["at"], t["ref"] not in case_of, t["ref"])):
         source, target = transfer["from_account"], transfer["to_account"]
         here, left, moved = lots.get(source, []), transfer["amount"], []
-        while here and left:
-            part = min(here[0]["amount"], left)
+        frozen = sum(f["amount"] for f in freezes if f["account_id"] == source and f["since"] <= transfer["at"])
+        free = max(0, sum(lot["amount"] for lot in here) - frozen)
+        while here and left and free:
+            part = min(here[0]["amount"], left, free)
+            free -= part
             moved.append({**here[0], "amount": part})
             left -= part
             here[0]["amount"] -= part

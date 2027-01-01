@@ -110,9 +110,11 @@ async def follow_money(run: RunState) -> tuple[TraceResult, dict[str, tuple[dict
 async def trace_thefts(run: RunState, thefts: list[dict]) -> tuple[TraceResult, dict[str, tuple[dict, list[dict]]]]:
     transfers = [transfer_from_lookup(row) for row in await asyncio.gather(
         *[run.get(f"/transfers/{theft['transfer_ref']}") for theft in thefts])]
+    freezes = all_rows("SELECT account_id, amount, since FROM freezes WHERE run_key = %s AND since IS NOT NULL"
+                       " AND status IN ('ACTIVE', 'UNDER_REVIEW')", run.key)
     seen, innocent = {}, set()
     for _ in range(MAX_HOPS + 1):
-        trace = trace_run(thefts, stop_at_innocent(transfers, innocent))
+        trace = trace_run(thefts, stop_at_innocent(transfers, innocent), freezes)
         new = {hop["to_account"] for hop in trace.hops} - seen.keys() - {None, CASH}
         if not new:
             break
@@ -126,7 +128,7 @@ async def trace_thefts(run: RunState, thefts: list[dict]) -> tuple[TraceResult, 
             seen[account_id] = (account, rows)
             if innocent_check(account, rows)["proven"]:
                 innocent.add(account_id)
-        trace = trace_run(thefts, stop_at_innocent(transfers, innocent))
+        trace = trace_run(thefts, stop_at_innocent(transfers, innocent), freezes)
     save_trace(run.key, trace)
     return trace, seen
 

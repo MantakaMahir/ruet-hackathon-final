@@ -34,6 +34,14 @@ def test_stolen_part_leaves_first():
     assert held(result, "next") == 30000
 
 
+def test_frozen_money_does_not_leave():
+    rows = [move("T1", 0, "victim", "mule", 20000), move("T2", 2, "mule", "early", 5000),
+            move("T3", 10, "mule", "shop", 3000)]
+    freeze = {"account_id": "mule", "amount": 15000, "since": rows[1]["at"] + timedelta(minutes=1)}
+    result = trace_run([theft("K1", "T1")], rows, [freeze])
+    assert {a: held(result, a) for a in result.holdings} == {"mule": 15000, "early": 5000}
+
+
 def test_three_victims_of_one_account_are_counted_once():
     result = trace_run([theft("K1", "T1"), theft("K2", "T2"), theft("K3", "T3")], [
         move("T1", 0, "v1", "mule", 20000), move("T2", 1, "v2", "mule", 20000),
