@@ -30,7 +30,7 @@ Status: TODO, DOING, DONE, BLOCKED. Ids in brackets point to `docs/question.md`.
 | --- | --- | --- |
 | Test Runner on our VPS, private to localhost | 9:10 | DONE (Mantaka) |
 | VPS: PostgreSQL, subdomain with https, nginx site, two services [D1] | 9:50 | DONE, services start with the first deployment |
-| Architecture diagram and the reasons behind it, `docs/architecture.md` [D5] | 10:30 | TODO |
+| Architecture diagram and the reasons behind it, `docs/architecture.md` [D5] | 10:30 | DONE |
 | First live deployment, `docs/live.md` | 10:30 | TODO |
 | Read the backend code and explain it back [D4] | 11:00 | TODO |
 | Measure speed and AI cost, then optimise, `docs/speed.md` | 12:15 | TODO |
@@ -47,7 +47,7 @@ Status: TODO, DOING, DONE, BLOCKED. Ids in brackets point to `docs/question.md`.
 | Events, bank connect, duplicates, catch-up [B1 B2 B3 B9 B10 B11 F1] | 9:35 | DOING |
 | City client, retries, unknown results [B8 F2] | 9:45 | DOING |
 | **One theft from message to close** | 10:00 | DOING |
-| Watch, confirm, release, rule change, restart [M6 M7 M8 F4] | 11:00 | TODO |
+| Watch, confirm, release, rule change, restart [M6 M7 M8 F4] | 11:00 | DOING: built by Mantaka, not all tried on the Test Runner |
 
 ## Product and user experience: Mantaka owns it, Mobin shows the flow in the demo
 

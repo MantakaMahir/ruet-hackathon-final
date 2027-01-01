@@ -40,6 +40,7 @@ The web app and the worker are two separate programs. They share only the databa
 flowchart TD
     M["Message arrives and is saved"] --> R["AI reads it into fixed fields"]
     R -- "question or spam" --> A["Reply, no case"]
+    R -- "please unfreeze" --> Y["Prove who asks and where the money<br/>came from. Release it, or refuse and say why"]
     R -- "anything else" --> C["Open a case, or join the one<br/>about the same theft"]
     C --> S["Ask the caller how it happened"]
     S --> G{"Is the payment in<br/>the bank's records?"}
@@ -57,10 +58,10 @@ flowchart TD
     K --> X["Close: outcome, message to the caller,<br/>report to the bank"]
     N --> X
 
-    W["Watch accounts"]:::planned -.-> T
+    W["Watched account moves money"] --> T
     V["AI review of unclear cases"]:::planned -.-> P
-    U["Rule changes during a run"]:::planned -.-> K
-    Y["Release a wrong freeze,<br/>after an identity check"]:::planned -.-> X
+    U["Bank changes a rule"] --> K
+    Y --> X
     classDef planned stroke-dasharray: 5 5
 ```
 
@@ -104,7 +105,7 @@ A bank sees a case only if its customer was robbed, or the money passed through 
 ## 6. Known limits
 
 - The scores and bars are our own choices. We still have to tune them on the Test Runner.
-- A real payment plus a theft story can reach 65 on the caller's word, so a clever liar could cause a wrong freeze. We cannot release one yet.
+- A real payment plus a theft story can reach 65 on the caller's word, so a clever liar could cause a wrong freeze. We release it when the account's owner asks and the records prove the money is honest.
 - A bank that is not connected shows less, so the trail there is marked unsure.
 - Everything runs on one server. If it stops, so do we, until it is back and catches up.
 
@@ -113,7 +114,7 @@ A bank sees a case only if its customer was robbed, or the money passed through 
 | Part | Folder |
 | --- | --- |
 | Receive events | `app/web/events.py`, `app/worker/inbox.py` |
-| Case work | `app/worker/theft.py`, `app/worker/cases.py` |
+| Case work | `app/worker/theft.py`, `app/worker/release.py`, `app/worker/cases.py` |
 | Requests to the city | `app/city/client.py`, `app/worker/actions.py` |
 | Follow the money, score, choose the rule | `app/fraud/trace.py`, `score.py`, `rules.py` |
 | AI, and the checks on its answers | `app/ai/steps.py`, `app/ai/checks.py` |
