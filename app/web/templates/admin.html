@@ -24,6 +24,20 @@
 </ul>
 {% endmacro %}
 
+{% macro cost_rows(rows) %}
+<div class="scroll">
+<table class="list">
+  <thead><tr><th>Case</th><th>Result</th><th class="number">AI cost</th></tr></thead>
+  <tbody>
+  {% for row in rows %}
+    {% if row.what %}<tr><td class="nowrap">Not tied to a case</td><td>{{ row.what }}</td><td class="number">{{ row.usd | usd }}</td></tr>
+    {% else %}<tr><td class="nowrap"><a href="/cases/{{ row.run_key | urlencode }}/{{ row.case_id | urlencode }}">{% if row.run_id %}{{ row.run_id }}, {% endif %}{{ row.case_id }}</a> {{ sample_tag(row.run_key) }}</td><td>{{ outcome_tag(row.outcome) }}</td><td class="number">{{ row.llm_cost_usd | usd }}</td></tr>{% endif %}
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endmacro %}
+
 {% block main %}
 {% set waiting = banks | selectattr('status', 'equalto', 'PENDING') | list %}
 <div class="page-head split">
@@ -123,19 +137,9 @@
     <h2 id="cost-title">AI cost per case</h2>
     {% if llm_calls_without_price %}<p class="hint">{{ llm_calls_without_price }} AI calls have no known price, so these sums leave them out.</p>{% endif %}
     {% if cases or llm_cost_without_case %}
-    <div class="scroll">
-    <table class="list">
-      <thead><tr><th>Case</th><th>Result</th><th class="number">AI cost</th></tr></thead>
-      <tbody>
-      {% for case in cases %}
-        <tr><td class="nowrap"><a href="/cases/{{ case.run_key | urlencode }}/{{ case.case_id | urlencode }}">{% if case.run_id %}{{ case.run_id }}, {% endif %}{{ case.case_id }}</a> {{ sample_tag(case.run_key) }}</td><td>{{ outcome_tag(case.outcome) }}</td><td class="number">{{ case.llm_cost_usd | usd }}</td></tr>
-      {% endfor %}
-      {% for row in llm_cost_without_case %}
-        <tr><td class="nowrap">Not tied to a case</td><td>{{ row.what }}</td><td class="number">{{ row.usd | usd }}</td></tr>
-      {% endfor %}
-      </tbody>
-    </table>
-    </div>
+    {% set costs = cases + llm_cost_without_case %}
+    {{ cost_rows(costs[:10]) }}
+    {% if costs | length > 10 %}<details id="more-costs"><summary>Show {{ costs | length - 10 }} more rows</summary>{{ cost_rows(costs[10:]) }}</details>{% endif %}
     {% else %}<p class="empty">No cases yet.</p>{% endif %}
   </section>
 </div>
