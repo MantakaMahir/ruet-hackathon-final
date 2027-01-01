@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}{{ document.title if document else 'Documents' }}{% endblock %}
+{% block main %}
+{% if document %}
+<p class="back"><a href="/documents">All documents</a></p>
+<article class="reading">
+  <h1>{{ document.title }}</h1>
+  <p class="muted">{{ document.document_id }}, issued by {{ document.issuer }}, starts {{ document.effective }}.
+    <strong>{{ 'In force' if document.in_force else 'Not in force' }}.</strong> Read only.</p>
+  {% if document.text %}<div class="text" dir="auto">{{ document.text }}</div>{% else %}<p class="empty">This document is a PDF, and its text is not saved here.</p>{% endif %}
+</article>
+{% else %}
+<div class="page-head">
+  <h1>Bank documents</h1>
+  <p class="lead">The rules we follow. You can read them, but not change them here.</p>
+</div>
+{% for group in documents | groupby('issuer') %}
+<section>
+  <h2>{{ group.grouper }}</h2>
+  <div class="scroll">
+    <table class="list">
+      <thead><tr><th>Document</th><th>Title</th><th>From</th><th>Status</th></tr></thead>
+      <tbody>
+        {% for document in group.list %}
+        <tr>
+          <td class="id">{{ document.document_id }}</td>
+          <td><a href="/documents?read={{ document.document_id | urlencode }}">{{ document.title }}</a></td>
+          <td class="nowrap">{{ document.effective }}</td>
+          <td class="nowrap">{% if document.in_force %}In force{% else %}<span class="muted">Not in force</span>{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% else %}<p class="empty">No documents are loaded.</p>{% endfor %}
+{% endif %}
+{% endblock %}

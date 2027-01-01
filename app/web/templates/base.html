@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Golden Hour{% endblock %} | Golden Hour</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+  <script src="/static/live.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="top">
+    <div class="wrap">
+      <a class="brand" href="/">Golden Hour</a>
+      {% if viewer %}
+      <nav aria-label="Main">
+        {% set here = request.url.path %}
+        {% if viewer.role == 'ADMIN' %}<a href="/admin" {% if here.startswith('/admin') %}aria-current="page"{% endif %}>Admin</a>{% endif %}
+        <a href="/cases" {% if here.startswith('/cases') %}aria-current="page"{% endif %}>Cases</a>
+        <a href="/messages" {% if here.startswith('/messages') %}aria-current="page"{% endif %}>Messages</a>
+        {% if viewer.role == 'OFFICER' %}<a href="/notices" {% if here.startswith('/notices') %}aria-current="page"{% endif %}>Notices</a>{% endif %}
+        <a href="/documents" {% if here.startswith('/documents') %}aria-current="page"{% endif %}>Documents</a>
+      </nav>
+      <form class="who" method="post" action="/logout">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <span><strong>{{ viewer.bank or 'Admin' }}</strong> <span class="email">{{ viewer.email }}</span></span>
+        <button class="plain">Sign out</button>
+      </form>
+      {% endif %}
+    </div>
+  </header>
+  {% if viewer and viewer.sample_loaded %}
+  <p class="sample-bar"><strong>SAMPLE DATA</strong> is loaded. Made-up cases are marked SAMPLE DATA.</p>
+  {% endif %}
+  <main id="main" class="wrap" {% block live %}{% endblock %}>
+    {% block main %}{% endblock %}
+  </main>
+</body>
+</html>

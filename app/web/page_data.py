@@ -1,0 +1,403 @@
+"""Reads the real tables and returns what each screen may show.
+
+Every bank filter is here, never in a template. `viewer` is the signed-in user:
+{"id", "email", "role", "bank", "approved", "bank_status"}.
+"""
+
+import json
+import re
+from datetime import datetime, timezone
+from functools import lru_cache
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+from app.db.connection import connect
+
+CITY_TIME = ZoneInfo("Asia/Dhaka")
+LIBRARY = Path(__file__).resolve().parents[1] / "fraud" / "data" / "library.json"
+HIDDEN_REASON = "This step used another bank's records, so the details stay with that bank."
+
+
+# --- Who may see what ----------------------------------------------------------------------
+
+def is_admin(viewer):
+    return viewer["role"] == "ADMIN" and bool(viewer["approved"])
+
+
+def may_see(viewer):
+    """A waiting or suspended officer sees nothing at all."""
+    if is_admin(viewer):
+        return True
+    return (viewer["role"] == "OFFICER" and bool(viewer["bank"]) and bool(viewer["approved"])
+            and viewer["bank_status"] == "APPROVED")
+
+
+def mask(account):
+    """DW-104434 becomes DW-***34. Short ids lose everything but the prefix."""
+    if not account or account == "CASH":
+        return account
+    prefix, dash, rest = account.partition("-")
+    if not dash:
+        prefix, rest = "", account
+    return prefix + dash + "***" + (rest[-2:] if len(rest) >= 5 else "")
+
+
+def hide_ids(text):
+    """Hide account ids, transfer ids and phone numbers inside another bank's step."""
+    if not text:
+        return text
+    text = re.sub(r"\b[A-Z]{1,3}-\d{3,}\b", lambda found: mask(found.group()), text)
+    return re.sub(r"(?<!\d)(?:\+?88)?01\d{9}(?!\d)", "[phone hidden]", text)
+
+
+def show_account(viewer, account, bank):
+    return account if is_admin(viewer) or bank == viewer["bank"] else mask(account)
+
+
+def clock(moment):
+    return moment.astimezone(CITY_TIME).strftime("%H:%M") if moment else None
+
+
+# --- Cases ---------------------------------------------------------------------------------
+
+# One row per call, so a call that matches both ways is counted once.
+CASE_COST = """
+    (SELECT COALESCE(SUM(l.cost_usd), 0) FROM llm_calls l
+      WHERE l.run_key = c.run_key
+        AND (l.case_id = c.case_id OR l.message_id IN
+             (SELECT m.message_id FROM messages m
+               WHERE m.run_key = c.run_key AND m.case_id = c.case_id)))
+"""
+
+CASES_ADMIN = f"SELECT c.*, 'ADMIN' AS role, {CASE_COST} AS cost FROM cases c WHERE true"
+CASES_BANK = f"""
+    SELECT c.*, cb.role, {CASE_COST} AS cost FROM cases c
+      JOIN case_banks cb ON cb.run_key = c.run_key AND cb.case_id = c.case_id
+     WHERE cb.bank = %(bank)s
+"""
+
+
+def cases_for(viewer):
+    return CASES_ADMIN if is_admin(viewer) else CASES_BANK
+
+
+def case_summary(row):
+    on_path = row["role"] == "ON_PATH"
+    return {
+        "run_key": row["run_key"],
+        "case_id": row["case_id"],
+        "opened_at": clock(row["opened_at"]),
+        "status": row["status"],
+        "outcome": row["outcome"],
+        "victim_bank": row["victim_bank"],
+        "stolen_amount": row["stolen_amount"],
+        "frozen_amount": row["frozen_amount"],
+        "urgent": row["urgent"],
+        "unsure": row["unsure"],
+        "unsure_reason": None if on_path else row["unsure_reason"],
+        "llm_cost_usd": float(row["cost"]),
+    }
+
+
+def list_cases(viewer):
+    """Open cases first. Among them, urgent, then unsure, then newest."""
+    if not may_see(viewer):
+        return []
+    with connect() as db:
+        rows = db.execute(
+            cases_for(viewer) + """
+             ORDER BY c.outcome IS NOT NULL, c.urgent DESC, c.unsure DESC, c.opened_at DESC NULLS LAST""",
+            {"bank": viewer["bank"]},
+        ).fetchall()
+    return [case_summary(row) for row in rows]
+
+
+def get_case(viewer, run_key, case_id):
+    """One case, or None. None also means "not your bank's case", so the page says 404."""
+    if not may_see(viewer):
+        return None
+    ids = {"bank": viewer["bank"], "run": run_key, "case": case_id}
+    with connect() as db:
+        row = db.execute(
+            cases_for(viewer) + " AND c.run_key = %(run)s AND c.case_id = %(case)s", ids
+        ).fetchone()
+        if row is None:
+            return None
+        role = row["role"]
+        hops = case_hops(db, viewer, role, ids)
+        case = case_summary(row)
+        case.update(
+            your_role=role,
+            hidden_note=hidden_note(row["victim_bank"]) if role == "ON_PATH" else None,
+            confidence=row["confidence"],
+            messages=[] if role == "ON_PATH" else case_messages(db, viewer, ids),
+            message_to_caller=None if role == "ON_PATH" else row["message_to_caller"],
+            report_to_bank=None if role == "ON_PATH" else row["report_to_bank"],
+            steps=case_steps(db, viewer, role, ids),
+            hops=[show_hop(viewer, hop) for hop in hops],
+            freezes=case_freezes(db, viewer, role, ids, hops),
+            linked_cases=linked_cases(db, viewer, ids),
+        )
+    return case
+
+
+def hidden_note(victim_bank):
+    return (f"The customer belongs to {victim_bank or 'another bank'}. Their name, phone, message, files "
+            "and balance are hidden, and so are the full report and the other banks' transfers. "
+            "You see what you need to trust the freeze and follow the money through your own bank.")
+
+
+def case_messages(db, viewer, ids):
+    """Messages on this case, only from the viewer's own customers."""
+    messages = db.execute(
+        "SELECT * FROM messages WHERE run_key = %(run)s AND case_id = %(case)s"
+        + ("" if is_admin(viewer) else " AND bank = %(bank)s") + " ORDER BY at, message_id", ids
+    ).fetchall()
+    files = db.execute(
+        "SELECT * FROM evidence WHERE run_key = %(run)s AND kind = 'FILE' AND message_id = ANY(%(messages)s)"
+        " ORDER BY at, evidence_id", {**ids, "messages": [m["message_id"] for m in messages]}
+    ).fetchall()
+    return [{
+        "at": clock(message["at"]),
+        "text": message["text"],
+        "files": [show_file(f) for f in files if f["message_id"] == message["message_id"]],
+    } for message in messages]
+
+
+def show_file(row):
+    """read_result is {"name", "read": what the AI read, "matches_records"}. The last two come later."""
+    saved = row["read_result"] or {}
+    read = saved.get("read") or {}
+    amount = f"{read['amount']:,} Tk" if read.get("amount") else None
+    says = [words(read.get("file_kind")), amount, read.get("date_text"), *read.get("transfer_ids", [])]
+    return {"name": saved.get("name") or row["evidence_id"],
+            "what_it_says": ", ".join(part for part in says if part) or "Not read yet",
+            "matches_records": saved.get("matches_records")}
+
+
+def case_steps(db, viewer, role, ids):
+    rows = db.execute(
+        "SELECT * FROM steps WHERE run_key = %(run)s AND case_id = %(case)s ORDER BY at, id", ids
+    ).fetchall()
+    return [show_step(viewer, role, row) for row in rows]
+
+
+def show_step(viewer, role, row):
+    """The full step for the bank whose records it used. The short shared text for the others."""
+    own = (is_admin(viewer) or row["bank"] == viewer["bank"]
+           or (row["bank"] is None and role == "VICTIM"))
+    return {
+        "at": clock(row["at"]),
+        "title": row["title"] if own else hide_ids(row["title"]),
+        "reason": row["reason"] if own else hide_ids(row["shared_text"]) or HIDDEN_REASON,
+        "document_id": row["document_id"],
+        "evidence": row["evidence"] if own else [],
+        "confidence": row["confidence"],
+        "points": row["points"] if own else [],
+        "unsure_about": row["unsure_about"] if own else None,
+        "result": row["result"] if own else hide_ids(row["result"]),
+        "ok": row["ok"],
+    }
+
+
+def case_hops(db, viewer, role, ids):
+    """The money path. A bank on the path sees only the transfers that touch it."""
+    only_own = " AND (from_bank = %(bank)s OR to_bank = %(bank)s)" if role == "ON_PATH" else ""
+    return db.execute(
+        "SELECT * FROM hops WHERE run_key = %(run)s AND case_id = %(case)s" + only_own
+        + " ORDER BY hop, at, transfer_ref", ids
+    ).fetchall()
+
+
+def show_hop(viewer, hop):
+    return {
+        "from": show_account(viewer, hop["from_account"], hop["from_bank"]), "from_bank": hop["from_bank"],
+        "to": show_account(viewer, hop["to_account"], hop["to_bank"]), "to_bank": hop["to_bank"],
+        "amount": hop["amount"], "stolen_amount": hop["stolen_amount"], "at": clock(hop["at"]),
+    }
+
+
+def case_freezes(db, viewer, role, ids, hops):
+    """A bank on the path sees its own freezes, and those on accounts in the hops it can see."""
+    rows = db.execute(
+        "SELECT * FROM freezes WHERE run_key = %(run)s AND case_id = %(case)s ORDER BY bank, freeze_id", ids
+    ).fetchall()
+    if role == "ON_PATH":
+        visible = {hop["from_account"] for hop in hops} | {hop["to_account"] for hop in hops}
+        rows = [f for f in rows if f["bank"] == viewer["bank"] or f["account_id"] in visible]
+    return [{
+        "bank": f["bank"], "account": show_account(viewer, f["account_id"], f["bank"]),
+        "amount": f["amount"], "kind": f["kind"], "status": f["status"], "expires_at": clock(f["expires_at"]),
+    } for f in rows]
+
+
+def linked_cases(db, viewer, ids):
+    """Cases in this run whose stolen money reached the same account, if the viewer may open them."""
+    rows = db.execute(
+        "SELECT DISTINCT other.case_id FROM hops mine"
+        "  JOIN hops other ON other.run_key = mine.run_key AND other.to_account = mine.to_account"
+        "       AND other.case_id <> mine.case_id"
+        " WHERE mine.run_key = %(run)s AND mine.case_id = %(case)s AND mine.to_account <> 'CASH'"
+        + ("" if is_admin(viewer) else
+           " AND EXISTS (SELECT 1 FROM case_banks cb WHERE cb.run_key = other.run_key"
+           "             AND cb.case_id = other.case_id AND cb.bank = %(bank)s)")
+        + " ORDER BY other.case_id", ids
+    ).fetchall()
+    return [row["case_id"] for row in rows]
+
+
+# --- Messages ------------------------------------------------------------------------------
+
+def list_messages(viewer):
+    """Every message and our reply, also those without a case. Own customers only."""
+    if not may_see(viewer):
+        return []
+    with connect() as db:
+        rows = db.execute(
+            """SELECT m.*, (SELECT COALESCE(SUM(l.cost_usd), 0) FROM llm_calls l
+                             WHERE l.run_key = m.run_key AND l.message_id = m.message_id) AS cost
+                 FROM messages m"""
+            + ("" if is_admin(viewer) else " WHERE m.bank = %(bank)s")
+            + " ORDER BY m.at DESC NULLS LAST, m.message_id DESC LIMIT 300", {"bank": viewer["bank"]}
+        ).fetchall()
+    return [{
+        "at": clock(m["at"]), "bank": m["bank"], "text": m["text"], "reply": m["reply_text"],
+        "reply_status": m["reply_status"], "reason": m["reply_reason"], "sources": m["reply_sources"] or [],
+        "run_key": m["run_key"], "case_id": m["case_id"], "llm_cost_usd": float(m["cost"]),
+    } for m in rows]
+
+
+# --- Admin ---------------------------------------------------------------------------------
+
+NEXT_STEP = {
+    "UNKNOWN": "Checking before retry",
+    "FAILED": "Stopped. The rest of the case continues",
+    "DONE": "Solved on a later try",
+}
+
+
+def admin_overview():
+    """Activity across all banks. The route lets only the admin call this."""
+    with connect() as db:
+        banks = db.execute(
+            """SELECT b.bank, b.status,
+                      (SELECT count(*) FROM case_banks cb JOIN cases c USING (run_key, case_id)
+                        WHERE cb.bank = b.bank AND c.outcome IS NULL) AS open_cases
+                 FROM banks b ORDER BY b.bank"""
+        ).fetchall()
+        users = db.execute(
+            "SELECT id, email, bank, approved FROM users WHERE role = 'OFFICER' ORDER BY approved, id"
+        ).fetchall()
+        activity = db.execute(
+            "SELECT at, bank, case_id, title, ok FROM steps ORDER BY at DESC NULLS LAST, id DESC LIMIT 40"
+        ).fetchall()
+        actions = db.execute(
+            """SELECT a.sent_at AS at, a.case_id, a.type, a.status, a.error,
+                      COALESCE((SELECT h.to_bank FROM hops h WHERE h.run_key = a.run_key
+                                   AND h.to_account = a.account_id LIMIT 1), c.victim_bank) AS bank
+                 FROM actions a LEFT JOIN cases c ON c.run_key = a.run_key AND c.case_id = a.case_id
+                WHERE a.status IN ('FAILED', 'UNKNOWN') OR a.error IS NOT NULL
+                ORDER BY a.sent_at DESC NULLS LAST LIMIT 40"""
+        ).fetchall()
+        jobs = db.execute(
+            """SELECT j.due_at_real, j.case_id, j.kind, j.status, j.last_error, c.victim_bank AS bank
+                 FROM jobs j LEFT JOIN cases c ON c.run_key = j.run_key AND c.case_id = j.case_id
+                WHERE j.last_error IS NOT NULL ORDER BY j.due_at_real DESC LIMIT 40"""
+        ).fetchall()
+        events = db.execute(
+            "SELECT at, kind, error, processed_at_real FROM events WHERE error IS NOT NULL"
+            " ORDER BY received_at_real DESC LIMIT 40"
+        ).fetchall()
+        total = db.execute("SELECT COALESCE(SUM(cost_usd), 0) AS total FROM llm_calls").fetchone()["total"]
+
+    failures = [{
+        "at": clock(a["at"]), "bank": a["bank"], "case_id": a["case_id"],
+        "what": f"{words(a['type'])}: {a['error'] or 'no answer from the bank'}",
+        "next": NEXT_STEP.get(a["status"], "Trying again"),
+    } for a in actions]
+    failures += [{
+        "at": f"{clock(j['due_at_real'])} real time", "bank": j["bank"], "case_id": j["case_id"],
+        "what": f"{words(j['kind'])}: {j['last_error']}",
+        "next": NEXT_STEP.get(j["status"], "Trying again"),
+    } for j in jobs]
+    failures += [{
+        "at": clock(e["at"]), "bank": None, "case_id": None, "what": f"{words(e['kind'])} event: {e['error']}",
+        "next": NEXT_STEP["FAILED"] if e["processed_at_real"] else "Trying again",
+    } for e in events]
+
+    return {
+        "banks": banks,
+        "users": users,
+        "activity": [{**step, "at": clock(step["at"])} for step in activity],
+        "failures": failures,
+        "llm_cost_usd_total": float(total),
+    }
+
+
+def words(code):
+    """REQUEST_FREEZE becomes "Request freeze"."""
+    return (code or "").replace("_", " ").capitalize()
+
+
+# --- Notices and documents -----------------------------------------------------------------
+
+def list_notices(viewer):
+    """The bank's own notices. The admin has no bank, so no notices."""
+    if not may_see(viewer) or is_admin(viewer):
+        return []
+    with connect() as db:
+        rows = db.execute(
+            "SELECT id, title, body, updated_at_real FROM notices WHERE bank = %s ORDER BY updated_at_real DESC",
+            [viewer["bank"]],
+        ).fetchall()
+    return [{"id": n["id"], "title": n["title"], "body": n["body"],
+             "updated_at": n["updated_at_real"].astimezone(CITY_TIME).strftime("%d %b, %H:%M")} for n in rows]
+
+
+@lru_cache(maxsize=1)
+def library():
+    return json.loads(LIBRARY.read_text(encoding="utf-8"))
+
+
+def all_documents():
+    """The library plus the rule changes of the newest run, each marked in force or not."""
+    documents = {d["id"]: {**d, "withdrawn": False} for d in library()}
+    with connect() as db:
+        run = db.execute("SELECT run_key, clock_city FROM runs ORDER BY created_at_real DESC LIMIT 1").fetchone()
+        changes = db.execute(
+            "SELECT payload FROM events WHERE run_key = %s AND kind = 'RULE_CHANGE' ORDER BY n", [run["run_key"]]
+        ).fetchall() if run else []
+    for change in (row["payload"] for row in changes):
+        if change.get("withdrawn") in documents:
+            documents[change["withdrawn"]]["withdrawn"] = True
+        new = change.get("document")
+        if new:
+            documents[new["id"]] = {**new, "text": new.get("body"), "withdrawn": False}
+
+    now = (run and run["clock_city"]) or datetime.now(timezone.utc)
+    today = now.astimezone(CITY_TIME).date().isoformat()
+    started = [d for d in documents.values() if d["effective"] <= today]
+    replaced = {d["replaces"] for d in started if d.get("replaces")}
+    for document in documents.values():
+        document["in_force"] = (document in started and not document["withdrawn"]
+                                and document["id"] not in replaced)
+    return sorted(documents.values(), key=lambda d: (d["issuer"], d["id"]))
+
+
+def list_documents(viewer):
+    if not may_see(viewer):
+        return []
+    return [{"document_id": d["id"], "issuer": d["issuer"], "title": d["title"],
+             "effective": d["effective"], "in_force": d["in_force"]} for d in all_documents()]
+
+
+def get_document(viewer, document_id):
+    """One document with its text, for reading. None if there is no such document."""
+    if not may_see(viewer):
+        return None
+    for d in all_documents():
+        if d["id"] == document_id:
+            return {"document_id": d["id"], "issuer": d["issuer"], "title": d["title"],
+                    "effective": d["effective"], "in_force": d["in_force"],
+                    "text": re.sub(r"\*\*|^#+ ", "", d.get("text") or "", flags=re.M)}
+    return None

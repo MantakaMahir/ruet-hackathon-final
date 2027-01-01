@@ -1,0 +1,149 @@
+"""Who may see what. Uses two made-up banks in the real database and removes them afterwards.
+
+    python -m pytest app/web
+"""
+
+import re
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.db.connection import connect
+from app.db.passwords import hash_password
+from app.db.sample import insert
+from app.web import page_data
+from app.web.main import app
+
+RUN, PASSWORD = "TEST-PRIVACY", "only-for-this-test"
+PRIVATE = ["PRIVATE-MESSAGE", "PRIVATE-REPLY", "PRIVATE-REPORT", "PRIVATE-UNSURE", "PRIVATE-REASON",
+           "PRIVATE-EVIDENCE", "PRIVATE-POINT", "PRIVATE-DOUBT", "TA-111111", "TC-333333", "01711111111"]
+
+
+def clean(db):
+    db.execute("DELETE FROM runs WHERE run_key = %s", [RUN])
+    for table in ("notices", "users", "banks"):
+        db.execute(f"DELETE FROM {table} WHERE bank LIKE 'TEST-%%'")
+
+
+@pytest.fixture(autouse=True)
+def records():
+    """TEST-A's customer lost money. It went to TEST-B, then on to TEST-C. TEST-D has nothing to do with it."""
+    rows = [
+        ("runs", dict(run_key=RUN, status="ENDED", created_at_real="2000-01-01")),
+        ("cases", dict(case_id="K-1", victim_bank="TEST-A", stolen_amount=50000, unsure=True,
+                       unsure_reason="PRIVATE-UNSURE", message_to_caller="PRIVATE-REPLY",
+                       report_to_bank="PRIVATE-REPORT")),
+        ("case_banks", dict(case_id="K-1", bank="TEST-A", role="VICTIM")),
+        ("case_banks", dict(case_id="K-1", bank="TEST-B", role="ON_PATH")),
+        ("messages", dict(message_id="M-1", bank="TEST-A", case_id="K-1", text="PRIVATE-MESSAGE <script>x</script>")),
+        ("steps", dict(case_id="K-1", bank="TEST-A", title="Called 01711111111 about TA-111111",
+                       reason="PRIVATE-REASON", shared_text="Shared reason", evidence='["PRIVATE-EVIDENCE"]',
+                       points='[{"why": "PRIVATE-POINT", "points": 5}]', unsure_about="PRIVATE-DOUBT")),
+        ("steps", dict(case_id="K-1", bank="TEST-B", title="Looked up", reason="TEST-B full reason",
+                       shared_text="Short reason", evidence='["TX-1"]')),
+        ("hops", dict(case_id="K-1", transfer_ref="T1", from_account="TA-111111", from_bank="TEST-A", amount=50000,
+                      to_account="TB-222222", to_bank="TEST-B", stolen_amount=50000)),
+        ("hops", dict(case_id="K-1", transfer_ref="T2", from_account="TC-333333", from_bank="TEST-C", amount=900,
+                      to_account="TC-444444", to_bank="TEST-C", stolen_amount=900, hop=3)),
+        ("freezes", dict(freeze_id="F-1", case_id="K-1", bank="TEST-C", account_id="TC-444444", amount=900)),
+    ]
+    with connect() as db:
+        clean(db)
+        for bank in "ABD":
+            insert(db, "banks", dict(bank=f"TEST-{bank}", status="APPROVED"))
+            insert(db, "users", dict(email=f"{bank.lower()}@test.invalid", password_hash=hash_password(PASSWORD),
+                                     role="OFFICER", bank=f"TEST-{bank}", approved=True))
+        for table, row in rows:
+            insert(db, table, row if table == "runs" else {"run_key": RUN, **row})
+    yield
+    with connect() as db:
+        clean(db)
+
+
+def viewer(bank, **changes):
+    return {"role": "OFFICER", "bank": bank, "approved": True, "bank_status": "APPROVED", **changes}
+
+
+def form_token(client):
+    return re.search(r'name="csrf" value="([^"]+)"', client.get("/login").text).group(1)
+
+
+def sign_in(bank):
+    client = TestClient(app)
+    answer = client.post("/login", data={"email": f"{bank.lower()}@test.invalid", "password": PASSWORD,
+                                         "csrf": form_token(client)}, follow_redirects=False)
+    assert answer.status_code == 303
+    return client
+
+
+def test_other_bank_sees_no_private_field():
+    case = page_data.get_case(viewer("TEST-B"), RUN, "K-1")
+    assert not [word for word in PRIVATE if word in str(case)]
+    assert case["messages"] == [] and case["message_to_caller"] is None and case["unsure_reason"] is None
+    assert case["hidden_note"] and case["steps"][0]["reason"] == "Shared reason"
+    assert [hop["to"] for hop in case["hops"]] == ["TB-222222"] and case["freezes"] == []
+    assert case["steps"][1]["reason"] == "TEST-B full reason" and case["steps"][1]["evidence"] == ["TX-1"]
+
+    client = sign_in("B")
+    pages = client.get(f"/cases/{RUN}/K-1").text + client.get("/cases").text + client.get("/messages").text
+    assert "Shared reason" in pages and not [word for word in PRIVATE if word in pages]
+
+
+def test_victim_bank_sees_its_customer_but_not_the_other_banks_details():
+    case = page_data.get_case(viewer("TEST-A"), RUN, "K-1")
+    assert case["report_to_bank"] == "PRIVATE-REPORT" and case["steps"][0]["reason"] == "PRIVATE-REASON"
+    assert case["steps"][1]["reason"] == "Short reason" and case["steps"][1]["evidence"] == []
+    assert case["hops"][0]["from"] == "TA-111111" and case["hops"][0]["to"] == "TB-***22"
+
+
+def test_unrelated_bank_gets_404():
+    client = sign_in("D")
+    assert client.get(f"/cases/{RUN}/K-1").status_code == 404
+    assert client.get("/admin").status_code == 404
+    assert page_data.list_cases(viewer("TEST-D")) == [] and page_data.list_messages(viewer("TEST-D")) == []
+
+
+@pytest.mark.parametrize("change", [{"approved": False}, {"bank_status": "PENDING"}, {"bank_status": "SUSPENDED"}])
+def test_waiting_or_suspended_sees_nothing(change):
+    someone = viewer("TEST-A", **change)
+    assert page_data.get_case(someone, RUN, "K-1") is None
+    for read in (page_data.list_cases, page_data.list_messages, page_data.list_notices, page_data.list_documents):
+        assert read(someone) == []
+
+
+def test_suspending_works_on_the_next_click():
+    client = sign_in("A")
+    assert client.get(f"/cases/{RUN}/K-1").status_code == 200
+    with connect() as db:
+        db.execute("UPDATE banks SET status = 'SUSPENDED' WHERE bank = 'TEST-A'")
+    for path in ("/cases", f"/cases/{RUN}/K-1", "/messages", "/notices", "/documents"):
+        answer = client.get(path)
+        assert answer.status_code == 403 and "PRIVATE" not in answer.text
+
+
+def test_signed_out_goes_to_login_and_forms_need_a_token():
+    client = TestClient(app)
+    assert client.get("/cases", follow_redirects=False).headers["location"] == "/login"
+    assert sign_in("A").post("/notices", data={"title": "x", "body": "y"}).status_code == 403
+
+
+def test_customer_text_is_escaped():
+    text = sign_in("A").get(f"/cases/{RUN}/K-1").text
+    assert "<script>x" not in text and "&lt;script&gt;x" in text
+
+
+def test_only_the_own_bank_changes_a_notice():
+    def post(client, path, title=""):
+        data = {"title": title, "body": "text", "csrf": form_token(client)}
+        return client.post(path, data=data, follow_redirects=False).status_code
+
+    own, other = sign_in("A"), sign_in("D")
+    assert post(own, "/notices", "First") == 303
+    notice = page_data.list_notices(viewer("TEST-A"))[0]
+    path = f"/notices/{notice['id']}"
+    assert post(other, path, "Changed") == 404 and post(other, path + "/delete") == 404
+    assert post(own, path, "") == 422
+    assert page_data.list_notices(viewer("TEST-A"))[0]["title"] == "First"
+    assert post(own, path, "Second") == 303
+    assert page_data.list_notices(viewer("TEST-A"))[0]["title"] == "Second"
+    assert post(own, path + "/delete") == 303 and page_data.list_notices(viewer("TEST-A")) == []

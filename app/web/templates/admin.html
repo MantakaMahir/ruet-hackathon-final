@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+{% from "parts.html" import case_tags %}
+{% block title %}Admin{% endblock %}
+{% block live %}data-live{% endblock %}
+{% block main %}
+<div class="page-head split">
+  <div>
+    <h1>Admin</h1>
+    <p class="lead">Approve banks, and see what happened and what failed.</p>
+  </div>
+  <dl class="figures small">
+    <div><dt>AI cost, total</dt><dd>{{ llm_cost_usd_total | usd }}</dd></div>
+    <div><dt>Failures shown</dt><dd>{{ failures | length }}</dd></div>
+  </dl>
+</div>
+
+<section aria-labelledby="banks-title">
+  <h2 id="banks-title">Banks</h2>
+  <div class="scroll">
+  <table class="list">
+    <thead><tr><th>Bank</th><th>Status</th><th>Open cases</th><th>Action</th></tr></thead>
+    <tbody>
+    {% for bank in banks %}
+      <tr>
+        <td><strong>{{ bank.bank }}</strong></td>
+        <td><span class="status {{ bank.status | lower }}">{{ {'NONE': 'Has not asked', 'PENDING': 'Waiting for you', 'APPROVED': 'Approved', 'SUSPENDED': 'Suspended'}[bank.status] }}</span></td>
+        <td>{{ bank.open_cases }}</td>
+        <td>
+          {% if bank.status in ('PENDING', 'SUSPENDED') %}
+          <form method="post" action="/admin/banks/{{ bank.bank }}/approve">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <button>Approve {{ bank.bank }}{% if bank.status == 'PENDING' and bank.waiting %} and {{ bank.waiting[0] }}{% endif %}</button>
+          </form>
+          {% elif bank.status == 'APPROVED' %}
+          <form method="post" action="/admin/banks/{{ bank.bank }}/suspend">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <button class="second danger">Suspend {{ bank.bank }}</button>
+          </form>
+          {% else %}<span class="muted">Nobody has signed up</span>{% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section aria-labelledby="officers-title">
+  <h2 id="officers-title">Officers</h2>
+  {% if users %}
+  <div class="scroll">
+  <table class="list">
+    <thead><tr><th>Email</th><th>Bank</th><th>Status</th></tr></thead>
+    <tbody>
+    {% for user in users %}
+      <tr>
+        <td>{{ user.email }}</td>
+        <td>{{ user.bank }}</td>
+        <td>{% if user.approved %}Approved{% else %}
+          <form method="post" action="/admin/users/{{ user.id }}/approve">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <button class="second">Approve officer</button>
+          </form>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}<p class="empty">No officer has signed up yet.</p>{% endif %}
+</section>
+
+<section aria-labelledby="failures-title">
+  <h2 id="failures-title">What failed</h2>
+  {% if failures %}
+  <div class="scroll">
+  <table class="list">
+    <thead><tr><th>Time</th><th>Bank</th><th>Case</th><th>What failed</th><th>What happens next</th></tr></thead>
+    <tbody>
+    {% for failure in failures %}
+      <tr><td class="nowrap">{{ failure.at or '--:--' }}</td><td>{{ failure.bank or '-' }}</td><td class="nowrap">{{ failure.case_id or '-' }}</td><td>{{ failure.what }}</td><td>{{ failure.next }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}<p class="empty">Nothing has failed.</p>{% endif %}
+</section>
+
+<div class="columns even">
+  <section aria-labelledby="activity-title">
+    <h2 id="activity-title">Activity across all banks</h2>
+    {% if activity %}
+    <ul class="activity">
+      {% for step in activity %}
+      <li><span class="step-time">{{ step.at or '--:--' }}</span><span><strong>{{ step.title }}</strong> <span class="muted">{{ step.bank or 'No bank' }}, {{ step.case_id }}{% if step.ok is false %}, did not work{% endif %}</span></span></li>
+      {% endfor %}
+    </ul>
+    {% else %}<p class="empty">No activity yet.</p>{% endif %}
+  </section>
+  <section aria-labelledby="cost-title">
+    <h2 id="cost-title">AI cost per case</h2>
+    {% if cases %}
+    <table class="list">
+      <thead><tr><th>Case</th><th>Result</th><th class="number">AI cost</th></tr></thead>
+      <tbody>
+      {% for case in cases %}
+        <tr><td class="nowrap"><a href="/cases/{{ case.run_key | urlencode }}/{{ case.case_id | urlencode }}">{{ case.case_id }}</a> {% if case.run_key == 'SAMPLE' %}<span class="tag sample">SAMPLE DATA</span>{% endif %}</td><td>{{ case.outcome | words if case.outcome else 'Open' }}</td><td class="number">{{ case.llm_cost_usd | usd }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}<p class="empty">No cases yet.</p>{% endif %}
+  </section>
+</div>
+{% endblock %}

@@ -1,0 +1,14 @@
+{# Small pieces used on several pages #}
+{% macro case_tags(case) %}
+{%- if case.urgent and not case.outcome %}<span class="tag urgent">Urgent</span>{% endif %}
+{%- if case.unsure %}<span class="tag unsure">Unsure</span>{% endif %}
+{%- if case.run_key == 'SAMPLE' %}<span class="tag sample">SAMPLE DATA</span>{% endif %}
+{% endmacro %}
+
+{% macro field_error(errors, name) %}
+{%- if errors[name] %}<p class="field-error" id="{{ name }}-error">{{ errors[name] }}</p>{% endif %}
+{% endmacro %}
+
+{% macro invalid(errors, name) %}
+{%- if errors[name] %} aria-invalid="true" aria-describedby="{{ name }}-error"{% endif %}
+{% endmacro %}

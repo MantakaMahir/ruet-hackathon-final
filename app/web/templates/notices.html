@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% from "parts.html" import field_error, invalid %}
+{% block title %}Notices{% endblock %}
+{% block main %}
+<div class="page-head">
+  <h1>{{ viewer.bank }} notices</h1>
+  <p class="lead">Answers to customers use these. A change counts from the next answer. Notices never change how we freeze money.</p>
+</div>
+<div class="columns">
+  <section aria-labelledby="list-title">
+    <h2 id="list-title">Current notices</h2>
+    {% for notice in notices %}
+    {% set editing = form.edit_id == notice.id %}
+    <article class="card">
+      <h3>{{ notice.title }}</h3>
+      <p class="text" dir="auto">{{ notice.body }}</p>
+      <p class="muted">Notice {{ notice.id }}, last changed {{ notice.updated_at }}</p>
+      <details {% if editing %}open{% endif %}>
+        <summary>Change or remove</summary>
+        <form class="stack" method="post" action="/notices/{{ notice.id }}">
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          <div>
+            <label for="title-{{ notice.id }}">Title</label>
+            <input id="title-{{ notice.id }}" name="title" maxlength="200" required value="{{ form.title if editing else notice.title }}">
+            {% if editing %}{{ field_error(form.errors, 'title') }}{% endif %}
+          </div>
+          <div>
+            <label for="body-{{ notice.id }}">Notice</label>
+            <textarea id="body-{{ notice.id }}" name="body" rows="4" maxlength="5000" required>{{ form.body if editing else notice.body }}</textarea>
+            {% if editing %}{{ field_error(form.errors, 'body') }}{% endif %}
+          </div>
+          <button>Save change</button>
+        </form>
+        <form method="post" action="/notices/{{ notice.id }}/delete">
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          <button class="second danger">Remove this notice</button>
+        </form>
+      </details>
+    </article>
+    {% else %}<p class="empty">No notices yet. Add the first one with the form.</p>{% endfor %}
+  </section>
+  <section aria-labelledby="add-title">
+    <h2 id="add-title">Add a notice</h2>
+    {% set adding = form.edit_id is none %}
+    <form class="card stack" method="post" action="/notices">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <div>
+        <label for="title">Title</label>
+        <input id="title" name="title" maxlength="200" required value="{{ form.title if adding }}"{{ invalid(form.errors, 'title') if adding }}>
+        {% if adding %}{{ field_error(form.errors, 'title') }}{% endif %}
+      </div>
+      <div>
+        <label for="body">Notice</label>
+        <textarea id="body" name="body" rows="6" maxlength="5000" required{{ invalid(form.errors, 'body') if adding }}>{{ form.body if adding }}</textarea>
+        {% if adding %}{{ field_error(form.errors, 'body') }}{% endif %}
+      </div>
+      <button>Add notice</button>
+    </form>
+  </section>
+</div>
+{% endblock %}

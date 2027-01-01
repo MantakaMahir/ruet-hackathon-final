@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Messages{% endblock %}
+{% block live %}data-live{% endblock %}
+{% block main %}
+<div class="page-head">
+  <h1>Messages</h1>
+  <p class="lead">Every message from {{ viewer.bank + ' customers' if viewer.role == 'OFFICER' else 'customers of all banks' }} and our reply, also when no case was opened.</p>
+</div>
+{% for message in messages %}
+<article class="message card">
+  <p class="muted">{{ message.at or '--:--' }}, {{ message.bank or 'bank not known' }}
+    {% if message.run_key == 'SAMPLE' %}<span class="tag sample">SAMPLE DATA</span>{% endif %}</p>
+  <blockquote dir="auto">{{ message.text }}</blockquote>
+  {% if message.reply %}
+  <p class="reply-label">Our reply{% if message.reply_status %} ({{ message.reply_status | words | lower }}){% endif %}</p>
+  <p class="text" dir="auto">{{ message.reply }}</p>
+  {% else %}<p class="empty">{{ message.reply_status | words if message.reply_status else 'No reply yet' }}.</p>{% endif %}
+  <dl class="facts">
+    {% if message.reason %}<div><dt>Why</dt><dd>{{ message.reason }}</dd></div>{% endif %}
+    {% if message.sources %}<div><dt>Sources</dt><dd>{{ message.sources | join(', ') }}</dd></div>{% endif %}
+    <div><dt>Case</dt><dd>{% if message.case_id %}<a href="/cases/{{ message.run_key | urlencode }}/{{ message.case_id | urlencode }}">{{ message.case_id }}</a>{% else %}No case{% endif %}</dd></div>
+    <div><dt>AI cost</dt><dd>{{ message.llm_cost_usd | usd }}</dd></div>
+  </dl>
+</article>
+{% else %}
+<div class="empty">
+  <h2>No messages yet</h2>
+  <p>Messages from your bank's customers appear here. This page updates by itself.</p>
+</div>
+{% endfor %}
+{% endblock %}
