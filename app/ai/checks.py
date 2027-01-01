@@ -347,6 +347,21 @@ def next_step(outcome: str, caller_text: str) -> Row:
     return {"next_step": "If somebody made the caller install an app, delete that app. Do not open that person's link again."}
 
 
+# "I gave it" or "he took it", and not "he asked for it".
+GAVE = re.compile(clean(
+    r"\b(?:gave|given|shared|took)\b|\bi (?:\w+ ){0,2}(?:told|sent|entered|typed|read)\b"
+    r"|\b(?:disi|disilam|dichi|diyechi|diyesi|diyechilam|dilam|bolsi|bolechi|bolesi|bolchi|bollam|pathaisi|pathiyechi|nilo|nise|niyeche|niyese)\b"
+    r"|দিয়েছি|দিয়েছিলাম|দিছি|দিসি|দিলাম|বলেছি|বলছি|বলসি|বললাম|পাঠিয়েছি|নিয়েছে|নিলো|নিছে|নিসে"))
+
+
+def secret_warning(outcome: str, language: str, caller_words: str) -> str:
+    """One fixed sentence for a victim who gave away a PIN, password or code, or "". The model never writes about secrets."""
+    words = clean(caller_words).lower().replace("’", "'")
+    parts = re.split(r"[.!?।,;:\n]", words) + re.split(r"[.!?।\n]", words)  # "he wanted my PIN, I gave it" needs the whole sentence
+    gave = any((SECRETS.search(part) or CODE.search(part)) and GAVE.search(part) and not NEGATION.search(part) for part in parts)
+    return _replies(language, caller_words)["secret"] if gave and outcome in ("RECOVERED", "PARTIAL", "LOST") else ""
+
+
 def wrong_language(text: str, language: str, caller_text: str) -> bool:
     """True if a reply is not in the caller's language and script. Banglish must stay in English letters."""
     if language == "MIXED":
@@ -499,6 +514,7 @@ REPLIES = {
         "own_frozen": "{amount} Tk in your account is frozen.",
         "missing": "Please send the transaction number, the amount and the time.",
         "next_step": "If someone made you install an app, delete it. Do not open their link again.",
+        "secret": "Change your PIN/password now and never share a code.",
         "LOST": "We checked, but we could not hold the money.",
         "REJECTED": "We checked the records, and they do not clearly show a theft.",
         "DUPLICATE": "We are already working on this case.",
@@ -514,6 +530,7 @@ REPLIES = {
         "own_frozen": "Apnar account er {amount} Tk freeze kora ache.",
         "missing": "Transaction number, koto taka ar kokhon geche, doya kore janan.",
         "next_step": "Karo kothay kono app namiye thakle seta muche felun. Tar link ar khulben na.",
+        "secret": "PIN/password ekhoni bodlan ar code kauke bolben na.",
         "LOST": "Amra dekhechi, kintu taka ta atkano jay ni.",
         "REJECTED": "Amra record dekhechi, kintu eta churi kina ta porishkar bojha jay ni.",
         "DUPLICATE": "Ei bishoy ta niye amra age thekei kaj korchi.",
@@ -529,6 +546,7 @@ REPLIES = {
         "own_frozen": "আপনার অ্যাকাউন্টের {amount} টাকা ফ্রিজ করা আছে।",
         "missing": "লেনদেনের নম্বর, কত টাকা আর কখন গেছে, দয়া করে জানান।",
         "next_step": "কারও কথায় কোনো অ্যাপ নামিয়ে থাকলে সেটা মুছে ফেলুন। তার লিংক আর খুলবেন না।",
+        "secret": "পিন/পাসওয়ার্ড এখনই বদলান আর কোড কাউকে বলবেন না।",
         "LOST": "আমরা দেখেছি, কিন্তু টাকাটা আটকানো যায়নি।",
         "REJECTED": "আমরা রেকর্ড দেখেছি, কিন্তু এটা চুরি কি না তা স্পষ্ট বোঝা যায়নি।",
         "DUPLICATE": "এই বিষয়টি নিয়ে আমরা আগে থেকেই কাজ করছি।",
