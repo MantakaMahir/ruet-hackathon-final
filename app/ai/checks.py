@@ -1,0 +1,482 @@
+"""Checks on what the AI returned, and the code-only path for when the AI is down.
+
+Pure functions only: no network, no database, no AI.
+Each check returns a list of problems in plain words. An empty list means it passed.
+"""
+import json
+import re
+import unicodedata
+
+from app.ai.shapes import Answer, Claims, FileRead, MessageRead, Review, Rule, Texts
+
+PERMANENT_BAR = 65     # a review must never lift a case to this score
+CLAIM_TOLERANCE = 0.10  # a caller's amount may be 10% off, see decision.md section 2
+MAX_REPLY_WORDS = 39   # "under 40 words"
+MAX_REPORT_WORDS = 150
+
+BANGLA_DIGITS = str.maketrans("০১২৩৪৫৬৭৮৯", "0123456789")
+BANGLA_LETTER = re.compile(r"[\u0985-\u09B9\u09DC-\u09E1]")  # letters only, not ৳ or digits
+
+
+def clean(text: str) -> str:
+    """One standard form: normal digits, and one spelling for letters like ড়."""
+    return unicodedata.normalize("NFC", text).translate(BANGLA_DIGITS)
+
+
+# ---------------------------------------------------------------- finding ids
+
+TRANSFER_ID = re.compile(r"(?<![A-Z0-9])TX[-\s#]*(?=[A-Z-]*\d)([A-Z0-9]+(?:-[A-Z0-9]+)*)")
+# An account id looks like two letters, a dash, then something with a digit in it.
+ACCOUNT_ID = re.compile(r"(?<![A-Z0-9-])([A-Z]{2}-(?=[A-Z*-]*\d)[A-Z0-9*]+(?:-[A-Z0-9*]+)*)")
+DOCUMENT_ID = re.compile(r"[A-Z]{2}-[MCN]\d{1,3}")
+NOT_ACCOUNTS = ("TX-", "ST-", "AP-", "FZ-")
+
+
+def find_transfer_ids(text: str) -> list[str]:
+    """"tx 4471" and "TX-৪৪৭১" both become "TX-4471"."""
+    return _unique("TX-" + found for found in TRANSFER_ID.findall(clean(text).upper()))
+
+
+def find_account_ids(text: str) -> list[str]:
+    found = ACCOUNT_ID.findall(clean(text).upper())
+    return _unique(i for i in found if not i.startswith(NOT_ACCOUNTS) and not DOCUMENT_ID.fullmatch(i))
+
+
+def standard_id(item_id: str) -> str:
+    """The form our records use: "tx 4471" becomes "TX-4471"."""
+    found = find_transfer_ids(item_id)
+    return found[0] if len(found) == 1 else clean(item_id).strip().upper()
+
+
+def id_in_text(item_id: str, text: str) -> bool:
+    """True if this whole id is in the text. TX-1 is not inside TX-12."""
+    wanted, text = clean(item_id).strip().upper(), clean(text).upper()
+    if not wanted:
+        return False
+    whole_id = rf"(?<![A-Z0-9-]){re.escape(wanted)}(?![A-Z0-9])(?!-[A-Z0-9])"
+    return bool(re.search(whole_id, text)) or wanted in find_transfer_ids(text)
+
+
+def _unique(items) -> list:
+    return list(dict.fromkeys(items))
+
+
+# ------------------------------------------------------------ finding amounts
+
+# "shat" is left out: in Banglish it can mean 7 or 60, and we do not guess.
+NUMBER_WORDS = {
+    1: "ek one এক", 2: "dui two দুই", 3: "tin three তিন", 4: "char four চার", 5: "pach panch five পাঁচ",
+    6: "choy chhoy six ছয়", 7: "sat seven সাত", 8: "at aat eight আট", 9: "noy nine নয়", 10: "dosh ten দশ",
+    12: "baro twelve বারো", 15: "ponero fifteen পনেরো", 20: "bish twenty বিশ", 25: "pochish পঁচিশ",
+    30: "trish tirish thirty ত্রিশ", 40: "chollish forty চল্লিশ", 50: "ponchash panchash fifty পঞ্চাশ",
+    60: "sixty ষাট", 70: "sottor seventy সত্তর", 80: "ashi eighty আশি", 90: "nobboi ninety নব্বই",
+    1.5: "der দেড়", 2.5: "arai আড়াই",
+}
+WORD_VALUE = {clean(word): value for value, words in NUMBER_WORDS.items() for word in words.split()}
+
+_DIGITS = r"\d[\d,]*(?:\.\d+)?"
+_NUMBER = rf"(?:{_DIGITS}|{'|'.join(sorted(map(re.escape, WORD_VALUE), key=len, reverse=True))})"
+_END = r"(?![a-z0-9\u0980-\u09FF])"  # the word must end here
+_LAKH = r"(?:lakhs?|lacs?|লাখ|লক্ষ)"
+_THOUSAND = rf"(?:hajar|hazar|thousand|হাজার|k{_END})"
+_HUNDRED = rf"(?:sho{_END}|shoto|hundred|শত|শো{_END}|শ{_END})"
+_MONEY = r"(?:tk|taka|bdt|৳|টাকা)"
+
+AMOUNT = re.compile(
+    rf"(?:(?P<before>{_MONEY}[.:-]?\s*)|(?<![a-z0-9\u0980-\u09FF:/-]))"
+    rf"(?:(?:(?P<lakh>{_NUMBER})\s*{_LAKH}\s*)?"
+    rf"(?:(?P<thousand>{_NUMBER})\s*{_THOUSAND}\s*)?"
+    rf"(?:(?P<hundred>{_NUMBER})\s*{_HUNDRED}\s*)?"
+    rf"(?P<rest>{_DIGITS})?)"
+    rf"(?P<after>\s*{_MONEY}|/[-=])?"
+)
+NOT_MONEY = re.compile(
+    r"(?<!\d)(?:\+?88)?0?1\d{3}[-\s]?\d{6}(?!\d)"   # phone number
+    r"|\d{1,2}[:.]\d{2}\s*(?:am|pm)\b"        # 11.10 pm
+    r"|\d{1,2}:\d{2}(?::\d{2})?"              # 23:10
+    r"|\d{4}-\d{1,2}-\d{1,2}"                 # 2027-01-01
+    r"|\d{1,2}[/-]\d{1,2}[/-]\d{2,4}"         # 01/01/2027
+)
+
+
+def _scan_amounts(text: str) -> tuple[list[int], list[int]]:
+    """(amounts with a unit or a currency word, other numbers of 100 or more)"""
+    text = NOT_MONEY.sub(" ; ", _without_ids(clean(text)).lower())
+    sure, plain = [], []
+    for match in AMOUNT.finditer(text):
+        units = match["lakh"] or match["thousand"] or match["hundred"]
+        rest = match["rest"]
+        if not units and not rest:
+            continue
+        has_money_word = bool(match["before"] or match["after"])
+        total = _value(match["lakh"]) * 100_000 + _value(match["thousand"]) * 1000 + _value(match["hundred"]) * 100
+        # "2 hajar 500" is 2500, but in "50 hajar 11 tar dike" the 11 is a time.
+        if rest and (not units or has_money_word or re.fullmatch(r"\d{3}", rest)):
+            total += _value(rest)
+        amount = round(total)
+        if units or has_money_word:
+            sure.append(amount)
+        elif amount >= 100 and not re.fullmatch(r"202\d", rest):  # not a year
+            plain.append(amount)
+    return _unique(a for a in sure if a > 0), _unique(plain)
+
+
+def find_amounts(text: str) -> list[int]:
+    """The money amounts a person means, in whole Taka: "50 hajar", "৫০,০০০ টাকা", "1.5 lakh".
+
+    Plain numbers count only if nothing in the text has a unit or a currency word.
+    """
+    sure, plain = _scan_amounts(text)
+    return sure or plain
+
+
+def all_amounts(text: str) -> list[int]:
+    """Every number that could be an amount. Used for checking, where missing one is worse."""
+    sure, plain = _scan_amounts(text)
+    return _unique(sure + plain)
+
+
+def _without_ids(text: str) -> str:
+    text = re.sub(TRANSFER_ID.pattern, " ; ", text, flags=re.IGNORECASE)
+    return re.sub(ACCOUNT_ID.pattern, " ; ", text, flags=re.IGNORECASE)
+
+
+def _value(number: str | None) -> float:
+    if not number:
+        return 0
+    if number in WORD_VALUE:
+        return WORD_VALUE[number]
+    return float(number.replace(",", ""))
+
+
+def numbers_in(text: str) -> set[int]:
+    """Every number in our own facts. Used to check that a text invents no amount."""
+    text = _without_ids(clean(text))
+    return {int(n.replace(",", "")) for n in re.findall(r"\d[\d,]*", text)} | set(all_amounts(text))
+
+
+# ------------------------------------------------- checks against the records
+
+def unknown_ids(ids: list[str], known_ids) -> list[str]:
+    """Ids that are not in our records. Code must not use these."""
+    known = {clean(i).upper() for i in known_ids}
+    return [i for i in ids if clean(i).upper() not in known]
+
+
+def claim_problems(claims: Claims, known_ids, record_amount: int | None) -> list[str]:
+    """Compare what the customer says with the bank records. `record_amount` is the total of the matching transfers."""
+    ids = claims.transfer_ids + claims.account_ids
+    problems = [f"{i} is not in the bank records" for i in unknown_ids(ids, known_ids)]
+    if claims.amount is not None and record_amount is not None:
+        if abs(claims.amount - record_amount) > claims.amount * CLAIM_TOLERANCE:
+            problems.append(f"The claim says {claims.amount} Tk but the records say {record_amount} Tk")
+    return problems
+
+
+def file_problems(file: FileRead, case_transfer_ids, record_amount: int) -> list[str]:
+    """A file counts as evidence only if this returns an empty list. People can forget, people can round,
+    but a receipt or a police report must match the bank record exactly."""
+    if not file.readable:
+        return ["The file could not be read"]
+    problems = []
+    if not file.transfer_ids:
+        problems.append("The file names no transfer")
+    problems += [f"{i} in the file is not a transfer in this case" for i in unknown_ids(file.transfer_ids, case_transfer_ids)]
+    if file.amount != record_amount:
+        problems.append(f"The file says {file.amount} Tk but the records say {record_amount} Tk")
+    return problems
+
+
+def quote_in_text(quote: str, source: str, at_least: int = 3) -> bool:
+    """True if the quote really is in the source. Spaces, dashes, quote marks and ** are ignored."""
+    def flat(text: str) -> str:
+        return re.sub(r"[\s*_#|\"'‘’“”–—-]+", "", clean(text).lower())
+    wanted = flat(quote)
+    return len(wanted) >= at_least and wanted in flat(source)
+
+
+# ------------------------------------------------------ checks for each step
+
+def fix_message_read(read: MessageRead, text: str, transfer_ref: str | None = None) -> list[str]:
+    """Remove anything the AI made up from `read`, and return what was wrong."""
+    problems = []
+    for name in ("transfer_ids", "account_ids"):
+        ids = [standard_id(i) for i in getattr(read.claims, name)]
+        real = [i for i in ids if id_in_text(i, f"{text}\n{transfer_ref or ''}")]
+        if real != ids:
+            problems.append("An id that is not in the message was removed")
+        setattr(read.claims, name, _unique(real))
+    if transfer_ref:  # the customer picked this one in the app
+        read.claims.transfer_ids = _unique([transfer_ref] + read.claims.transfer_ids)
+
+    real_quotes = [q for q in read.quotes if quote_in_text(q, text)]
+    if real_quotes != read.quotes:
+        problems.append("A quote that is not in the message was removed")
+    read.quotes = real_quotes
+    if not real_quotes and read.intent != "UNCLEAR":
+        problems.append("No exact words support the intent")
+
+    if read.claims.amount is not None and read.claims.amount not in all_amounts(text):
+        problems.append("The amount could not be confirmed in the message")
+    return problems
+
+
+def review_problems(review: Review, facts: dict) -> list[str]:
+    """If this returns anything, ignore the review and keep the score from code."""
+    problems = []
+    if not -10 <= review.adjust <= 10:
+        problems.append("The review moved the score by more than 10")
+    known = _as_text(facts)
+    for side in (review.theft_explanation, review.innocent_explanation):
+        problems += [f"{i} is not in the facts" for i in side.evidence if not id_in_text(i, known)]
+    if review.adjust > 0 and not review.theft_explanation.evidence:
+        problems.append("The review raised the score without evidence")
+    if review.adjust < 0 and not review.innocent_explanation.evidence:
+        problems.append("The review lowered the score without evidence")
+    return problems
+
+
+def apply_review(score: int, adjust: int) -> int:
+    """The new score. A review can never lift a case to the permanent-freeze bar."""
+    new_score = max(0, min(100, score + max(-10, min(10, adjust))))
+    if score < PERMANENT_BAR:
+        return min(new_score, PERMANENT_BAR - 1)
+    return new_score
+
+
+def rule_problems(rule: Rule, source_text: str, known_document_ids) -> list[str]:
+    """If this returns anything, do not use the rule."""
+    problems = []
+    if not source_text.strip():
+        problems.append("No text to check the quote against, so a person must check this rule")
+    elif not quote_in_text(rule.quote, source_text, at_least=15):
+        problems.append("The quote is not in the document")
+    named = [rule.basis_to_cite, rule.modifies.document] + [r.document for r in rule.replaces]
+    problems += [f"{i} is not in the library" for i in unknown_ids([i for i in named if i], known_document_ids)]
+    if rule.effect == "ALLOWS" and not (rule.action and rule.bands and rule.basis_to_cite):
+        problems.append("The rule allows something but has no action, amounts or basis")
+    for band in rule.bands:
+        if band.up_to is not None and band.up_to <= band.above:
+            problems.append("An amount range is empty")
+        if band.approval != ("APPROVAL" in band.evidence):
+            problems.append("The approval flag and the evidence list disagree")
+    return problems
+
+
+# ------------------------------------------------------- checks on our replies
+
+SECRETS = re.compile(clean(r"\b(?:pin|password|passcode|otp|cvv|one[- ]time code)\b|পিন|পাসওয়ার্ড|ওটিপি|গোপন নম্বর"))
+NEGATION = re.compile(clean(r"\b(?:never|not|don't|no one|nobody|na|nai|kokhono)\b|(?<![\u0980-\u09FF])(?:না|কখনো|কখনোই|নয়)(?![\u0980-\u09FF])"))
+
+
+def asks_for_secret(text: str) -> bool:
+    """True if any part of the text names a secret without telling people NOT to share it."""
+    parts = re.split(r"[.!?।,;:\n]", clean(text).lower().replace("’", "'"))
+    return any(SECRETS.search(part) and not NEGATION.search(part) for part in parts)
+
+
+# We are the bank's own service, so we never send a victim to a phone line that is not in our facts.
+PHONE_LINE = re.compile(r"hot ?line|help ?line|call cent(?:er|re)|customer care|হটলাইন|হেল্পলাইন|কল সেন্টার")
+
+
+def wrong_language(text: str, language: str, caller_text: str) -> bool:
+    """True if a reply is not in the caller's language and script. Banglish must stay in English letters."""
+    if language == "MIXED":
+        wants_bangla = _mostly_bangla(caller_text)
+        return _mostly_bangla(text) != wants_bangla
+    return detect_language(text) != language
+
+
+def reply_problems(text: str, language: str, facts, caller_text: str = "") -> list[str]:
+    """Checks for any text that goes to a customer. `facts` is what the text was allowed to use."""
+    problems = []
+    if not text.strip():
+        return ["The reply is empty"]
+    if len(text.split()) > MAX_REPLY_WORDS:
+        problems.append("The reply has 40 words or more")
+    if wrong_language(text, language, caller_text):
+        problems.append(f"The reply is not in the caller's language and script ({language})")
+    if asks_for_secret(text):
+        problems.append("The reply asks for a PIN, password or code")
+    if PHONE_LINE.search(text.lower()) and not PHONE_LINE.search(_as_text(facts).lower()):
+        problems.append("The reply sends the caller to a phone line that is not in the facts")
+    return problems + invented_details(text, facts)
+
+
+def report_problems(text: str, facts: dict) -> list[str]:
+    if not text.strip():
+        return ["The report is empty"]
+    too_long = ["The report is too long"] if len(text.split()) > MAX_REPORT_WORDS else []
+    return too_long + invented_details(text, facts)
+
+
+def _as_text(facts) -> str:
+    return facts if isinstance(facts, str) else json.dumps(facts, ensure_ascii=False, default=str)
+
+
+def invented_details(text: str, facts) -> list[str]:
+    """Ids or amounts in a text that are not in the facts."""
+    known = _as_text(facts)
+    ids = find_transfer_ids(text) + find_account_ids(text)
+    problems = [f"{i} is not in the facts" for i in ids if not id_in_text(i, known)]
+    allowed = numbers_in(known)
+    return problems + [f"The amount {a} is not in the facts" for a in all_amounts(text) if a not in allowed]
+
+
+def answer_problems(answer: Answer, question: str, language: str, documents: list[dict]) -> list[str]:
+    used = [d for d in documents if d["document_id"] in answer.document_ids]
+    used_text = "\n".join(d["text"] for d in used)
+    problems = reply_problems(answer.answer, language, f"{used_text}\n{question}", question)
+    problems += [f"{i} was not supplied" for i in unknown_ids(answer.document_ids, [d["document_id"] for d in documents])]
+    if answer.answered and not answer.quotes:
+        problems.append("The answer has no quote")
+    if any(not quote_in_text(q, used_text) for q in answer.quotes):
+        problems.append("A quote is not in the document")
+    return problems
+
+
+# ----------------------------------------------- code-only path, without the AI
+
+NO_AI = "The AI was not available, so only ids and amounts were read"
+
+# Common Bangla words in English letters that are not English words.
+BANGLISH_WORDS = re.compile(
+    r"\b(?:ami|amar|amra|amader|apni|apnar|apnake|taka|hajar|hazar|nai|nei|theke|korechi|korsi|korchi|koren|korun|kora|"
+    r"kore|pathai|pathaisi|pathiyechi|gese|geche|kivabe|kibhabe|kemne|keno|koto|kokhon|bolen|bolun|bhai|chole|niye|hoise|"
+    r"hoyeche|hoy|hobe|dite|janan|janabo|peyechi|lage|lagbe|ekhon|ekhono|jonno|kintu|ebong|eta|ache|achhe|parchi|parben)\b"
+)
+
+
+def _mostly_bangla(text: str) -> bool:
+    return len(BANGLA_LETTER.findall(text)) > len(re.findall(r"[A-Za-z]", text))
+
+
+def detect_language(text: str) -> str:
+    """BANGLA, BANGLISH, ENGLISH or MIXED, from the letters and a few common words."""
+    if _mostly_bangla(text):
+        return "BANGLA"
+    if BANGLA_LETTER.search(text):
+        return "MIXED"
+    return "BANGLISH" if BANGLISH_WORDS.search(text.lower()) else "ENGLISH"
+
+
+def read_by_pattern(text: str, transfer_ref: str | None = None) -> MessageRead:
+    """Read a message without AI. It never guesses the intent or the story."""
+    transfer_ids = _unique(([transfer_ref] if transfer_ref else []) + find_transfer_ids(text))
+    amounts = find_amounts(text)
+    unsure = [NO_AI]
+    if len(amounts) > 1:
+        unsure.append("More than one amount: " + ", ".join(map(str, amounts)))
+    missing = ["HOW_IT_HAPPENED"]
+    if not transfer_ids:
+        missing.insert(0, "TRANSACTION_ID")
+    if len(amounts) != 1:
+        missing.insert(0, "AMOUNT_AND_TIME")
+    return MessageRead(
+        language=detect_language(text),
+        intent="UNCLEAR",
+        claims=Claims(
+            amount=amounts[0] if len(amounts) == 1 else None,
+            time_text=None,
+            transfer_ids=transfer_ids,
+            account_ids=find_account_ids(text),
+            receiver_text=None,
+        ),
+        story_type="UNKNOWN",
+        claims_to_be_someone_else=False,
+        contains_orders_to_system=False,
+        missing=missing,
+        quotes=[],
+        unsure_about=unsure,
+    )
+
+
+REPLIES = {
+    "ENGLISH": {
+        "received": "We have your message.",
+        "checking": "We are checking it now.",
+        "frozen": "{amount} Tk is frozen.",
+        "missing": "Please send the transaction number, the amount and the time.",
+        "LOST": "We checked, but we could not hold the money.",
+        "REJECTED": "We checked the records and did not freeze any account.",
+        "DUPLICATE": "We are already working on this case.",
+        "RELEASED": "The freeze is lifted.",
+        "RELEASE_REFUSED": "The freeze stays for now, because the records do not yet show that it is wrong.",
+        "not_owner": "Please ask the account owner to write to their bank. We cannot share account details with anyone else.",
+        "no_answer": "Sorry, our current documents do not confirm this, so we cannot answer it for certain.",
+    },
+    "BANGLISH": {
+        "received": "Apnar message peyechi.",
+        "checking": "Amra ekhon eta dekhchi.",
+        "frozen": "{amount} Tk freeze kora hoyeche.",
+        "missing": "Transaction number, koto taka ar kokhon geche, doya kore janan.",
+        "LOST": "Amra dekhechi, kintu taka ta atkano jay ni.",
+        "REJECTED": "Amra record dekhechi, kono account freeze kora hoy ni.",
+        "DUPLICATE": "Ei bishoy ta niye amra age thekei kaj korchi.",
+        "RELEASED": "Freeze tule neya hoyeche.",
+        "RELEASE_REFUSED": "Freeze ekhon thakbe, karon eta bhul chilo ta record e ekhono dekha jay ni.",
+        "not_owner": "Account er malik ke tar bank e likhte bolun. Onno kauke account er tothyo deya jay na.",
+        "no_answer": "Dukkhito, amader ekhonkar document e eta nei, tai nishchit kore bolte parchi na.",
+    },
+    "BANGLA": {
+        "received": "আপনার বার্তা পেয়েছি।",
+        "checking": "আমরা এখন এটা দেখছি।",
+        "frozen": "{amount} টাকা ফ্রিজ করা হয়েছে।",
+        "missing": "লেনদেনের নম্বর, কত টাকা আর কখন গেছে, দয়া করে জানান।",
+        "LOST": "আমরা দেখেছি, কিন্তু টাকাটা আটকানো যায়নি।",
+        "REJECTED": "আমরা রেকর্ড দেখেছি, কোনো অ্যাকাউন্ট ফ্রিজ করা হয়নি।",
+        "DUPLICATE": "এই বিষয়টি নিয়ে আমরা আগে থেকেই কাজ করছি।",
+        "RELEASED": "ফ্রিজ তুলে নেওয়া হয়েছে।",
+        "RELEASE_REFUSED": "ফ্রিজ এখন থাকবে, কারণ এটা ভুল ছিল তা রেকর্ডে এখনো দেখা যায়নি।",
+        "not_owner": "অ্যাকাউন্টের মালিককে তাঁর ব্যাংকে লিখতে বলুন। অন্য কাউকে অ্যাকাউন্টের তথ্য দেওয়া যায় না।",
+        "no_answer": "দুঃখিত, আমাদের এখনকার নথিতে এটা নেই, তাই নিশ্চিত করে বলতে পারছি না।",
+    },
+}
+
+
+def _replies(language: str, caller_text: str = "") -> dict:
+    if language == "MIXED":
+        language = "BANGLA" if _mostly_bangla(caller_text) else "ENGLISH"
+        if language == "ENGLISH" and BANGLISH_WORDS.search(caller_text.lower()):
+            language = "BANGLISH"
+    return REPLIES[language]
+
+
+def fixed_reply(language: str, facts: dict, caller_is_owner: bool, caller_text: str = "") -> str:
+    """A reply without AI. A caller who is not the owner gets no facts at all."""
+    words = _replies(language, caller_text)
+    if not caller_is_owner:
+        return f"{words['received']} {words['not_owner']}"
+    parts = [words["received"]]
+    if facts.get("frozen_amount"):
+        parts.append(words["frozen"].format(amount=f"{facts['frozen_amount']:,}"))
+    if facts.get("outcome") in words:
+        parts.append(words[facts["outcome"]])
+    elif facts.get("missing"):
+        parts.append(words["missing"])
+    elif not facts.get("outcome"):
+        parts.append(words["checking"])
+    return " ".join(parts)
+
+
+def fixed_report(facts: dict) -> str:
+    """A report without AI: our own facts, one after the other."""
+    lines = []
+    for name, value in facts.items():
+        shown = ", ".join(map(str, value)) if isinstance(value, (list, tuple)) else value
+        lines.append(f"{name.replace('_', ' ').capitalize()}: {shown}.")
+    return "Written without AI. " + " ".join(lines)
+
+
+def fixed_texts(language: str, facts_for_caller: dict, facts_for_bank: dict, caller_is_owner: bool, caller_text: str = "") -> Texts:
+    return Texts(
+        message_to_caller=fixed_reply(language, facts_for_caller, caller_is_owner, caller_text),
+        report_to_bank=fixed_report(facts_for_bank),
+    )
+
+
+def no_answer(language: str, question: str, reason: str) -> Answer:
+    return Answer(
+        answer=_replies(language, question)["no_answer"],
+        answered=False, document_ids=[], quotes=[], unsure_about=[reason],
+    )
