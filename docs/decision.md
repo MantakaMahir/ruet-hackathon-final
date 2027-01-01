@@ -33,6 +33,7 @@ Code answers two questions, each from 0 to 100. **Confidence = the lower of the 
 
 1. One or more transfers must exist in the bank records, with a total within 10% of the claim (A). Use the record amounts, not the claimed one. Search the free transfer lists before asking the caller, because asking takes 5 city minutes. If nothing matches, no freeze.
 2. Identity, as city notice CN-02 asks. **Anyone may report a theft**, so a freeze needs only a light check: gate 1 plus the points below. Releasing money or sharing account details needs a full check: the caller owns the account, or gives the right one-time code **and** describes its recent activity. If the SIM changed in the last 72 hours, the code proves nothing. A caller who is not the owner is told only that the report arrived and what to do next [M9].
+   - **A payment from somebody else's account (added 1 Jan, 11:00):** the number of a transfer alone is not enough, or anybody could get a stranger's receiver frozen. The caller must say that they report for somebody else, and must know the amount, the account or the owner's name. If not, we ask first and freeze nothing. Such a case is marked unsure.
 
 | Was this money stolen? (A) | | Is this account part of it? (A) | |
 | --- | --- | --- | --- |
@@ -82,6 +83,7 @@ Code answers two questions, each from 0 to 100. **Confidence = the lower of the 
 - An honest shop's money is not frozen, even if the buyer paid with stolen money (CN-03).
 - If a temporary freeze never reaches 65, let it end and close the case as unsure. No case waits for a person [X1].
 - **One exception to the 65 bar.** Neon Bank's own rule (NB-C14) makes a temporary freeze permanent on a police report whose amount and transfer fit the bank's records. We follow it from a score of 50, because the freeze could only start there. A false police report is possible, so the step is marked unsure and says that we cannot check if the report is genuine.
+- **A police report alone is not enough for that exception.** NB-C14 says that confirming needs the report, not that the report is enough. Anybody can make a PDF, and it only repeats what its sender knows. So the bank's records must also show a warning sign on the account (not only a SIM change), and no cap may hold its score down. Without that, the temporary freeze ends by itself.
 - **Release requests do not use the theft score.** Release only after the full identity check, the evidence the bank's rule asks for, and records that prove where the money came from. Otherwise close as `RELEASE_REFUSED` and say what is missing. This is the same for money from a theft report of tonight, but then a strong sign on the account (money sent on, emptied, many strangers, another confirmed case) also stops the release. A first payment from a stranger can never be proven by records, so that freeze stays and is marked unsure.
 - The same points apply to everyone. No account, name or test problem is in the code [X5].
 
@@ -142,6 +144,7 @@ A bank sees a case only if its customer is the victim, or its account is on the 
 1. **Before any run:** read the whole library once. Save one rule card per document: id, issuer, dates, what it replaces, what it allows, evidence needed, limits, approval needed, and the exact source sentence. A teammate checks every freeze card by eye.
 2. **Choosing:** code keeps cards from the right bank that are valid at city time, not replaced, and about this action. If two remain, the newest wins and the case says so. If none remain, no freeze.
 3. **Rule change in a run:** read the new document at once and save it for that run only. Then recheck every open freeze made under the old rule, and confirm again if needed [M7].
+   - Code checks each new card against the document itself: the kind of document, every amount, the length of a freeze, the channel and its hours, and every document it names [M7]. Nobody checks by eye during a run [X1]. A card that fails allows nothing, and the old rule does not go on in its place, so we do not freeze under it.
 4. **API disagrees:** believe the API. Read the rejection reason, fix the request, and retry once [M8].
 5. **Bank notices** are in a separate table that the freeze code never reads [X2]. They are read fresh for each answer [U8].
 
