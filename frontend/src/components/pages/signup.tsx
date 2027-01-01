@@ -2,6 +2,7 @@
 
 import { Door } from "@/components/app/door";
 import { FieldError, SendProblem } from "@/components/app/parts";
+import { useSession } from "@/components/app/session";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -11,6 +12,7 @@ import { useApi, useSend } from "@/lib/api";
 export function SignupPage() {
   const banks = useApi<string[]>("/api/banks", { live: true }); // tries again by itself if the first try failed
   const { busy, problem, errors, submit } = useSend();
+  const { session } = useSession();
   return (
     <Door>
       <div>
@@ -46,7 +48,7 @@ export function SignupPage() {
             : <p id="password-hint" className="mt-1.5 text-[0.9375rem] text-muted-foreground">At least 8 characters.</p>}
         </div>
         <SendProblem problem={problem} />
-        <Button type="submit" disabled={busy}>Ask for access</Button>
+        <Button type="submit" disabled={busy || !session}>Ask for access</Button>
       </form>
       <p className="border-t pt-5 text-muted-foreground">Already have an account? <a className="link" href="/login">Sign in</a></p>
     </Door>

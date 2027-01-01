@@ -2,6 +2,7 @@
 
 import { Door } from "@/components/app/door";
 import { FieldError, SendProblem } from "@/components/app/parts";
+import { useSession } from "@/components/app/session";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -9,6 +10,7 @@ import { useSend } from "@/lib/api";
 
 export function LoginPage() {
   const { busy, problem, errors, submit } = useSend();
+  const { session } = useSession();
   return (
     <Door>
       <div>
@@ -32,7 +34,8 @@ export function LoginPage() {
           <FieldError id="password-error">{errors.password}</FieldError>
         </div>
         <SendProblem problem={problem} />
-        <Button type="submit" disabled={busy}>Sign in</Button>
+        {/* Ready only with the session: before that, the browser would send the form without its token, or put the password in the address. */}
+        <Button type="submit" disabled={busy || !session}>{busy ? "Signing in…" : "Sign in"}</Button>
       </form>
       <p className="border-t pt-5 text-muted-foreground">New here? <a className="link" href="/signup">Sign up for your bank</a></p>
     </Door>
