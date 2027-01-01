@@ -12,7 +12,7 @@
 {% else %}
 <div class="page-head">
   <h1>Bank documents</h1>
-  <p class="lead">The rules we follow. You can read them, but not change them here.</p>
+  <p class="lead">The rules we follow. You can read them, but not change them here. Every bank sees the documents of all banks, because a freeze follows the rules of the bank that holds the money. They hold no customer's details.</p>
 </div>
 {% for group in documents | groupby('issuer') %}
 <section>
