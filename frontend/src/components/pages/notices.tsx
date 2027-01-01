@@ -38,7 +38,7 @@ function Notices() {
             ))}
           </AnimatePresence>
         </section>
-        <section aria-labelledby="add-title">
+        <section aria-labelledby="add-title" className="lg:sticky lg:top-6">
           <h2 id="add-title" className="mb-3">Add a notice</h2>
           <Panel><NoticeForm path="/api/notices" button="Add notice" rows={6} saved={reload} /></Panel>
         </section>

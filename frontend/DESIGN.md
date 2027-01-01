@@ -21,6 +21,8 @@ For bank officers who decide under time pressure. Order of importance on every s
 
 **Controls.** shadcn/ui as in `src/components/ui`. 44 px high, 40 px in a table. One filled button per form, the others outlined. A removing button is outlined in red. Focus is always a 3 px amber outline. Native `<select>` and `<details>`. Icons from lucide, only next to a word.
 
+**Long lists.** `<Pager>`: 10 rows on a page, 6 steps in a case. Filters and search look at all pages. Going back to a list opens the same page.
+
 **Motion.** It shows a change and never makes anyone wait: 150 to 250 ms, ease-out, from something that is already visible. Money draws itself along the path once. A new step opens up and stays tinted for two seconds. A changed result or amount moves to its new value. A page opens with `animate-open`. Nothing moves on a refresh without a change. All of it stops with `prefers-reduced-motion`.
 
 **States.** Loading: grey shapes in the form of the page. Empty: `<Empty>`, says what will appear. No connection: `<Offline>` above the last good data. Error, signed out, no access: `<ProblemPanel>`.

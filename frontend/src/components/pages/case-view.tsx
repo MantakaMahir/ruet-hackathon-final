@@ -1,12 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { flushSync } from "react-dom";
 import { CaseLink } from "@/components/app/case-link";
 import { LoadProblem, Offline } from "@/components/app/parts";
 import type { Draft, Drafts } from "@/components/case/correction";
 import { MoneyMap } from "@/components/case/money-map";
 import { Customer, Freezes, Linked, Path } from "@/components/case/side";
-import { Steps } from "@/components/case/steps";
+import { Steps, STEPS_ON_A_PAGE } from "@/components/case/steps";
 import { Summary } from "@/components/case/summary";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useApi } from "@/lib/api";
@@ -19,6 +20,9 @@ export function CaseView({ runKey, caseId }: { runKey: string; caseId: string })
   const [written, setWritten] = useState<Record<string, Draft | undefined>>({});
   const change = useCallback((account: string, draft: Draft | undefined) => setWritten((now) => ({ ...now, [account]: draft })), []);
   const drafts = useMemo<Drafts>(() => ({ of: (account) => written[account], change }), [written, change]);
+
+  const pageWith = (step: number) => Math.ceil(step / STEPS_ON_A_PAGE);
+  const [stepPage, setStepPage] = useState(() => pageWith(Number(/^#step-(\d+)$/.exec(location.hash)?.[1])) || null);
 
   const title = problem?.title ?? `Case ${caseId}`;
   useEffect(() => {
@@ -38,12 +42,13 @@ export function CaseView({ runKey, caseId }: { runKey: string; caseId: string })
     <>
       <Offline show={offline} />
       <p className="mb-3"><CaseLink list className="link">All cases</CaseLink></p>
-      <Summary found={found} />
+      {/* The step must be on the page before the browser follows the link to it. */}
+      <Summary found={found} onLatest={() => flushSync(() => setStepPage(pageWith(found.steps.length)))} />
       <JumpLinks found={found} />
       <div className="mt-8 grid grid-cols-1 gap-9">
         {found.money_map && <MoneyMap map={found.money_map} onPath={found.on_path} />}
         <div className="grid grid-cols-1 items-start gap-9 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] lg:gap-8">
-          <Steps found={found} drafts={drafts} path={path} reload={reload} />
+          <Steps found={found} drafts={drafts} path={path} reload={reload} page={stepPage} setPage={setStepPage} />
           <div className="grid min-w-0 grid-cols-1 gap-9">
             <Path found={found} />
             <Freezes found={found} />

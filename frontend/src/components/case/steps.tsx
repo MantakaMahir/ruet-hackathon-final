@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { pageOf, Pager } from "@/components/app/pager";
 import { Panel } from "@/components/app/parts";
 import { documentHref, signed } from "@/lib/show";
 import type { Case, Step } from "@/lib/types";
@@ -9,8 +11,14 @@ import { cn } from "@/lib/utils";
 import { Empty, Part } from "./bits";
 import { Decision, isWritten, Used, type Drafts } from "./correction";
 
-/** What we did, in order. A step that arrives while the page is open opens up and stays tinted for two seconds. */
-export function Steps({ found, drafts, path, reload }: { found: Case; drafts: Drafts; path: string; reload: () => Promise<void> }) {
+export const STEPS_ON_A_PAGE = 6;
+
+/** What we did, in order. An open case shows its newest steps, until the officer picks a page (`page`) or works in one. A step that arrives while the page is open opens up and stays tinted for two seconds. */
+export function Steps({ found, drafts, path, reload, page, setPage }:
+  { found: Case; drafts: Drafts; path: string; reload: () => Promise<void>; page: number | null; setPage: (page: number) => void }) {
+  const [wasOpen] = useState(!found.outcome);
+  const { rows, ...at } = pageOf(found.steps, page ?? (wasOpen ? Infinity : 1), STEPS_ON_A_PAGE);
+  const before = (at.now - 1) * STEPS_ON_A_PAGE;
   // A form stays at the step where the officer opened it, even when a later step now holds the newest decision.
   const decisions = new Map<number, NonNullable<Step["decision"]>>();
   for (const step of found.steps) {
@@ -22,18 +30,21 @@ export function Steps({ found, drafts, path, reload }: { found: Case; drafts: Dr
   return (
     <Part id="steps-title" title={<>What we did, step by step {found.steps.length > 0 && <span className="font-normal text-muted-foreground tabular-nums">{found.steps.length}</span>}</>}>
       {found.steps.length ? (
-        <Panel className="sm:px-6">
-          <ol>
-            <AnimatePresence initial={false}>
-              {found.steps.map((step, index) => (
-                <StepItem key={step.id} step={step} number={index + 1} last={index === found.steps.length - 1}>
-                  {step.used && <Used used={step.used} />}
-                  {decisions.has(step.id) && <Decision step={step} decision={decisions.get(step.id)!} drafts={drafts} path={path} reload={reload} />}
-                </StepItem>
-              ))}
-            </AnimatePresence>
-          </ol>
-        </Panel>
+        <>
+          <Panel className="sm:px-6" onFocusCapture={() => { if (page === null) setPage(at.now); }}>
+            <ol start={before + 1}>
+              <AnimatePresence key={at.now} initial={false}>
+                {rows.map((step, index) => (
+                  <StepItem key={step.id} step={step} number={before + index + 1} last={index === rows.length - 1}>
+                    {step.used && <Used used={step.used} />}
+                    {decisions.has(step.id) && <Decision step={step} decision={decisions.get(step.id)!} drafts={drafts} path={path} reload={reload} />}
+                  </StepItem>
+                ))}
+              </AnimatePresence>
+            </ol>
+          </Panel>
+          <Pager what="steps" top="steps-title" {...at} onPage={setPage} />
+        </>
       ) : <Empty>{found.outcome ? "No steps were recorded." : "No steps yet. The first one appears in a few seconds."}</Empty>}
     </Part>
   );
