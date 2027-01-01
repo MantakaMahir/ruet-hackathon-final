@@ -11,7 +11,7 @@ from app.fraud.facts import add_receiver_details
 from app.fraud.rules import choose_rule
 from app.fraud.score import TONIGHT_HOURS, innocent_check
 from app.fraud.trace import CASH
-from app.worker.actions import ask_city
+from app.worker.actions import ask_city, case_actions
 from app.worker.caller import answer, ask_caller, claim_and_story, read_answers, still_waiting
 from app.worker.clock import city_now, seconds_per_minute
 from app.worker.closing import close_case
@@ -30,6 +30,8 @@ async def advance(run: RunState, case: dict) -> float | None:
     message = one("SELECT * FROM messages WHERE run_key = %s AND case_id = %s ORDER BY at, message_id LIMIT 1",
                   run.key, case_id)["read_result"]
     save_results(run, case_id)
+    for sent in case_actions(run.key, case_id, "RELEASE_FREEZE"):  # already decided: only the answer is missing
+        return await finish(run, case_id, sent)
     named = message["read"]["claims"]["account_ids"]
     found = [await look_up(run, account_id) for account_id in named or message["accounts"]]
     frozen = [(account, rows, freeze) for account, rows in found for freeze in live_freezes(account)]
@@ -86,10 +88,17 @@ async def advance(run: RunState, case: dict) -> float | None:
         "type": "RELEASE_FREEZE", "freeze_id": freeze["freeze_id"],
         "reason": f"{source['why']} Allowed by {rule.basis}.",
         "evidence": [evidence[name] for name in rule.needed_evidence]})
+    return await finish(run, case_id, sent)
+
+
+async def finish(run: RunState, case_id: str, sent: dict) -> float | None:
+    """Close with what really happened to the freeze."""
     if sent["status"] not in ("DONE", "FAILED"):
         return 2 * seconds_per_minute(run.row())
-    if (sent["result"] or {}).get("status") == "ACCEPTED":
-        return await close_case(run, case_id, "RELEASED", {"released_amount": freeze["amount"], "why": source["why"]})
+    freeze = await run.get(f"/freezes/{sent['body']['freeze_id']}")
+    if freeze["status"] == "RELEASED":
+        return await close_case(run, case_id, "RELEASED",
+                                {"released_amount": freeze["amount"], "why": sent["body"]["reason"]})
     return await close_case(run, case_id, "RELEASE_REFUSED",
                             {"frozen_amount": freeze["amount"], "why": "The bank did not accept the release."})
 

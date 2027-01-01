@@ -1,4 +1,5 @@
 """Tests for the identity check of a release request. No network, no database rows."""
+import asyncio
 from datetime import datetime, timedelta
 
 import pytest
@@ -37,3 +38,20 @@ def test_a_code_proves_nothing_after_a_sim_change(monkeypatch):
     assert not check(monkeypatch, "482913", "4,300 taka", sim_changed=new_sim)
     old_sim = (NOW - timedelta(hours=100)).isoformat()
     assert check(monkeypatch, "482913", "4,300 taka", sim_changed=old_sim)
+
+
+@pytest.mark.parametrize("city_status, outcome", [("RELEASED", "RELEASED"), ("ACTIVE", "RELEASE_REFUSED")])
+def test_the_outcome_follows_the_real_freeze(monkeypatch, city_status, outcome):
+    closed = []
+
+    async def close_case(run, case_id, outcome, facts):
+        closed.append((outcome, facts))
+
+    async def get(path):
+        return {"status": city_status, "amount": 8000}
+
+    monkeypatch.setattr(release, "close_case", close_case)
+    sent = {"status": "DONE", "body": {"freeze_id": "FZ-1", "reason": "why"}}
+    asyncio.run(release.finish(type("Run", (), {"get": staticmethod(get)})(), "K-1", sent))
+    assert closed[0][0] == outcome
+    assert ("released_amount" in closed[0][1]) == (outcome == "RELEASED")
