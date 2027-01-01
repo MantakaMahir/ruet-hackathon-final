@@ -123,7 +123,7 @@ def test_no_text_names_another_banks_account_in_full():
         assert own in pages and "TC-***44" in pages
         assert not [account for account in foreign if account in pages]
     assert "TX-700000" in str(page_data.get_case(viewer("TEST-A"), RUN, "K-1"))  # evidence stays readable
-    admin = page_data.get_case({"role": "ADMIN", "bank": None, "approved": True}, RUN, "K-1")
+    admin = page_data.get_case(ADMIN, RUN, "K-1")
     assert admin and "TC-444444" in admin["report_to_bank"]
 
 
@@ -145,6 +145,49 @@ def test_only_the_customers_bank_reads_the_answers_and_nobody_a_code():
     assert "PRIVATE-ANSWER" not in other and "How did it happen?" not in other
     for page in (own, other):
         assert "481516" not in page and "HOW_IT_HAPPENED" not in page and "ONE_REQUEST" not in page
+
+
+ADMIN = {"role": "ADMIN", "bank": None, "approved": True}
+
+
+def draw(*hops, freezes=()):
+    """Each hop is (from, to, amount, step). The bank is the first letter of the account."""
+    return page_data.money_map(ADMIN, "ADMIN", [
+        {"from_account": start, "from_bank": start[0], "to_account": end, "to_bank": end if end == "CASH" else end[0],
+         "stolen_amount": amount, "hop": step} for start, end, amount, step in hops],
+        [{"account_id": account, "amount": amount, "status": status} for account, amount, status in freezes])
+
+
+def test_map_of_a_split_shows_each_bank_and_what_was_frozen():
+    drawn = draw(("A-1", "B-1", 10, 1), ("A-1", "C-1", 20, 1), ("A-1", "D-1", 30, 1),
+                 freezes=[("B-1", 7, "ACTIVE"), ("B-1", 1, "UNDER_REVIEW"), ("C-1", 20, "LAPSED")])
+    assert [[box["bank"] for box in column] for column in drawn["columns"]] == [["A"], ["B", "C", "D"]]
+    assert [box["frozen"] for box in drawn["columns"][1]] == [8, 0, 0]  # an ended freeze holds nothing
+    assert [arrow["amount"] for arrow in drawn["arrows"]] == [10, 20, 30]
+    tops = [box["y"] for box in drawn["columns"][1]]
+    assert all(below - above >= 82 for above, below in zip(tops, tops[1:]))  # no box covers another
+
+
+def test_map_of_several_steps_joins_payments_and_marks_cash():
+    drawn = draw(("A-1", "B-1", 10, 1), ("A-1", "B-1", 15, 1), ("B-1", "C-1", 20, 2), ("B-1", "CASH", 5, 2),
+                 ("C-1", "B-1", 4, 3), freezes=[("B-1", 4, "ACTIVE")])
+    first, *_, cash, _ = drawn["arrows"]
+    assert (first["amount"], first["payments"], cash["amount"], cash["cash"]) == (25, 2, 5, True)
+    assert [len(column) for column in drawn["columns"]] == [1, 1, 2, 1]
+    assert drawn["columns"][1][0]["again"] == 3 and drawn["columns"][3][0]["again"] is None  # back at B-1
+    assert draw() is None
+
+
+def test_map_shows_another_bank_only_its_own_transfers():
+    drawn = page_data.get_case(viewer("TEST-B"), RUN, "K-1")["money_map"]
+    assert [[(box["bank"], box["account"]) for box in column] for column in drawn["columns"]] == [
+        [("TEST-A", "TA-***11")], [("TEST-B", "TB-222222")]]
+    assert "TEST-C" not in str(drawn) and drawn["headings"][0] == "Came from"
+    with connect() as db:  # the same transfer later in the trail must look the same
+        db.execute("UPDATE hops SET hop = 4 WHERE run_key = %s AND transfer_ref = 'T1'", [RUN])
+    assert page_data.get_case(viewer("TEST-B"), RUN, "K-1")["money_map"] == drawn
+    full = page_data.get_case(ADMIN, RUN, "K-1")["money_map"]
+    assert "TC-444444" in str(full) and "TA-111111" in str(full)
 
 
 def test_unrelated_bank_gets_404():

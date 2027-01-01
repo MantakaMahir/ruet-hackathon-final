@@ -200,6 +200,7 @@ def get_case(viewer, run_key, case_id):
             return None
         role = row["role"]
         hops = case_hops(db, viewer, role, ids)
+        freezes = case_freezes(db, viewer, role, ids, hops)
         case = case_summary(row)
         case.update(
             your_role=role,
@@ -210,7 +211,8 @@ def get_case(viewer, run_key, case_id):
             report_to_bank=None if role == "ON_PATH" else row["report_to_bank"],
             steps=case_steps(db, viewer, role, ids),
             hops=[show_hop(viewer, hop) for hop in hops],
-            freezes=case_freezes(db, viewer, role, ids, hops),
+            freezes=[show_freeze(viewer, freeze) for freeze in freezes],
+            money_map=money_map(viewer, role, hops, freezes),
             linked_cases=linked_cases(db, viewer, ids),
         )
         return hide_foreign_accounts(db, viewer, case)
@@ -325,10 +327,76 @@ def case_freezes(db, viewer, role, ids, hops):
     if role == "ON_PATH":
         visible = {hop["from_account"] for hop in hops} | {hop["to_account"] for hop in hops}
         rows = [f for f in rows if f["bank"] == viewer["bank"] or f["account_id"] in visible]
-    return [{
+    return rows
+
+
+def show_freeze(viewer, f):
+    return {
         "bank": f["bank"], "account": show_account(viewer, f["account_id"], f["bank"]),
         "amount": f["amount"], "kind": f["kind"], "status": f["status"], "expires_at": clock(f["expires_at"]),
-    } for f in rows]
+    }
+
+
+BOX, GAP, ROW, HEAD = 168, 136, 82, 30  # sizes of the money map: box width, space for an arrow, box height, heading
+
+
+def money_map(viewer, role, hops, freezes):
+    """Where each box and arrow of the money map goes, or None without hops. One column per step of the trail.
+
+    It draws only the hops and freezes the viewer already gets in the lists. A bank on the path does not
+    learn how many steps came before, because the columns are counted from its own first transfer."""
+    if not hops:
+        return None
+    steps = {step: n for n, step in enumerate(sorted({h["hop"] - 1 for h in hops} | {h["hop"] for h in hops}))}
+    columns, arrows = [{} for _ in steps], {}
+    for hop in hops:
+        ends = []
+        for end, step in ("from", steps[hop["hop"] - 1]), ("to", steps[hop["hop"]]):
+            account, bank = hop[f"{end}_account"], hop[f"{end}_bank"]
+            columns[step].setdefault(account, {"bank": bank, "account": show_account(viewer, account, bank),
+                                               "cash": account == "CASH", "in": [], "out": 0})
+            ends.append((step, account))
+        arrow = arrows.setdefault(tuple(ends), {"amount": 0, "payments": 0})
+        arrow["amount"] += hop["stolen_amount"]
+        arrow["payments"] += 1
+    for (start, end), arrow in arrows.items():
+        columns[start[0]][start[1]]["out"] += arrow["amount"]
+        columns[end[0]][end[1]]["in"].append((start, arrow))
+
+    # A box stands near the boxes its money came from, so few arrows cross.
+    for step, column in enumerate(columns):
+        rows = {account: n for n, account in enumerate(columns[step - 1])} if step else {}
+        near = {account: sum(rows[start[1]] for start, _ in box["in"]) / len(box["in"]) if box["in"] else 0
+                for account, box in column.items()}
+        columns[step] = dict(sorted(column.items(), key=lambda item: near[item[0]]))
+        for box in column.values():
+            box["height"] = max(ROW, 26 * (len(box["in"]) + 1))
+    height = max(sum(box["height"] + 18 for box in column.values()) for column in columns) - 18
+    for step, column in enumerate(columns):
+        y = HEAD + (height + 18 - sum(box["height"] + 18 for box in column.values())) // 2
+        for account, box in column.items():
+            box["x"], box["y"] = step * (BOX + GAP) + 2, y
+            y += box["height"] + 18
+            box["frozen"] = sum(f["amount"] for f in freezes
+                                if f["account_id"] == account and f["status"] in ("ACTIVE", "UNDER_REVIEW"))
+            # Money can reach one account at two steps. The last box shows its freeze.
+            box["again"] = next((n for n in range(len(columns) - 1, step, -1) if account in columns[n]), None)
+    for (start, end), arrow in arrows.items():
+        source, target = columns[start[0]][start[1]], columns[end[0]][end[1]]
+        place = sorted(target["in"], key=lambda item: columns[item[0][0]][item[0][1]]["y"]).index((start, arrow))
+        arrow.update(
+            x1=source["x"] + BOX, y1=source["y"] + source["height"] // 2, x2=target["x"],
+            y2=target["y"] + target["height"] * (place + 1) // (len(target["in"]) + 1), cash=target["cash"],
+            text=f"{source['bank'] or 'an unknown bank'} {source['account'] or ''} to "
+                 + ("cash" if target["cash"] else f"{target['bank'] or 'an unknown bank'} {target['account'] or ''}"))
+    for box in (box for column in columns for box in column.values()):
+        box["got"] = sum(arrow["amount"] for _, arrow in box.pop("in"))
+    return {
+        "width": len(columns) * (BOX + GAP) - GAP + 4, "height": HEAD + height + 2, "box": BOX,
+        "headings": ["Came from" if role == "ON_PATH" else "Stolen from",
+                     *(f"Step {n}" for n in range(1, len(columns)))],
+        "columns": [list(column.values()) for column in columns], "arrows": list(arrows.values()),
+    }
 
 
 def linked_cases(db, viewer, ids):

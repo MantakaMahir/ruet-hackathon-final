@@ -200,6 +200,27 @@ a.case-row.is-urgent:hover { background: #fae2df; }
 .move small { display: block; color: var(--muted); }
 .arrow { display: block; height: 2px; background: var(--brand); margin: .3rem 0; position: relative; }
 .arrow::after { content: ""; position: absolute; right: 0; top: -4px; border: 5px solid transparent; border-left: 8px solid var(--brand); border-right: 0; }
+/* Money map: the words say what happened, the line style and colour repeat it */
+.map { overflow-x: auto; }
+.map svg { display: block; font-size: .875rem; }
+.map text { fill: var(--ink); font-variant-numeric: tabular-nums; }
+.map .map-step, .map .map-id, .map .map-note { fill: var(--muted); }
+.map-step { font-weight: 600; }
+.map-bank { font-size: 1rem; font-weight: 700; }
+.map-amount { font-weight: 700; text-anchor: middle; }
+.map-note { font-size: .75rem; text-anchor: middle; }
+.map-state { font-weight: 600; }
+.map .map-state.frozen { fill: #fff; }
+.map .map-state.gone { fill: var(--urgent); }
+.map .map-state.open { fill: var(--unsure); }
+.map-box { fill: var(--surface); stroke: #7d9099; }
+.map-box.frozen { fill: var(--brand-soft); stroke: var(--brand); stroke-width: 2.5; }
+.map-box.gone { fill: var(--urgent-soft); stroke: var(--urgent); stroke-dasharray: 6 4; }
+.map-tag { fill: var(--brand); }
+.map-line { fill: none; stroke: var(--brand); stroke-width: 2; }
+.map-line.gone { stroke: var(--urgent); stroke-dasharray: 6 4; }
+.map-head { fill: var(--brand); }
+.map-head.gone { fill: var(--urgent); }
 .freezes li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 1rem; padding-block: .75rem; }
 .freezes li .muted { grid-column: 1 / -1; }
 

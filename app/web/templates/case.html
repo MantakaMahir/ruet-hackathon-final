@@ -56,6 +56,43 @@
   <a href="#steps-title">Steps</a><a href="#path-title">Money path</a><a href="#freezes-title">Freezes</a>{% if case.your_role != 'ON_PATH' %}<a href="#messages-title">Customer</a>{% endif %}
 </nav>
 
+{% if case.money_map %}
+{% set map = case.money_map %}
+<section aria-labelledby="map-title">
+  <h2 id="map-title">Money map</h2>
+  <div class="map card" tabindex="0" role="region" aria-labelledby="map-title">
+    <svg width="{{ map.width }}" height="{{ map.height }}" viewBox="0 0 {{ map.width }} {{ map.height }}" aria-hidden="true">
+      {% for arrow in map.arrows %}
+      <path class="map-line{% if arrow.cash %} gone{% endif %}" d="M{{ arrow.x1 }} {{ arrow.y1 }}C{{ arrow.x1 + 30 }} {{ arrow.y1 }} {{ arrow.x1 + 18 }} {{ arrow.y2 }} {{ arrow.x1 + 46 }} {{ arrow.y2 }}H{{ arrow.x2 - 8 }}"/>
+      <path class="map-head{% if arrow.cash %} gone{% endif %}" d="M{{ arrow.x2 - 1 }} {{ arrow.y2 }}l-10 -5v10z"/>
+      <text class="map-amount" x="{{ arrow.x2 - 52 }}" y="{{ arrow.y2 - 6 }}">{{ arrow.amount | taka }}</text>
+      {% if arrow.payments > 1 %}<text class="map-note" x="{{ arrow.x2 - 52 }}" y="{{ arrow.y2 + 15 }}">{{ arrow.payments }} payments</text>{% endif %}
+      {% endfor %}
+      {% for column in map.columns %}
+      <text class="map-step" x="{{ column[0].x }}" y="15">{{ map.headings[loop.index0] }}</text>
+      {% set first_column = loop.first %}
+      {% for box in column %}
+      {% set top = box.y + (box.height - 82) // 2 %}
+      <rect class="map-box{% if box.cash %} gone{% elif box.frozen and box.again is none %} frozen{% endif %}" x="{{ box.x }}" y="{{ box.y }}" width="{{ map.box }}" height="{{ box.height }}" rx="8"/>
+      <text class="map-bank" x="{{ box.x + 12 }}" y="{{ top + 24 }}">{{ 'Cash' if box.cash else box.bank or 'Bank not known' }}</text>
+      <text class="map-id" x="{{ box.x + 12 }}" y="{{ top + 43 }}">{{ 'Withdrawn' if box.cash else box.account or 'Account not known' }}</text>
+      {% if box.cash %}<text class="map-state gone" x="{{ box.x + 12 }}" y="{{ top + 67 }}">Gone: {{ box.got | taka }}</text>
+      {% elif box.again is not none %}<text class="map-state" x="{{ box.x + 12 }}" y="{{ top + 67 }}">See also step {{ box.again }}</text>
+      {% elif box.frozen %}<rect class="map-tag" x="{{ box.x + 8 }}" y="{{ top + 51 }}" width="{{ map.box - 16 }}" height="23" rx="5"/><text class="map-state frozen" x="{{ box.x + 15 }}" y="{{ top + 67 }}">Frozen: {{ box.frozen | taka }}</text>
+      {% elif first_column %}<text class="map-state" x="{{ box.x + 12 }}" y="{{ top + 67 }}">Sent {{ box.out | taka }}</text>
+      {% else %}<text class="map-state{% if not box.out %} open{% endif %}" x="{{ box.x + 12 }}" y="{{ top + 67 }}">{{ 'Passed on' if box.out else 'Not frozen' }}</text>{% endif %}
+      {% endfor %}
+      {% endfor %}
+    </svg>
+  </div>
+  <ul class="sr">
+    {% for arrow in map.arrows %}<li>{{ arrow.amount | taka }} went from {{ arrow.text }}.</li>{% endfor %}
+    {% for box in map.columns | sum(start=[]) if box.frozen and box.again is none %}<li>{{ box.frozen | taka }} is frozen at {{ box.bank }} {{ box.account }}.</li>{% endfor %}
+  </ul>
+  <p class="hint">Each box is one account. Amounts are the stolen part of each transfer.{% if case.your_role == 'ON_PATH' %} You see only transfers that touch {{ viewer.bank }}.{% endif %}</p>
+</section>
+{% endif %}
+
 <div class="columns">
   <section aria-labelledby="steps-title">
     <h2 id="steps-title">What we did, step by step {% if case.steps %}<span class="count">{{ case.steps | length }}</span>{% endif %}</h2>
