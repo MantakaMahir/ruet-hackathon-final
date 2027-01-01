@@ -38,11 +38,35 @@ HERE = Path(__file__).parent
 SECURE = os.environ.get("COOKIE_SECURE") == "1"  # set it where the site runs on https
 SESSION_HOURS = 12
 TRIES, TRIES_PER_IP, SIGN_UPS, WINDOW = 5, 30, 10, "15 minutes"  # one office shares one IP, so that limit is higher
+MOST_BYTES = 1_000_000  # of one request. The longest event, a new bank document, is about 50,000
 log = logging.getLogger("security")
 MACHINE_PATHS = ("/events", "/health")  # these answer JSON, never a page
 NO_USER_HASH = hash_password(secrets.token_hex())  # so a wrong email takes as long as a wrong password
 
 app = FastAPI(title="Golden Hour", docs_url=None, redoc_url=None, openapi_url=None)
+
+
+class BodyLimit:
+    """Stops reading a request that is too big. FastAPI reads all of it before our code checks a key or a form."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        size = 0
+
+        async def receive_some():
+            nonlocal size
+            message = await receive()
+            size += len(message.get("body", b""))
+            if size > MOST_BYTES:
+                raise HTTPException(413, "Too big")
+            return message
+
+        await self.app(scope, receive_some, send)
+
+
+app.add_middleware(BodyLimit)  # the first one added is the closest to the routes, so its error becomes a page or JSON
 # The cookie is signed, HttpOnly and SameSite=Lax.
 app.add_middleware(SessionMiddleware, secret_key=SESSION_SECRET, session_cookie="golden_hour",
                    max_age=SESSION_HOURS * 60 * 60, same_site="lax", https_only=SECURE)
@@ -221,6 +245,7 @@ async def show_error(request, error):
     title, text = {
         403: ("This was not allowed", error.detail),
         404: ("We could not find that page", "It does not exist, or it is not one of your bank's cases."),
+        413: ("That is too much text", "Go back, make it shorter and try again."),
     }.get(error.status_code, ("That did not work", "Go back and try again."))
     return page(request, "error.html", error.status_code, title=title, text=text)
 
