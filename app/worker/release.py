@@ -3,9 +3,11 @@
 A release request never starts a freeze. advance() runs again after every event of the case.
 """
 import asyncio
+import re
 from datetime import datetime, timedelta
 
 from app.ai import checks
+from app.city.client import CityError
 from app.fraud.decide import decide_release
 from app.fraud.facts import add_receiver_details
 from app.fraud.rules import choose_rule
@@ -33,10 +35,18 @@ async def advance(run: RunState, case: dict) -> float | None:
     for sent in case_actions(run.key, case_id, "RELEASE_FREEZE"):  # already decided: only the answer is missing
         return await finish(run, case_id, sent)
     named = message["read"]["claims"]["account_ids"]
-    found = [await look_up(run, account_id) for account_id in named or message["accounts"]]
+    found = []
+    for account_id in named:
+        try:
+            found.append(await look_up(run, account_id))
+        except CityError as problem:
+            if problem.code != "ACCOUNT_NOT_FOUND":
+                raise
+    # No named account exists, so it may be a typing mistake: look at the caller's own accounts.
+    found = found or [await look_up(run, account_id) for account_id in message["accounts"]]
     frozen = [(account, rows, freeze) for account, rows in found for freeze in live_freezes(account)]
     if not frozen:
-        owner = not set(named) - set(message["accounts"])
+        owner = not {account["account_id"] for account, _ in found} - set(message["accounts"])
         record_step(run.key, case_id, "NO_FREEZE", "Found no freeze to lift", bank=case["victim_bank"], ok=False,
                     reason="The records show no active freeze on this account.", shared_text="No active freeze was found.",
                     evidence=[account["account_id"] for account, _ in found])
@@ -112,7 +122,8 @@ def check_identity(run: RunState, account: dict, rows: list[dict], code: dict | 
         return False, "The SIM of this account changed in the last 72 hours, so a code proves nothing."
     sent = ((code and code["result"]) or {}).get("code")
     given = next((answer(run.key, a).get("text") or "" for a in asked if a["body"]["info"] == "ONE_TIME_CODE"), "")
-    if not sent or str(sent) not in checks.clean(given):
+    # Exactly one code: an answer with many codes is a guess.
+    if not sent or {code for code in re.findall(r"\d+", checks.clean(given)) if len(code) == len(str(sent))} != {str(sent)}:
         return False, "The caller did not give the code sent to the phone of this account."
     activity = next((answer(run.key, a).get("text") or "" for a in asked if a["body"]["info"] == "RECENT_ACTIVITY"), "")
     recent = {row["amount"] for row in rows if (now - row["at"]).days < RECENT_DAYS}

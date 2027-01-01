@@ -4,6 +4,7 @@ import logging
 from app.ai import checks
 from app.ai import steps as ai
 from app.city.client import CityError
+from app.worker.caller import deciding_message
 from app.worker.clock import city_now, minutes_left
 from app.worker.database import all_rows, db, run_sql, the_row
 from app.worker.records import record_step, save_usage
@@ -21,7 +22,7 @@ async def prepare_texts(run: RunState, case_id: str, outcome: str, for_caller: d
     case = the_row("SELECT * FROM cases WHERE run_key = %s AND case_id = %s", run.key, case_id)
     if case["outcome"] == outcome and case["message_to_caller"]:
         return
-    message = the_row("SELECT * FROM messages WHERE run_key = %s AND case_id = %s ORDER BY at LIMIT 1", run.key, case_id)
+    message = deciding_message(run.key, case_id)
     read = message["read_result"]["read"]
     freezes = all_rows("SELECT * FROM freezes WHERE run_key = %s AND case_id = %s AND status = 'ACTIVE'", run.key, case_id)
     steps = all_rows("SELECT * FROM steps WHERE run_key = %s AND case_id = %s ORDER BY id", run.key, case_id)

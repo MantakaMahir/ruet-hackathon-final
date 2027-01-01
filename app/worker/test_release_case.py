@@ -12,7 +12,7 @@ import pytest
 from app.ai import checks
 from app.ai import steps as ai
 from app.ai.steps import StepResult
-from app.city.client import CityClient
+from app.city.client import CityClient, CityError
 from app.db.connection import load_env
 from app.worker.cases import advance_case
 from app.worker.database import as_json, run_sql, the_row
@@ -38,7 +38,9 @@ class PretendCity:
             freeze = next(f for a in self.case["accounts"] for f in a.get("freezes", []) if path.endswith(f["freeze_id"]))
             return {**freeze, "status": "RELEASED" if freeze["freeze_id"] in asked else freeze["status"]}
         account_id = path.split("/")[2]
-        account = next(a for a in self.case["accounts"] if a["account_id"] == account_id)
+        account = next((a for a in self.case["accounts"] if a["account_id"] == account_id), None)
+        if not account:
+            raise CityError(404, "ACCOUNT_NOT_FOUND")
         if not path.endswith("/transfers"):
             return account
         return {"transfers": [
@@ -103,6 +105,11 @@ def test_a_story_without_bank_records_is_refused(ask):
 def test_words_that_do_not_match_the_records_are_refused(ask):
     claims = {"amount": 5000, "transfer_ids": [], "account_ids": []}
     assert ask("03", claims=claims) == ("RELEASE_REFUSED", [])
+
+
+def test_an_invented_account_does_not_stop_the_case(ask):
+    claims = {"amount": None, "transfer_ids": [], "account_ids": ["ZZ-0000"]}
+    assert ask("03", claims=claims)[0] == "RELEASED"  # we look at the caller's own account instead
 
 
 def test_an_account_without_a_freeze_is_rejected(ask):

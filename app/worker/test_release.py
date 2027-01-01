@@ -23,6 +23,8 @@ def check(monkeypatch, code_text, activity_text, sim_changed=None):
 
 @pytest.mark.parametrize("code_text, activity_text, ok", [
     ("code holo 482913", "I paid 4,300 taka two days ago", True),
+    ("482911 482912 482913", "I paid 4,300 taka", False),   # guessing many codes
+    ("call 01711111111, code 482913", "I paid 4,300 taka", True),
     ("৪৮২৯১৩", "৪৩০০ টাকা দিয়েছি", True),           # Bangla digits count
     ("482914", "I paid 4,300 taka two days ago", False),
     (None, "I paid 4,300 taka two days ago", False),

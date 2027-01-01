@@ -6,9 +6,12 @@ from typing import cast
 import pytest
 
 from app.city.client import BankDown
+from app.db.connection import load_env
 from app.worker import caller, files, theft
+from app.worker.database import as_json, run_sql
 from app.worker.run_state import RunState
 
+load_env()
 FREEZE = {"freeze_id": "FZ-1", "account_id": "NB-1", "bank": "NEON", "amount": 20000, "kind": "TEMPORARY", "expires_at": None}
 RULE = SimpleNamespace(ready=True, missing_evidence=[], needed_evidence=["TRACE"], basis="NB-C14", reason="", shape="ONE_REQUEST")
 
@@ -58,3 +61,47 @@ def test_a_file_that_cannot_be_downloaded_does_not_stop_the_case(monkeypatch):
     monkeypatch.setattr(files, "the_row", lambda *_: {"read_result": {"url": "/v1/x"}})
     run = SimpleNamespace(key="r", city_id="R-1", city=SimpleNamespace(file=download))
     assert asyncio.run(files.read_file(cast(RunState, run), "F-1")) is False  # so the case goes on, and does not look again at once
+
+
+@pytest.fixture
+def two_writers():
+    """A helper of the thief calls the victim's payment a quarrel, before the victim writes. Both are in one case."""
+    key = "test-two-writers"
+    run_sql("DELETE FROM runs WHERE run_key = %s", key)
+    run_sql("INSERT INTO runs (run_key) VALUES (%s)", key)
+    for n, writer, intent, story in ((1, "HELPER", "DISPUTE", "GOODS_QUARREL"), (2, "VICTIM", "REPORT_THEFT", "UNKNOWN")):
+        read = {"intent": intent, "story_type": story, "claims": {"amount": 9000, "transfer_ids": ["TX-1"]}}
+        run_sql("INSERT INTO messages (run_key, message_id, case_id, at, read_result) VALUES (%s, %s, 'K-1',"
+                " now() + %s * interval '1 minute', %s)", key, writer, n, as_json({"read": read, "accounts": [f"{writer}-1"]}))
+        answer = {"read": {**read, "story_type": "GOODS_QUARREL" if n == 1 else "UNAUTHORISED"}}
+        run_sql("INSERT INTO evidence (run_key, evidence_id, kind, case_id, message_id, read_result, at) VALUES"
+                " (%s, %s, 'STATEMENT', 'K-1', %s, %s, now() + %s * interval '1 minute')",
+                key, f"ST-{n}", None if n == 1 else writer, as_json(answer), n)  # no id: the city asked the first caller
+    run_sql("INSERT INTO case_keys (run_key, key, case_id) VALUES (%s, 'TX-1', 'K-1'), (%s, 'account VICTIM-1', 'K-1')", key, key)
+    yield key
+    run_sql("DELETE FROM runs WHERE run_key = %s", key)
+
+
+def test_the_owner_of_the_account_decides_the_story(two_writers, monkeypatch):
+    message, asked = caller.deciding_message(two_writers, "K-1"), []
+    assert (message["message_id"], message["first_id"]) == ("VICTIM", "HELPER")
+    assert caller.claim_and_story(two_writers, "K-1", message["read_result"]["read"])[1] == "UNAUTHORISED"
+
+    async def ask_city(run, case_id, intent, body):
+        asked.append(body)
+
+    monkeypatch.setattr(caller, "ask_city", ask_city)
+    asyncio.run(caller.ask_caller(cast(RunState, SimpleNamespace(key=two_writers)), "K-1", "HOW_IT_HAPPENED"))
+    assert asked == [{"type": "ASK_CALLER", "info": "HOW_IT_HAPPENED", "message_id": "VICTIM"}]
+
+
+def test_the_first_message_decides_when_no_owner_wrote(two_writers):
+    run_sql("DELETE FROM case_keys WHERE run_key = %s AND key LIKE 'account %%'", two_writers)
+    assert caller.deciding_message(two_writers, "K-1")["message_id"] == "HELPER"
+
+
+@pytest.mark.parametrize("action, facts, flagged", [
+    ("FREEZE", {"is_new": True}, True), ("FREEZE", {"other_victims": 1}, True),
+    ("FREEZE", {"is_new": True, "emptied": True}, False), ("ASK_AND_WATCH", {"is_new": True}, False)])
+def test_a_freeze_with_only_a_weak_sign_is_flagged(action, facts, flagged):
+    assert bool(theft.weak_sign({"action": action}, facts)) is flagged

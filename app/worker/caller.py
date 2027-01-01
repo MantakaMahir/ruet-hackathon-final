@@ -12,8 +12,23 @@ from app.worker.run_state import RunState
 LATE_ANSWER_MINUTES = 15  # after this we decide without the answer
 
 
+def deciding_message(run_key: str, case_id: str) -> dict:
+    """The message we believe about what happened: from the owner of the account that lost the money, else the first.
+    Without this, a thief's helper who writes first could call the theft a quarrel. Adds "first_id"."""
+    rows = all_rows("SELECT * FROM messages WHERE run_key = %s AND case_id = %s ORDER BY at, message_id", run_key, case_id)
+    owners = {row["key"].removeprefix("account ") for row in all_rows(
+        "SELECT key FROM case_keys WHERE run_key = %s AND case_id = %s AND key LIKE 'account %%'", run_key, case_id)}
+    chosen = next((row for row in rows if owners & set(row["read_result"]["accounts"])), rows[0])
+    return {**chosen, "first_id": rows[0]["message_id"]}
+
+
 async def ask_caller(run: RunState, case_id: str, info: str) -> dict:
-    return await ask_city(run, case_id, f"ask {info}", {"type": "ASK_CALLER", "info": info})
+    """Ask the caller whose message decides. The city asks the first caller unless we name another one."""
+    message = deciding_message(run.key, case_id)
+    if message["message_id"] == message["first_id"]:
+        return await ask_city(run, case_id, f"ask {info}", {"type": "ASK_CALLER", "info": info})
+    return await ask_city(run, case_id, f"ask {info} {message['message_id']}",
+                          {"type": "ASK_CALLER", "info": info, "message_id": message["message_id"]})
 
 
 def still_waiting(run: RunState, asked: dict) -> bool:
@@ -37,19 +52,22 @@ def answer(run_key: str, asked: dict) -> dict:
     if result.get("status") == "AVAILABLE":
         return result
     late = one("SELECT payload FROM events JOIN messages USING (run_key) WHERE run_key = %s AND kind = 'CALLER_UPDATE'"
-               " AND payload ->> 'info' = %s AND payload ->> 'message_id' = message_id AND case_id = %s LIMIT 1",
-               run_key, asked["body"]["info"], asked["case_id"])
+               " AND payload ->> 'info' = %s AND payload ->> 'message_id' = message_id AND case_id = %s"
+               " AND message_id = coalesce(%s, message_id) LIMIT 1",
+               run_key, asked["body"]["info"], asked["case_id"], asked["body"].get("message_id"))
     return late["payload"] if late else {}
 
 
 def claim_and_story(run_key: str, case_id: str, read: dict) -> tuple[dict, str]:
-    """What the first message says, with the caller's later answers added."""
+    """What the deciding message says, with the later answers of the same caller added."""
     claim = dict(read["claims"])
     # A quarrel, or a wish to have someone else frozen, is never a theft by itself.
     other = {"DISPUTE": "GOODS_QUARREL", "REQUEST_FREEZE_OTHER": "NOT_A_LOSS"}
     story: str = other[read["intent"]] if read["intent"] in other else read["story_type"]
+    message = deciding_message(run_key, case_id)
     for row in all_rows("SELECT read_result -> 'read' AS later FROM evidence WHERE run_key = %s AND case_id = %s"
-                        " AND kind = 'STATEMENT' AND read_result ? 'read' ORDER BY at", run_key, case_id):
+                        " AND kind = 'STATEMENT' AND read_result ? 'read' AND coalesce(message_id, %s) = %s ORDER BY at",
+                        run_key, case_id, message["first_id"], message["message_id"]):
         later = row["later"]
         claim["amount"] = claim["amount"] or later["claims"]["amount"]
         claim["transfer_ids"] = list(dict.fromkeys(claim["transfer_ids"] + later["claims"]["transfer_ids"]))
@@ -78,7 +96,7 @@ async def read_answers(run: RunState, case_id: str) -> bool:
 def files(run_key: str, case_id: str) -> list[dict]:
     """What each file of this case says, with its id and if that fits our records (None: not compared yet)."""
     rows = all_rows("SELECT * FROM evidence WHERE run_key = %s AND case_id = %s AND kind = 'FILE'", run_key, case_id)
-    return [{**row["read_result"]["read"], "id": row["evidence_id"],
+    return [{**row["read_result"]["read"], "id": row["evidence_id"], "message_id": row["message_id"],
              "matches_records": row["read_result"].get("matches_records")} for row in rows if "read" in row["read_result"]]
 
 

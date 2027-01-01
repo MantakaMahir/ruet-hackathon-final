@@ -1,6 +1,7 @@
 """Look accounts up and follow stolen money through the run. Lookups are free, so we always read fresh."""
 import asyncio
 from datetime import timedelta
+from urllib.parse import quote
 
 from app.city.client import CityError
 from app.fraud.facts import (
@@ -20,8 +21,9 @@ SECOND_PAYMENT_WITHIN = timedelta(minutes=10)
 
 async def look_up(run: RunState, account_id: str) -> tuple[dict, list[dict]]:
     """The account and its transfers, with hidden receivers filled in where the city tells us."""
+    safe_id = quote(account_id, safe="")  # a caller may have written it, so it must not change the address
     account, listing = await asyncio.gather(
-        run.get(f"/accounts/{account_id}"), run.get(f"/accounts/{account_id}/transfers"))
+        run.get(f"/accounts/{safe_id}"), run.get(f"/accounts/{safe_id}/transfers"))
     rows = transfers_from_list(account, listing)
     hidden = [row["ref"] for row in rows if not row["from_account"] or not row["to_account"]]
     new = [ref for ref in hidden if ref not in run.transfers]  # a past transfer never changes, so one lookup is enough
@@ -43,7 +45,7 @@ async def find_payment(run: RunState, claim: dict, accounts: list[str]) -> dict:
     for ref in claim["transfer_ids"]:
         if not any(row["ref"] == ref for _, rows in found.values() for row in rows):
             try:
-                payer = (await run.get(f"/transfers/{ref}"))["from_account"]
+                payer = (await run.get(f"/transfers/{quote(ref, safe='')}"))["from_account"]
                 found[payer] = await look_up(run, payer)
             except CityError as problem:
                 if problem.status != 404:
