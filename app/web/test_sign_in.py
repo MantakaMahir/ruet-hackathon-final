@@ -1,5 +1,6 @@
 """Signing up, being let in, and signing in. Uses the made-up banks of test_privacy.py."""
 import re
+from collections.abc import Iterator
 
 import pytest
 from fastapi.testclient import TestClient
@@ -13,7 +14,7 @@ ADMIN_EMAIL = "admin@test.invalid"
 
 
 @pytest.fixture
-def admin(records):  # noqa: F811
+def admin(records: None) -> Iterator[TestClient]:  # noqa: F811
     """An admin who is signed in."""
     with connect() as db:
         db.execute("DELETE FROM users WHERE email = %s", [ADMIN_EMAIL])
@@ -25,7 +26,7 @@ def admin(records):  # noqa: F811
         db.execute("DELETE FROM users WHERE email = %s", [ADMIN_EMAIL])
 
 
-def sign_up(email, bank):
+def sign_up(email: str, bank: str) -> TestClient:
     client = TestClient(app)
     answer = client.post("/signup", data={"email": email, "password": PASSWORD, "bank": bank, "csrf": form_token(client)},
                          follow_redirects=False)
@@ -33,7 +34,7 @@ def sign_up(email, bank):
     return client
 
 
-def click(client, path):
+def click(client: TestClient, path: str) -> None:
     """Press the button of the form that posts to this path."""
     page = client.get("/admin").text
     assert f'action="{path}"' in page
@@ -41,12 +42,12 @@ def click(client, path):
     assert token and client.post(path, data={"csrf": token[1]}, follow_redirects=False).status_code == 303
 
 
-def user_id(email):
+def user_id(email: str) -> int:
     with connect() as db:
-        return db.execute("SELECT id FROM users WHERE email = %s", [email]).fetchone()["id"]
+        return db.execute("SELECT id FROM users WHERE email = %s", [email]).fetchall()[0]["id"]
 
 
-def test_the_admin_lets_in_the_person_they_choose_and_not_who_came_first(admin):
+def test_the_admin_lets_in_the_person_they_choose_and_not_who_came_first(admin: TestClient) -> None:
     with connect() as db:
         insert(db, "banks", dict(bank="TEST-N"))
     stranger = sign_up("stranger@test.invalid", "TEST-N")
@@ -58,7 +59,7 @@ def test_the_admin_lets_in_the_person_they_choose_and_not_who_came_first(admin):
     assert stranger.get("/cases").status_code == 403
 
 
-def test_approving_a_bank_lets_nobody_in_and_an_officer_does_not_open_a_suspended_bank(admin):
+def test_approving_a_bank_lets_nobody_in_and_an_officer_does_not_open_a_suspended_bank(admin: TestClient) -> None:
     with connect() as db:
         insert(db, "banks", dict(bank="TEST-N"))
     officer = sign_up("officer@test.invalid", "TEST-N")
@@ -72,7 +73,7 @@ def test_approving_a_bank_lets_nobody_in_and_an_officer_does_not_open_a_suspende
     assert officer.get("/cases").status_code == 200
 
 
-def test_many_addresses_cannot_guess_one_password_and_cannot_lock_out_its_owner(records):  # noqa: F811
+def test_many_addresses_cannot_guess_one_password_and_cannot_lock_out_its_owner(records: None) -> None:  # noqa: F811
     owner = TestClient(app)
     assert try_password(owner, PASSWORD) == 303  # this browser is known from now on
     with connect() as db:
@@ -86,7 +87,7 @@ def test_many_addresses_cannot_guess_one_password_and_cannot_lock_out_its_owner(
     assert try_password(owner, PASSWORD) == 303
 
 
-def test_a_known_browser_has_a_limit_too_and_its_mark_cannot_be_made_up(records):  # noqa: F811
+def test_a_known_browser_has_a_limit_too_and_its_mark_cannot_be_made_up(records: None) -> None:  # noqa: F811
     owner = TestClient(app)
     assert try_password(owner, PASSWORD) == 303
     name, = (cookie for cookie in owner.cookies if cookie.startswith("known_"))

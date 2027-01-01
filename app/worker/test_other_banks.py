@@ -1,14 +1,17 @@
 """What the victim's bank and the AI get to read about other banks. They need the local database."""
 import asyncio
 import json
+from collections.abc import Iterator
 from types import SimpleNamespace
-from typing import cast
+from typing import Any, cast
 
 import pytest
 
 from app.ai import checks
+from app.ai.steps import StepResult
 from app.db.connection import load_env
 from app.fraud.score import NOT_CONNECTED
+from app.types import Row
 from app.worker import closing, results, review
 from app.worker.database import all_rows, as_json, run_sql
 from app.worker.records import record_step
@@ -19,7 +22,7 @@ KEY = "test-closing"
 
 
 @pytest.fixture
-def run():
+def run() -> Iterator[RunState]:
     """One case of a BCB customer. The money went to BC-5501 and then to NB-7702."""
     run_sql("DELETE FROM runs WHERE run_key = %s", KEY)
     run_sql("INSERT INTO runs (run_key, seconds_per_minute, starts_at, ends_at, clock_city, clock_real)"
@@ -31,7 +34,7 @@ def run():
         run_sql("INSERT INTO hops (run_key, case_id, transfer_ref, from_account, from_bank, to_account, to_bank, amount, stolen_amount, at, hop)"
                 " VALUES (%s, 'K-1', %s, %s, %s, %s, %s, 50000, 50000, now(), %s)", KEY, f"TX-{n}", source, bank, target, to_bank, n + 1)
 
-    async def get(path):
+    async def get(path: str) -> dict[str, str]:
         return {"/freezes/FZ-OLD": {"account_id": "SK-9904"}, "/accounts/SK-9904": {"bank": "SKY"}}[path]
 
     yield cast(RunState, SimpleNamespace(key=KEY, get=get, cards=lambda: [],
@@ -47,7 +50,8 @@ def run():
     ("RELEASE_FREEZE", {"freeze_id": "FZ-OLD", "reason": "", "evidence": []}, {"status": "REJECTED"}, "SKY"),
     ("REQUEST_FREEZE", {"account_id": "NB-7702", "amount": 9, "basis": "D", "evidence": []}, {"status": "REJECTED"}, "NEON"),
 ])
-def test_every_step_names_the_bank_whose_records_it_used(run, type, body, result, bank):
+def test_every_step_names_the_bank_whose_records_it_used(run: RunState, type: str, body: Row, result: dict[str, str],
+                                                         bank: str) -> None:
     """Without a bank, the portal shows the full step to the victim's bank."""
     run_sql("INSERT INTO actions (key, run_key, case_id, type, body, account_id, amount, status, result)"
             " VALUES ('test-closing:1', %s, 'K-1', %s, %s, %s, %s, 'DONE', %s)",
@@ -57,12 +61,12 @@ def test_every_step_names_the_bank_whose_records_it_used(run, type, body, result
 
 
 @pytest.mark.parametrize("bank, shown", [("BCB", "THE-DOUBT"), ("NEON", "A check at NEON left a doubt. The details stay with that bank")])
-def test_the_doubt_on_a_case_has_no_details_of_another_bank(run, bank, shown):
+def test_the_doubt_on_a_case_has_no_details_of_another_bank(run: RunState, bank: str, shown: str) -> None:
     record_step(KEY, "K-1", "ACCOUNT_SCORE", "t", bank=bank, unsure_about=["THE-DOUBT"])
     assert all_rows("SELECT unsure, unsure_reason FROM cases WHERE run_key = %s", KEY) == [{"unsure": True, "unsure_reason": shown}]
 
 
-def test_a_bank_that_is_not_connected_does_not_make_the_case_unsure(run):
+def test_a_bank_that_is_not_connected_does_not_make_the_case_unsure(run: RunState) -> None:
     """Or nearly every case is marked, and an officer no longer sees which one needs a look."""
     hidden = f"SKY {NOT_CONNECTED}"
     record_step(KEY, "K-1", "ACCOUNT_SCORE", "t", bank="SKY", unsure_about=[hidden])
@@ -71,28 +75,30 @@ def test_a_bank_that_is_not_connected_does_not_make_the_case_unsure(run):
 
 
 @pytest.mark.parametrize("stolen, unsure", [(0, True), (5000, False)])
-def test_an_unclear_message_makes_no_case_unsure_whose_theft_is_in_the_records(run, stolen, unsure):
+def test_an_unclear_message_makes_no_case_unsure_whose_theft_is_in_the_records(
+        run: RunState, stolen: int, unsure: bool) -> None:
     run_sql("UPDATE cases SET stolen_amount = %s WHERE run_key = %s", stolen, KEY)
     record_step(KEY, "K-1", "MESSAGE", "Joined this case", bank="BCB", unsure_about=["The text is unclear"])
     assert all_rows("SELECT unsure FROM cases WHERE run_key = %s", KEY) == [{"unsure": unsure}]
 
 
 @pytest.mark.parametrize("decided_at, bank", [(None, "BCB"), ("NEON", "NEON")])
-def test_the_reason_for_a_release_belongs_to_the_bank_of_the_account(run, monkeypatch, decided_at, bank):
+def test_the_reason_for_a_release_belongs_to_the_bank_of_the_account(run: RunState, monkeypatch: pytest.MonkeyPatch,
+                                                                     decided_at: str | None, bank: str) -> None:
     if decided_at:
         record_step(KEY, "K-1", "RELEASE_DECISION", "Release", bank=decided_at)
 
-    async def nothing(*_):
+    async def nothing(*_: Row | SimpleNamespace | bool | list[str] | str | None) -> str:
         return ""
 
     monkeypatch.setattr(closing, "prepare_texts", nothing)
     monkeypatch.setattr(closing, "text_for_everybody", nothing)
-    run.post = nothing
+    monkeypatch.setattr(run, "post", nothing, raising=False)
     asyncio.run(closing.close_case(run, "K-1", "RELEASED", {"why": "w"}, ["M-1"]))
     assert [step["bank"] for step in all_rows("SELECT bank FROM steps WHERE run_key = %s AND type = 'CLOSED'", KEY)] == [bank]
 
 
-def test_the_report_keeps_other_banks_records_out(run, monkeypatch):
+def test_the_report_keeps_other_banks_records_out(run: RunState, monkeypatch: pytest.MonkeyPatch) -> None:
     record_step(KEY, "K-1", "THEFT_SCORE", "Checked the report", bank="BCB", reason="OWN-REASON", evidence=["TX-0"],
                 shared_text="S", unsure_about=["OWN-DOUBT"])
     record_step(KEY, "K-1", "ACCOUNT_SCORE", "Freeze: NB-7702", bank="NEON", reason="PRIVATE-REASON of Ashraful",
@@ -102,9 +108,9 @@ def test_the_report_keeps_other_banks_records_out(run, monkeypatch):
     record_step(KEY, "K-1", "RELEASE_DECISION", "Release", bank="NEON", reason="PRIVATE-REASON", shared_text="The source is proven.")
     run_sql("INSERT INTO freezes (run_key, freeze_id, case_id, bank, account_id, amount, kind, status, document_id)"
             " VALUES (%s, 'FZ-1', 'K-1', 'NEON', 'NB-7702', 50000, 'PERMANENT', 'ACTIVE', 'NB-M03')", KEY)
-    seen = {}
+    seen: Row = {}
 
-    async def write_texts(language, for_caller, for_bank, **_):
+    async def write_texts(language: str, for_caller: dict[str, str], for_bank: Row, **_: bool | str) -> StepResult[Any]:
         seen.update(for_bank)
         return closing.ai.StepResult(checks.fixed_texts(language, for_caller, for_bank, True), [])
 
@@ -118,10 +124,10 @@ def test_the_report_keeps_other_banks_records_out(run, monkeypatch):
             assert useful in text
 
 
-def test_the_second_opinion_gets_no_names_and_no_phone_numbers(run, monkeypatch):
-    seen = []
+def test_the_second_opinion_gets_no_names_and_no_phone_numbers(run: RunState, monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: list[Row] = []
 
-    async def review_case(facts):
+    async def review_case(facts: Row) -> SimpleNamespace:
         seen.append(facts)
         return SimpleNamespace(data=None, usage=[], problems=["down"])
 

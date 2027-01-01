@@ -20,6 +20,7 @@ from app.fraud.decide import cap_to_case_total, decide, decide_release, freeze_a
 from app.fraud.facts import account_facts, stop_at_innocent, theft_facts, transfer_from_lookup, transfers_from_list  # noqa: E402
 from app.fraud.rules import choose_rule  # noqa: E402
 from app.fraud.trace import CASH, one_per_ref, trace_run  # noqa: E402
+from app.types import Row
 from app.worker import release  # noqa: E402
 from app.worker.run_state import RunState  # noqa: E402
 
@@ -37,7 +38,7 @@ READ = {1: ("QUESTION", "UNKNOWN", None), 2: ("DISPUTE", "GOODS_QUARREL", 2200),
 MINUTES_TO_ASK = 6  # the caller's statement is here by then
 
 
-def listing(case, account):
+def listing(case: Row, account: Row) -> Row:
     """What GET /accounts/{id}/transfers returns. An unconnected bank hides the other side."""
     mine, limited, rows = account["account_id"], account["view"] == "LIMITED", []
     for t in case["transfers"]:
@@ -51,14 +52,14 @@ def listing(case, account):
     return {"account_id": mine, "transfers": rows}
 
 
-def look_up(case, account_id):
+def look_up(case: Row, account_id: str) -> tuple[Row, list[Row]]:
     account = next(a for a in case["accounts"] if a["account_id"] == account_id)
     rows = transfers_from_list(account, listing(case, account))
     refs = {row["ref"] for row in rows}
     return account, one_per_ref(rows + [transfer_from_lookup(t) for t in case["transfers"] if t["ref"] in refs])
 
 
-def theft(case, story, amount, now):
+def theft(case: Row, story: str, amount: int | None, now: datetime) -> Row:
     """The same steps as app/worker/theft.py, with every freeze accepted."""
     own = [look_up(case, a) for a in case["event"]["customer"]["accounts"]]
     ref = case["event"]["transfer_ref"]
@@ -119,14 +120,14 @@ def theft(case, story, amount, now):
 class FakeRun:
     key = "TEST"
 
-    def __init__(self, case):
+    def __init__(self, case: Row) -> None:
         self.case = case
 
-    async def get(self, path):
+    async def get(self, path: str) -> Row:
         return look_up(self.case, path.removeprefix("/accounts/"))[0]
 
 
-def release_request(case, amount, now):
+def release_request(case: Row, amount: int | None, now: datetime) -> Row:
     release.one = lambda *_: None  # no theft report of tonight is about this account
     account, rows = look_up(case, case["event"]["customer"]["accounts"][0])
     frozen = account["freezes"][0]
@@ -139,7 +140,7 @@ def release_request(case, amount, now):
             "outcome": "RELEASED" if done else "RELEASE_REFUSED", "notes": [source["why"], choice["reason"]]}
 
 
-def play(case, number):
+def play(case: Row, number: int) -> Row:
     intent, story, amount = READ[number]
     now = datetime.fromisoformat(case["event"]["at"]) + timedelta(minutes=MINUTES_TO_ASK)
     if intent in ("QUESTION", "SPAM"):
@@ -147,8 +148,8 @@ def play(case, number):
     return release_request(case, amount, now) if intent == "ASK_RELEASE" else theft(case, story, amount, now)
 
 
-def problems(got, answer):
-    found = []
+def problems(got: Row, answer: Row) -> list[str]:
+    found: list[str] = []
     if got["outcome"] not in (answer["outcome_any_of"] or [None]):
         found.append(f"outcome {got['outcome']}, expected {answer['outcome_any_of']}")
     wanted = {f["account_id"]: f for f in answer["freezes"]}

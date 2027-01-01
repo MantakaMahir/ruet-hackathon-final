@@ -30,7 +30,7 @@ CASES = [  # name, message, allowed stories, allowed intents (None = any)
 ]
 
 
-async def main():
+async def main() -> bool:
     results = await asyncio.gather(*[read_message(text) for _, text, _, _ in CASES])
     good = 0
     for (name, _, stories, intents), step in zip(CASES, results):

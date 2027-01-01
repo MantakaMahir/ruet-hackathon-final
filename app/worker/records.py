@@ -2,13 +2,14 @@
 import logging
 
 from app.fraud.score import NOT_CONNECTED
+from app.types import Row
 from app.worker.clock import city_now
 from app.worker.database import as_json, db, one, run_sql, the_row
 
 log = logging.getLogger("worker")
 
 
-def save_usage(run_key: str, usage: list[dict], case_id: str | None = None, message_id: str | None = None) -> None:
+def save_usage(run_key: str, usage: list[Row], case_id: str | None = None, message_id: str | None = None) -> None:
     """One row in llm_calls for each call."""
     with db() as conn:
         for call in usage:
@@ -25,9 +26,9 @@ def doubt_at(bank: str | None) -> str:
 
 
 def record_step(run_key: str, case_id: str, type: str, title: str, *, reason: str = "", shared_text: str = "",
-                bank: str | None = None, document_id: str | None = None, evidence: list | None = None,
-                confidence: int | None = None, points: list | None = None, unsure_about: list | None = None,
-                result: str | None = None, ok: bool = True, about: dict | None = None) -> None:
+                bank: str | None = None, document_id: str | None = None, evidence: list[str] | None = None,
+                confidence: int | None = None, points: list[Row] | None = None, unsure_about: list[str] | None = None,
+                result: str | None = None, ok: bool = True, about: Row | None = None) -> None:
     """Add one step to the case. The same step twice in a row of looks is written once.
 
     `reason` is for the bank whose records it uses. `shared_text` is for the other banks on the path,

@@ -5,8 +5,9 @@ decides which later account it fits.
 """
 from psycopg.types.json import Jsonb
 
-from app.db.connection import connect
+from app.db.connection import Connection, connect
 from app.fraud.corrections import objection
+from app.types import Row
 from app.web.page_data import CITY_TIME, hide_foreign_accounts, is_admin, may_see
 
 SAYS = {"HONEST": "This account is honest", "FREEZE": "This account should have been frozen"}
@@ -20,22 +21,22 @@ DECISIONS = """
      ORDER BY s.about->>'account_id', s.id DESC"""
 
 
-def ids_for(viewer, run_key, case_id, **more):
+def ids_for(viewer: Row, run_key: str, case_id: str, **more: int | str) -> Row:
     return {"admin": is_admin(viewer), "bank": viewer["bank"], "run": run_key, "case": case_id, **more}
 
 
-def find_decision(db, viewer, run_key, case_id, account_id):
+def find_decision(db: Connection, viewer: Row, run_key: str, case_id: str, account_id: str) -> Row | None:
     found = db.execute(DECISIONS, ids_for(viewer, run_key, case_id)).fetchall() if may_see(viewer) else []
     return next((row for row in found if row["about"]["account_id"] == account_id), None)
 
 
-def may_correct(viewer, run_key, case_id, account_id):
+def may_correct(viewer: Row, run_key: str, case_id: str, account_id: str) -> bool:
     with connect() as db:
         return find_decision(db, viewer, run_key, case_id, account_id) is not None
 
 
-def errors(verdict, why):
-    found = {}
+def errors(verdict: str, why: str) -> dict[str, str]:
+    found: dict[str, str] = {}
     if verdict not in SAYS:
         found["verdict"] = "Choose what is wrong."
     if not 1 <= len(why) <= LONGEST:
@@ -43,7 +44,7 @@ def errors(verdict, why):
     return found
 
 
-def save(viewer, run_key, case_id, account_id, verdict, why):
+def save(viewer: Row, run_key: str, case_id: str, account_id: str, verdict: str, why: str) -> None:
     """One correction in use for each account of a case. A new one replaces the old one."""
     ids = ids_for(viewer, run_key, case_id, account=account_id)
     with connect() as db:
@@ -59,14 +60,14 @@ def save(viewer, run_key, case_id, account_id, verdict, why):
                     Jsonb(decision["about"]["signs"]), viewer["id"]])
 
 
-def take_back(viewer, run_key, case_id, correction_id):
+def take_back(viewer: Row, run_key: str, case_id: str, correction_id: int) -> bool:
     with connect() as db:
         return db.execute("UPDATE corrections SET taken_back_at_real = now() WHERE id = %(id)s AND run_key = %(run)s"
                           " AND case_id = %(case)s AND taken_back_at_real IS NULL AND (%(admin)s OR bank = %(bank)s)",
                           ids_for(viewer, run_key, case_id, id=correction_id)).rowcount == 1
 
 
-def for_case(viewer, run_key, case_id):
+def for_case(viewer: Row, run_key: str, case_id: str) -> Row:
     """{"open": {step id: the account that can be corrected there}, "used": {step id: the correction it used}}"""
     ids = ids_for(viewer, run_key, case_id)
     with connect() as db:
@@ -90,7 +91,7 @@ def for_case(viewer, run_key, case_id):
         return {"doubts": doubts, "open": decisions, "used": hide_foreign_accounts(db, viewer, used)}
 
 
-def show(row):
+def show(row: Row) -> Row:
     admin = row["role"] == "ADMIN"
     return {"id": row["id"], "who": f"The admin, for {row['bank']}," if admin else f"An officer of {row['bank']}",
             "email": None if admin else row["email"], "verdict": row["verdict"], "says": SAYS[row["verdict"]], "why": row["why"],

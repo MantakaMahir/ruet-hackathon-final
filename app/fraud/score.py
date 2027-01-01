@@ -4,9 +4,12 @@ Pure functions, no network, no database. The same points apply to every bank and
 The `facts` dicts are built by app/fraud/facts.py from city API data.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
-from datetime import timedelta
+from datetime import datetime, timedelta
 from itertools import combinations
+
+from app.types import Row
 
 # ---------------------------------------------------------------- points, caps and bars
 # Our assumptions, to tune on the Test Runner. Change them here only.
@@ -106,14 +109,14 @@ NOT_CONNECTED = "is not connected, so owner, balance and notes are hidden"
 @dataclass
 class Score:
     total: int                                          # 0 to 100, after any cap
-    points: list = field(default_factory=list)          # [{"why", "points"}], for the case page
+    points: list[Row] = field(default_factory=list)          # [{"why", "points"}], for the case page
     capped_by: str | None = None                               # the cap that holds the total down, or None
-    unsure_about: list = field(default_factory=list)
+    unsure_about: list[str] = field(default_factory=list)
 
 
 # ---------------------------------------------------------------- gate 1: find the payment
 
-def match_claim(claim, victim_transfers, now):
+def match_claim(claim: Row, victim_transfers: list[Row], now: datetime) -> Row:
     """Find the payments the caller means. Gate 1: freeze only when "sure" is True.
 
     claim:            the "claims" the AI read: {"amount", "transfer_ids", "account_ids", ...}.
@@ -144,7 +147,7 @@ def match_claim(claim, victim_transfers, now):
               if t not in named and now - t["at"] <= timedelta(hours=CLAIM_HOURS)]
     accounts = claim.get("account_ids") or []
     pool = ([t for t in recent if t["to_account"] in accounts] or recent)[:12]
-    groups = []
+    groups: list[tuple[tuple[bool, bool, int], list[Row]]] = []
     for size in range(CLAIM_TRANSFERS + 1):
         for others in combinations(pool, size):
             group = named + list(others)
@@ -169,18 +172,18 @@ def match_claim(claim, victim_transfers, now):
     return _match([], False, "No payment in the records fits this amount")
 
 
-def _close(transfers, amount):
+def _close(transfers: list[Row], amount: int) -> bool:
     return abs(sum(t["amount"] for t in transfers) - amount) <= amount * AMOUNT_TOLERANCE
 
 
-def _match(transfers, sure, why):
+def _match(transfers: list[Row], sure: bool, why: str) -> Row:
     return {"refs": [t["ref"] for t in transfers],
             "total": sum(t["amount"] for t in transfers), "sure": sure, "why": why}
 
 
 # ---------------------------------------------------------------- the two scores
 
-def score_theft(facts):
+def score_theft(facts: Row) -> Score:
     """Was this money stolen? `facts` comes from facts.theft_facts():
 
     claim_matches (bool)     match_claim() was sure
@@ -202,7 +205,7 @@ def score_theft(facts):
         (story == "GOODS_QUARREL", GOODS_QUARREL, "A quarrel over goods or a late delivery"),
         (facts.get("records_disagree"), RECORDS_DISAGREE, "The claim or a file disagrees with the records"),
     ])
-    caps = []
+    caps: list[tuple[int, str]] = []
     if story in INNOCENT_STORIES:
         caps.append((INNOCENT_CAP, "The caller's own story is not a theft"))
     if not facts.get("claim_matches"):
@@ -214,7 +217,7 @@ def score_theft(facts):
     return _score(points, caps, facts.get("unsure_about"))
 
 
-def score_account(facts):
+def score_account(facts: Row) -> Score:
     """Is this account part of the theft? `facts` comes from facts.account_facts():
 
     first_receiver (bool)       the stolen money went straight here
@@ -273,23 +276,23 @@ def score_account(facts):
     return _score(points, caps, unsure)
 
 
-def signs_in_words(facts):
+def signs_in_words(facts: Row) -> str:
     """The warning signs that are true, as one sentence for the case page. Some of them give no points."""
     words = [text for sign, text in RECORD_SIGNS.items() if facts.get(sign)]
     return f"Warning signs in the records: {'; '.join(words)}." if words else ""
 
 
-def warning_signs(facts):
+def warning_signs(facts: Row) -> list[str]:
     """The names of all warning signs that the bank's records show on this account."""
     return [sign for sign in ("sent_on_fast", "sent_on_in_an_hour", *RECORD_SIGNS) if facts.get(sign)]
 
 
-def has_sign(facts):
+def has_sign(facts: Row) -> bool:
     """Do the records show a warning sign? City notice CN-02: a SIM change alone is no sign of fraud."""
     return bool(set(warning_signs(facts)) - {"sim_changed"})
 
 
-def correction_counts(facts):
+def correction_counts(facts: Row) -> bool:
     """Does the officer's correction change the score? Only as far as the bank's records allow: "honest" never covers a
     stronger sign that the officer had not seen, and "should have been frozen" never counts without a sign."""
     signs, correction = set(warning_signs(facts)), facts.get("correction")
@@ -298,23 +301,23 @@ def correction_counts(facts):
     return signs <= {*UNLUCKY_SIGNS, *correction["signs"]} if correction["verdict"] == "HONEST" else bool(signs)
 
 
-def correction_caps(facts):
+def correction_caps(facts: Row) -> bool:
     """Does "honest" also rule out a permanent freeze? Only on the judged account itself, and only without a stronger sign."""
     return bool(correction_counts(facts) and facts["correction"]["verdict"] == "HONEST"
                 and facts["correction"]["same_account"] and set(warning_signs(facts)) <= set(UNLUCKY_SIGNS))
 
 
-def has_strong_sign(facts):
+def has_strong_sign(facts: Row) -> bool:
     """True if the bank's records show more than what can also happen to an honest account."""
     return bool(facts.get("sent_on_fast") or facts.get("sent_on_in_an_hour")
                 or any(facts.get(sign) for sign in RECORD_SIGNS if sign not in WEAK_SIGNS))
 
 
-def _points(rows):
+def _points(rows: Sequence[tuple[bool | int | None, int, str]]) -> list[Row]:
     return [{"why": why, "points": points} for true, points, why in rows if true]
 
 
-def _score(points, caps, unsure_about):
+def _score(points: list[Row], caps: list[tuple[int, str]], unsure_about: list[str] | None) -> Score:
     total = max(0, min(100, sum(row["points"] for row in points)))
     capped_by = None
     if caps:
@@ -327,7 +330,7 @@ def _score(points, caps, unsure_about):
 
 # ---------------------------------------------------------------- the innocent explanation
 
-def innocent_check(account, transfers):
+def innocent_check(account: Row, transfers: list[Row]) -> Row:
     """Look for the best innocent reason for the money, and the record that proves it.
 
     account:   the account JSON from GET /accounts/{account}
@@ -388,22 +391,23 @@ def innocent_check(account, transfers):
                             "and no record supports one", [mine], unsupported=True)
 
 
-def _innocent(proven, explanation, evidence, unsure_about=(), unsupported=False, regular_sender=False):
+def _innocent(proven: bool, explanation: str, evidence: list[str], unsure_about: Sequence[str] = (),
+              unsupported: bool = False, regular_sender: bool = False) -> Row:
     return {"proven": proven, "explanation": explanation, "evidence": evidence,
             "unsure_about": list(unsure_about), "unsupported": unsupported, "regular_sender": regular_sender}
 
 
-def _refs(transfers):
+def _refs(transfers: list[Row]) -> list[str]:
     return [t["ref"] for t in transfers]
 
 
-def _has_word(text, words):
+def _has_word(text: str | None, words: tuple[str, ...]) -> bool:
     return any(word in (text or "").upper() for word in words)
 
 
 # ---------------------------------------------------------------- an account's history
 
-def split_tonight(transfers):
+def split_tonight(transfers: list[Row]) -> tuple[list[Row], list[Row]]:
     """Split rows into (earlier, tonight), counted back from the newest one."""
     if not transfers:
         return [], []
@@ -411,18 +415,18 @@ def split_tonight(transfers):
     return [t for t in transfers if t["at"] < start], [t for t in transfers if t["at"] >= start]
 
 
-def past_months(account, transfers):
+def past_months(account: Row, transfers: list[Row]) -> list[Row]:
     """Monthly totals before this month, so tonight's stolen money is not called history."""
     this_month = max((t["at"].strftime("%Y-%m") for t in transfers), default="9999")
     return [m for m in account["monthly"] if m["month"][:7] < this_month]
 
 
-def average_month_in(account, transfers):
+def average_month_in(account: Row, transfers: list[Row]) -> float:
     months = past_months(account, transfers)
     return sum(m["in"] for m in months) / len(months) if months else 0
 
 
-def is_shop_like(account, transfers):
+def is_shop_like(account: Row, transfers: list[Row]) -> bool:
     """Long, steady trade. Only for shop and agent accounts: a personal account with a long
     history may have been sold (the lesson in the library's fraud circular)."""
     months = past_months(account, transfers)

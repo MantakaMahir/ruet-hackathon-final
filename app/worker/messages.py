@@ -10,6 +10,7 @@ from app.ai import steps as ai
 from app.ai.shapes import MessageRead
 from app.city.client import CityError, RunOver, UnknownResult
 from app.fraud.rules import CITY, document_problem
+from app.types import Row
 from app.worker import cases
 from app.worker.clock import city_now
 from app.worker.database import all_rows, as_json, db, run_sql, the_row
@@ -31,7 +32,7 @@ NO_CASE_REPLY = {"THANKS": {
 }}
 
 
-async def read_new_message(run: RunState, job: dict) -> None:
+async def read_new_message(run: RunState, job: Row) -> None:
     message_id = job["message_id"]
     message = the_row("SELECT * FROM messages WHERE run_key = %s AND message_id = %s", run.key, message_id)
     files = asyncio.create_task(read_files(run, message, job["payload"]["attachments"]))
@@ -52,7 +53,7 @@ async def read_new_message(run: RunState, job: dict) -> None:
         await send_reply(run, message_id, text, "First answer. The result follows when the case closes", [])
 
 
-async def read_text(run: RunState, message: dict, accounts: list[str]) -> MessageRead:
+async def read_text(run: RunState, message: Row, accounts: list[str]) -> MessageRead:
     """What the message says, in fixed fields. Read once: a restart uses the saved answer.
     An answer we made without the AI, while it was down, is replaced as soon as the AI works again."""
     saved = message["read_result"]
@@ -72,7 +73,7 @@ async def read_text(run: RunState, message: dict, accounts: list[str]) -> Messag
     return read
 
 
-async def read_files(run: RunState, message: dict, files: list[dict]) -> None:
+async def read_files(run: RunState, message: Row, files: list[Row]) -> None:
     """Save and read the files that came with a message."""
     if not files:
         return
@@ -84,7 +85,7 @@ async def read_files(run: RunState, message: dict, files: list[dict]) -> None:
         await read_file(run, file["id"])
 
 
-async def reply_without_case(run: RunState, message: dict, read: MessageRead) -> None:
+async def reply_without_case(run: RunState, message: Row, read: MessageRead) -> None:
     if read.intent in NO_CASE_REPLY:
         language = checks.detect_language(message["text"]) if read.language == "MIXED" else read.language
         replies = NO_CASE_REPLY[read.intent]
@@ -101,7 +102,7 @@ async def reply_without_case(run: RunState, message: dict, read: MessageRead) ->
     await send_reply(run, message["message_id"], text, reason, sources)
 
 
-def documents_for_answers(run: RunState, bank: str) -> list[dict]:
+def documents_for_answers(run: RunState, bank: str) -> list[Row]:
     """Documents of this bank and the city that are in force, and the bank's own notices. A document that starts
     later is there too, with its date: "where is the branch moving?" is asked before the move.
 

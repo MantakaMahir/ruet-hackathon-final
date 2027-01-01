@@ -3,16 +3,20 @@
     python -m pytest app/worker
 """
 import asyncio
+from collections.abc import AsyncIterator, Iterator
 from datetime import datetime, timedelta, timezone
+from typing import NoReturn
 from urllib.parse import quote
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
+from httpx import Request, Response
 
 from app.city import client
 from app.city.client import BankDown, CityClient, CityError, RunOver, UnknownResult
-from app.db.connection import connect, load_env
+from app.db.connection import Connection, connect, load_env
+from app.types import Row
 from app.web.main import app
 from app.worker import handle
 from app.worker.clock import minutes_left
@@ -25,41 +29,41 @@ URL = "http://test.invalid"  # no real run uses this address, so these rows are 
 
 
 @pytest.fixture
-def conn():
+def conn() -> Iterator[Connection]:
     with connect() as conn:
         yield conn
         conn.rollback()  # nothing from a test stays in the database
 
 
-def joined(n=1, token="T-1", bank="NEON"):
+def joined(n: int = 1, token: str = "T-1", bank: str = "NEON") -> Row:
     return {"run_id": "R-1", "n": n, "kind": "BANK_JOINED", "at": "2027-01-01T22:50:00+06:00",
             "bank": bank, "name": bank, "token": token}
 
 
-def started(n=2):
+def started(n: int = 2) -> Row:
     return {"run_id": "R-1", "n": n, "kind": "RUN_STARTED", "at": "2027-01-01T22:50:00+06:00"}
 
 
-def runs(conn):
+def runs(conn: Connection) -> list[Row]:
     return conn.execute("SELECT run_key, status FROM runs WHERE city_url = %s ORDER BY created_at_real", [URL]).fetchall()
 
 
 # --- The event log ---
 
-def test_same_event_twice_is_saved_once(conn):
+def test_same_event_twice_is_saved_once(conn: Connection) -> None:
     assert save_event(conn, URL, joined())
     assert not save_event(conn, URL, joined())
     assert len(runs(conn)) == 1
 
 
-def test_banks_that_join_together_share_one_run(conn):
+def test_banks_that_join_together_share_one_run(conn: Connection) -> None:
     save_event(conn, URL, joined(1, "T-1"))
     save_event(conn, URL, joined(2, "T-2", "BCB"))
     save_event(conn, URL, started(3))
     assert len(runs(conn)) == 1
 
 
-def test_a_repeated_run_id_with_a_new_token_is_a_new_run(conn):
+def test_a_repeated_run_id_with_a_new_token_is_a_new_run(conn: Connection) -> None:
     save_event(conn, URL, joined(1, "T-1"))
     save_event(conn, URL, joined(1, "T-NEW"))
     assert sorted(run["status"] for run in runs(conn)) == ["ENDED", "JOINING"]
@@ -67,7 +71,7 @@ def test_a_repeated_run_id_with_a_new_token_is_a_new_run(conn):
 
 # --- Private data ---
 
-def test_phone_numbers_stay_in_the_raw_event(conn):
+def test_phone_numbers_stay_in_the_raw_event(conn: Connection) -> None:
     """The officer still reads the message, and so does the AI, but without the number."""
     text = "amar 9000 taka 01711-111111 e gese, TX-4471"
     customer = {"id": "C-1", "name": "N", "accounts": ["NB-1"]}
@@ -83,7 +87,7 @@ def test_phone_numbers_stay_in_the_raw_event(conn):
 
 # --- The route ---
 
-def test_wrong_key_is_refused():
+def test_wrong_key_is_refused() -> None:
     web = TestClient(app)
     assert web.post("/events", json=started(), headers={"Authorization": "Bearer wrong"}).status_code == 401
     assert web.post("/events", json=started()).status_code == 401
@@ -91,7 +95,7 @@ def test_wrong_key_is_refused():
 
 # --- The city client ---
 
-def answer(status, body):
+def answer(status: int, body: dict[str, str]) -> CityClient:
     return CityClient(URL, "key", httpx.MockTransport(lambda request: httpx.Response(status, json=body)))
 
 
@@ -99,27 +103,27 @@ def answer(status, body):
     (503, "BANK_UNAVAILABLE", BankDown), (504, "BANK_TIMEOUT", UnknownResult),
     (409, "RUN_FINISHED", RunOver), (409, "CASE_CLOSED", CityError),
 ])
-def test_each_failure_has_its_own_error(status, code, error):
+def test_each_failure_has_its_own_error(status: int, code: str, error: type) -> None:
     with pytest.raises(error) as caught:
         asyncio.run(answer(status, {"error": code}).post("R-1", "/cases", {}))
     assert type(caught.value) is error
 
 
-def test_a_dropped_line_is_an_unknown_result():
-    def drop(request):
+def test_a_dropped_line_is_an_unknown_result() -> None:
+    def drop(request: Request) -> NoReturn:
         raise httpx.ReadTimeout("slow")
     with pytest.raises(UnknownResult):
         asyncio.run(CityClient(URL, "key", httpx.MockTransport(drop)).post("R-1", "/cases", {}))
 
 
-def test_rate_stays_under_10_a_second():
-    times = []
+def test_rate_stays_under_10_a_second() -> None:
+    times: list[float] = []
 
-    def count(request):
+    def count(request: Request) -> Response:
         times.append(asyncio.get_running_loop().time())
         return httpx.Response(200, json={})
 
-    async def many():
+    async def many() -> None:
         city = CityClient(URL, "key", httpx.MockTransport(count))
         await asyncio.gather(*[city.get("R-1", "") for _ in range(20)])
 
@@ -127,14 +131,14 @@ def test_rate_stays_under_10_a_second():
     assert all(later - first > 1 for first, later in zip(times, times[8:]))
 
 
-def test_a_freeze_request_does_not_wait_behind_many_lookups():
-    sent = []
+def test_a_freeze_request_does_not_wait_behind_many_lookups() -> None:
+    sent: list[str] = []
 
-    def note(request):
+    def note(request: Request) -> Response:
         sent.append(request.method)
         return httpx.Response(200, json={})
 
-    async def work():
+    async def work() -> None:
         city = CityClient(URL, "key", httpx.MockTransport(note))
         lookups = [asyncio.create_task(city.get("R-1", f"/transfers/{n}")) for n in range(20)]
         await asyncio.sleep(0.1)
@@ -150,10 +154,10 @@ def test_a_freeze_request_does_not_wait_behind_many_lookups():
     (f"/transfers/{quote('TX/1', safe='')}", "/v1/runs/R-1/transfers/TX%2F1"),
     ("/accounts/../freezes/FZ-1", None), (f"/accounts/{quote('../x', safe='')}", None),
 ])
-def test_an_id_cannot_change_the_address(path, sent):
-    seen = []
+def test_an_id_cannot_change_the_address(path: str, sent: str | None) -> None:
+    seen: list[str] = []
 
-    def note(request):
+    def note(request: Request) -> Response:
         seen.append(request.url.raw_path.decode())
         return httpx.Response(200, json={})
 
@@ -167,17 +171,17 @@ def test_an_id_cannot_change_the_address(path, sent):
 
 
 @pytest.mark.parametrize("url", ["https://evil.invalid/v1/x", "/v1/../admin", "/v1/%2e%2e/admin", "/v1/files/F-1?next=x", "/v1/files/F-1#x"])
-def test_a_strange_file_address_is_never_opened(url):
+def test_a_strange_file_address_is_never_opened(url: str) -> None:
     with pytest.raises(CityError, match="BAD_FILE_URL"):
         asyncio.run(answer(200, {}).file("R-1", url))
 
 
-def test_a_huge_file_is_not_downloaded_to_the_end(monkeypatch):
+def test_a_huge_file_is_not_downloaded_to_the_end(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(client, "MAX_BYTES", 1000)
-    read = []
+    read: list[int] = []
 
     class Endless(httpx.AsyncByteStream):
-        async def __aiter__(self):
+        async def __aiter__(self) -> AsyncIterator[bytes]:
             while True:
                 read.append(400)
                 yield b"x" * 400
@@ -190,14 +194,14 @@ def test_a_huge_file_is_not_downloaded_to_the_end(monkeypatch):
 
 # --- Lookups ---
 
-def test_lookups_that_do_not_need_each_other_run_together():
+def test_lookups_that_do_not_need_each_other_run_together() -> None:
     waiting = most = 0
 
     class Run(RunState):
-        def __init__(self):
+        def __init__(self) -> None:
             self.transfers = {}
 
-        async def get(self, path, params=None):
+        async def get(self, path: str, params: None = None) -> Row:
             nonlocal waiting, most
             waiting += 1
             most = max(most, waiting)
@@ -217,7 +221,7 @@ def test_lookups_that_do_not_need_each_other_run_together():
 
 # --- The clock ---
 
-def test_city_minutes_pass_faster_than_real_ones():
+def test_city_minutes_pass_faster_than_real_ones() -> None:
     now = datetime.now(timezone.utc)
     run = {"clock_city": now, "clock_real": now - timedelta(seconds=90), "seconds_per_minute": 9,
            "starts_at": now, "ends_at": now + timedelta(minutes=65)}
@@ -226,10 +230,10 @@ def test_city_minutes_pass_faster_than_real_ones():
 
 # --- A caller who lost money twice ---
 
-def test_a_second_payment_within_minutes_belongs_to_the_same_theft():
+def test_a_second_payment_within_minutes_belongs_to_the_same_theft() -> None:
     start = datetime(2027, 1, 1, 23, 19, tzinfo=timezone.utc)
 
-    def paid(ref, minutes, amount, to):
+    def paid(ref: str, minutes: int, amount: int, to: str) -> Row:
         return {"ref": ref, "at": start + timedelta(minutes=minutes), "amount": amount, "to_account": to}
 
     sent = [paid("NAMED", 0, 25000, "A-1"), paid("SECOND", 1, 25000, "A-2"), paid("SMALL", 2, 460, "A-3"),

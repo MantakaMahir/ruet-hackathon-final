@@ -6,11 +6,13 @@ import inspect
 import re
 import time
 
+import pytest
 from fastapi.routing import APIRoute
 
 from app.db.connection import connect
 from app.db.passwords import hash_password
 from app.db.sample import insert
+from app.types import Row
 from app.web import main
 from app.web.test_privacy import PASSWORD, PRIVATE, records, sign_in  # noqa: F401
 
@@ -20,12 +22,12 @@ ATTACKS = ["' OR '1'='1", "' OR 1=1 --", "'; DROP TABLE cases; --", "'; UPDATE u
 TABLES = ("users", "banks", "cases", "steps", "freezes", "corrections")
 
 
-def contents():
+def contents() -> Row:
     with connect() as db:
         return {table: sorted(map(str, db.execute(f"SELECT * FROM {table}").fetchall())) for table in TABLES}
 
 
-def test_sql_in_every_field_does_nothing(monkeypatch):
+def test_sql_in_every_field_does_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(main, "too_many_tries", lambda *_: False)  # or the login limit would stop the attack first
     with connect() as db:
         insert(db, "users", dict(email="r@test.invalid", password_hash=hash_password(PASSWORD), role="ADMIN",
@@ -43,7 +45,7 @@ def test_sql_in_every_field_does_nothing(monkeypatch):
             for attack in ATTACKS if fields else []:
                 path = re.sub(r"\{\w+\}", lambda _: re.sub(r"[^\w]", lambda c: f"%{ord(c[0]):02X}", attack), route.path)
                 values, started = dict.fromkeys(fields, attack), time.monotonic()
-                answer = client.request(min(route.methods), path, params=values, data={**values, "csrf": token[1]}, follow_redirects=False)
+                answer = client.request(min(route.methods or ()), path, params=values, data={**values, "csrf": token[1]}, follow_redirects=False)
                 sent += 1
                 assert answer.status_code < 500 and time.monotonic() - started < 4, (route.path, attack)
                 assert not [row["password_hash"] for row in hashes if row["password_hash"] in answer.text]

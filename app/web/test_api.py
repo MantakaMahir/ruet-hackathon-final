@@ -4,10 +4,12 @@ import re
 import pytest
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
+from httpx2 import Response
 from psycopg.types.json import Jsonb
 
 from app.db.connection import connect
 from app.db.sample import insert
+from app.types import Row
 from app.web import page_data
 from app.web.main import api, app
 from app.web.test_privacy import PASSWORD, PRIVATE, RUN, add_case, records, viewer  # noqa: F401
@@ -16,32 +18,32 @@ from app.web.test_sign_in import ADMIN_EMAIL, admin  # noqa: F401
 CASE = f"/api/cases/{RUN}/K-1"
 READS = ("/api/cases", CASE, "/api/messages", "/api/notices", "/api/documents", "/api/documents/X", "/api/method", "/api/admin")
 ROUTES = [route for route in api.router.routes if isinstance(route, APIRoute)]
-POSTS = [re.sub(r"\{\w+\}", "1", route.path) for route in ROUTES if "POST" in route.methods]
+POSTS = [re.sub(r"\{\w+\}", "1", route.path) for route in ROUTES if "POST" in (route.methods or ())]
 
 
-def post(client, path, **fields):
+def post(client: TestClient, path: str, **fields: str) -> Response:
     return client.post(path, data={**fields, "csrf": client.get("/api/session").json()["csrf"]})
 
 
-def enter(bank):
+def enter(bank: str) -> TestClient:
     client = TestClient(app)
     assert post(client, "/api/login", email=f"{bank.lower()}@test.invalid", password=PASSWORD).json() == {"ok": True}
     return client
 
 
-def change(sql):
+def change(sql: str) -> None:
     with connect() as db:
-        db.execute(sql)
+        db.execute(sql.encode())
 
 
-def test_every_route_is_read_or_checked():
+def test_every_route_is_read_or_checked() -> None:
     """A new GET route must be added to READS, so that the tests below cover it."""
-    reads = {route.path for route in ROUTES if "GET" in route.methods} - {"/api/session", "/api/banks"}
+    reads = {route.path for route in ROUTES if "GET" in (route.methods or ())} - {"/api/session", "/api/banks"}
     assert reads == {re.sub(r"/X$", "/{document_id}", path).replace(f"{RUN}/K-1", "{run_key}/{case_id}") for path in READS}
     assert len(POSTS) == 11
 
 
-def test_signed_out_gets_nothing():
+def test_signed_out_gets_nothing() -> None:
     client = TestClient(app)
     found = client.get("/api/session").json()
     assert found["state"] == "signed_out" and found["viewer"] is None and found["csrf"]
@@ -56,7 +58,7 @@ def test_signed_out_gets_nothing():
     ("waiting", "UPDATE users SET approved = false WHERE email = 'a@test.invalid'"),
     ("waiting", "UPDATE banks SET status = 'PENDING' WHERE bank = 'TEST-A'"),
     ("suspended", "UPDATE banks SET status = 'SUSPENDED' WHERE bank = 'TEST-A'")])
-def test_a_waiting_or_suspended_officer_gets_nothing_from_the_next_request_on(state, sql):
+def test_a_waiting_or_suspended_officer_gets_nothing_from_the_next_request_on(state: str, sql: str) -> None:
     client = enter("A")
     assert client.get(CASE).status_code == 200
     change(sql)
@@ -71,7 +73,7 @@ def test_a_waiting_or_suspended_officer_gets_nothing_from_the_next_request_on(st
         "email": "a@test.invalid", "bank": "TEST-A", "admin": False, "sample_loaded": False}
 
 
-def test_a_post_without_the_token_changes_nothing(admin):  # noqa: F811
+def test_a_post_without_the_token_changes_nothing(admin: TestClient) -> None:  # noqa: F811
     with connect() as db:
         notice = insert(db, "notices", dict(bank="TEST-A", title="Keep", body="Keep"))  # noqa: F841
     for client in (TestClient(app), enter("A"), admin):
@@ -84,7 +86,7 @@ def test_a_post_without_the_token_changes_nothing(admin):  # noqa: F811
     assert [(row["title"], row["body"]) for row in page_data.list_notices(viewer("TEST-A"))] == [("Keep", "Keep")]
 
 
-def test_a_bank_that_is_not_in_the_case_gets_404_like_for_a_case_that_does_not_exist():
+def test_a_bank_that_is_not_in_the_case_gets_404_like_for_a_case_that_does_not_exist() -> None:
     client = enter("D")
     foreign, missing = client.get(CASE), client.get(f"/api/cases/{RUN}/K-99")
     assert foreign.status_code == missing.status_code == 404 and foreign.json() == missing.json()
@@ -95,7 +97,7 @@ def test_a_bank_that_is_not_in_the_case_gets_404_like_for_a_case_that_does_not_e
         assert answer.status_code == 404 and "TEST-" not in answer.text and "TB-" not in answer.text
 
 
-def test_a_bank_on_the_path_gets_no_private_word_and_only_its_own_transfers():
+def test_a_bank_on_the_path_gets_no_private_word_and_only_its_own_transfers() -> None:
     client = enter("B")
     answer = client.get(CASE)
     case = answer.json()
@@ -114,7 +116,7 @@ def test_a_bank_on_the_path_gets_no_private_word_and_only_its_own_transfers():
                                             "text": "TEST-A TA-***11 to TEST-B TB-222222"}]
 
 
-def test_the_customers_bank_gets_its_customer_and_the_admin_gets_all(admin):  # noqa: F811
+def test_the_customers_bank_gets_its_customer_and_the_admin_gets_all(admin: TestClient) -> None:  # noqa: F811
     own, all_of_it = enter("A").get(CASE).json(), admin.get(CASE).json()
     assert own["report_to_bank"] == "PRIVATE-REPORT" and own["messages"][0]["text"].startswith("PRIVATE-MESSAGE")
     assert own["steps"][1]["reason"] == "Short reason" and own["hops"][0]["to"] == "TB-***22"
@@ -124,7 +126,7 @@ def test_the_customers_bank_gets_its_customer_and_the_admin_gets_all(admin):  # 
     assert admin.get("/api/notices").status_code == 404  # the admin has no bank
 
 
-def test_an_answer_names_only_fields_that_the_page_shows():
+def test_an_answer_names_only_fields_that_the_page_shows() -> None:
     """A new field in page_data.py must not reach a browser by itself."""
     client = enter("A")
     row = next(row for row in client.get("/api/cases").json() if row["run_key"] == RUN)
@@ -138,7 +140,7 @@ def test_an_answer_names_only_fields_that_the_page_shows():
                                      "result", "ok", "points", "used", "decision"}
 
 
-def test_the_map_says_what_each_box_says():
+def test_the_map_says_what_each_box_says() -> None:
     """Two payments in, one part frozen, one part cash, and money that comes back to an account."""
     add_case("K-5", "TEST-A", ("TA-1000", "TEST-A", "TB-5555", "TEST-B"), ("TB-5555", "TEST-B", "TC-5555", "TEST-C"),
              ("TC-5555", "TEST-C", "TB-5555", "TEST-B"), ("TB-5555", "TEST-B", "CASH", "CASH"))
@@ -153,18 +155,18 @@ def test_the_map_says_what_each_box_says():
 
 
 @pytest.fixture
-def decided(records):  # noqa: F811
+def decided(records: None) -> None:  # noqa: F811
     with connect() as db:
         insert(db, "steps", dict(run_key=RUN, case_id="K-1", bank="TEST-B", type="ACCOUNT_SCORE", title="Freeze: TB-222222",
                                  shared_text="Short", about=Jsonb({
                                      "account_id": "TB-222222", "first_receiver": True, "signs": ["is_new"], "correction_id": None})))
 
 
-def decision(client, case=CASE):
+def decision(client: TestClient, case: str = CASE) -> list[Row]:
     return [step["decision"] for step in client.get(case).json()["steps"] if step["decision"]]
 
 
-def test_a_correction_is_made_read_and_taken_back_only_by_the_own_bank(decided):
+def test_a_correction_is_made_read_and_taken_back_only_by_the_own_bank(decided: None) -> None:
     client, other = enter("B"), enter("A")
     assert decision(client) == [{"account_id": "TB-222222", "correction": None}] and decision(other) == []
     wrong = post(client, f"{CASE}/corrections", account_id="TB-222222", verdict="", why=" ")
@@ -180,7 +182,7 @@ def test_a_correction_is_made_read_and_taken_back_only_by_the_own_bank(decided):
     assert decision(client) == [{"account_id": "TB-222222", "correction": None}]
 
 
-def test_a_used_correction_names_its_case_only_to_who_may_open_it_and_never_its_writers_email(decided):
+def test_a_used_correction_names_its_case_only_to_who_may_open_it_and_never_its_writers_email(decided: None) -> None:
     client = enter("B")
     assert post(client, f"{CASE}/corrections", account_id="TB-222222", verdict="HONEST", why="PRIVATE-WHY").status_code == 200
     add_case("K-2", "TEST-A", ("TA-1", "TEST-A", "TB-777777", "TEST-B"))
@@ -189,7 +191,7 @@ def test_a_used_correction_names_its_case_only_to_who_may_open_it_and_never_its_
                                  about=Jsonb({"account_id": "TB-777777", "first_receiver": True, "signs": ["is_new"], "followed": True,
                                               "correction_id": decision(client)[0]["correction"]["id"]})))
 
-    def used():
+    def used() -> list[Row]:
         return [step["used"] for step in client.get(f"/api/cases/{RUN}/K-2").json()["steps"] if step["used"]]
 
     found, = used()
@@ -199,7 +201,7 @@ def test_a_used_correction_names_its_case_only_to_who_may_open_it_and_never_its_
     assert "PRIVATE-WHY" not in enter("A").get(f"/api/cases/{RUN}/K-2").text
 
 
-def test_signing_in_and_out(records):  # noqa: F811
+def test_signing_in_and_out(records: None) -> None:  # noqa: F811
     client = TestClient(app)
     wrong = post(client, "/api/login", email="a@test.invalid", password="wrong")
     assert wrong.status_code == 422 and wrong.json()["errors"] == {"password": "The email or the password is wrong."}
@@ -213,7 +215,7 @@ def test_signing_in_and_out(records):  # noqa: F811
     assert thief.get(CASE).status_code == client.get(CASE).status_code == 401
 
 
-def test_the_login_limit_counts_here_too(records):  # noqa: F811
+def test_the_login_limit_counts_here_too(records: None) -> None:  # noqa: F811
     client = TestClient(app)
     tries = [post(client, "/api/login", email="a@test.invalid", password=f"wrong {n}") for n in range(6)]
     assert [answer.status_code for answer in tries] == [422] * 5 + [429] and "Too many" in tries[-1].json()["errors"]["password"]
@@ -222,7 +224,7 @@ def test_the_login_limit_counts_here_too(records):  # noqa: F811
     assert page.status_code == 429  # both doors count together
 
 
-def test_signing_up_waits_for_the_admin(admin):  # noqa: F811
+def test_signing_up_waits_for_the_admin(admin: TestClient) -> None:  # noqa: F811
     client = TestClient(app)
     wrong = post(client, "/api/signup", email="x", password="short", bank="NO-BANK")
     assert wrong.status_code == 422 and set(wrong.json()["errors"]) == {"email", "password", "bank"}
@@ -240,7 +242,7 @@ def test_signing_up_waits_for_the_admin(admin):  # noqa: F811
     assert post(admin, "/api/admin/banks/TEST-A/approve").json() == {"ok": True} and client.get("/api/cases").status_code == 200
 
 
-def test_only_the_own_bank_reads_and_changes_a_notice(records):  # noqa: F811
+def test_only_the_own_bank_reads_and_changes_a_notice(records: None) -> None:  # noqa: F811
     own, other = enter("A"), enter("D")
     assert set(post(own, "/api/notices", title="", body="").json()["errors"]) == {"title", "body"}
     assert post(own, "/api/notices", title="First", body="text").json() == {"ok": True}
@@ -253,7 +255,7 @@ def test_only_the_own_bank_reads_and_changes_a_notice(records):  # noqa: F811
     assert post(own, f"{path}/delete").json() == {"ok": True} and own.get("/api/notices").json() == []
 
 
-def test_documents_and_method_are_complete(records):  # noqa: F811
+def test_documents_and_method_are_complete(records: None) -> None:  # noqa: F811
     client = enter("A")
     first = client.get("/api/documents").json()[0]
     assert set(first) == {"document_id", "issuer", "title", "effective", "in_force"}
@@ -263,7 +265,7 @@ def test_documents_and_method_are_complete(records):  # noqa: F811
     assert shown["bars"]["freeze"] and shown["theft"] and shown["account"] and shown["design"] and shown["tried"] and shown["sources"]
 
 
-def test_errors_are_json_and_say_nothing_private(records):  # noqa: F811
+def test_errors_are_json_and_say_nothing_private(records: None) -> None:  # noqa: F811
     client = TestClient(app, raise_server_exceptions=False)
     assert post(client, "/api/login", email="a\x00@test.invalid", password="x").status_code == 422
     client = enter("A")

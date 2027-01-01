@@ -3,10 +3,11 @@
 Pure functions, no network, no database. The bars are in the constants block of score.py.
 """
 
-from app.fraud.score import ASK_BAR, FREEZE_BAR, REVIEW_LIMIT, TEMPORARY_BAR
+from app.fraud.score import ASK_BAR, FREEZE_BAR, REVIEW_LIMIT, TEMPORARY_BAR, Score
+from app.types import Row
 
 
-def decide(theft_score, account_score, review_adjust=0):
+def decide(theft_score: Score, account_score: Score, review_adjust: int = 0) -> Row:
     """Confidence is the lower of the two scores. Returns {"confidence", "action", "reason"}.
 
     theft_score, account_score: Score objects, not plain numbers, because their caps count too
@@ -45,12 +46,12 @@ def decide(theft_score, account_score, review_adjust=0):
     return {"confidence": confidence, "action": action, "reason": reason}
 
 
-def review_can_change(theft_score, account_score):
+def review_can_change(theft_score: Score, account_score: Score) -> bool:
     """False if no advice of the AI review could change the action. Then asking would only cost money."""
     return len({decide(theft_score, account_score, adjust)["action"] for adjust in (-REVIEW_LIMIT, 0, REVIEW_LIMIT)}) > 1
 
 
-def freeze_amount(stolen_here, free_balance, already_frozen_for_case):
+def freeze_amount(stolen_here: int, free_balance: int | None, already_frozen_for_case: int) -> int:
     """How much to freeze on ONE account for ONE case, before the bank rule's own limit.
 
     stolen_here:             this case's stolen money on this account now (trace holdings)
@@ -64,13 +65,13 @@ def freeze_amount(stolen_here, free_balance, already_frozen_for_case):
     return max(0, amount)
 
 
-def cap_to_case_total(amount, case_stolen, case_frozen):
+def cap_to_case_total(amount: int, case_stolen: int, case_frozen: int) -> int:
     """Last check before sending: all freezes of a case together never exceed what was stolen.
     case_stolen and case_frozen are totals over every account of the case."""
     return max(0, min(amount, case_stolen - case_frozen))
 
 
-def decide_release(identity_ok, source_proven, evidence_complete):
+def decide_release(identity_ok: bool, source_proven: bool, evidence_complete: bool) -> dict[str, str]:
     """Answer a request to lift a freeze. The theft score plays no part here.
 
     identity_ok:       the full check passed: owns the account, or right code and recent activity

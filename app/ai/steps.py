@@ -17,6 +17,7 @@ from pydantic import BaseModel
 
 from app.ai import checks, client
 from app.ai.shapes import Answer, DocumentRules, FileRead, MessageRead, Review, Texts
+from app.types import Row
 
 MAX_FILE_PAGES = 5  # customer files are short, and each page takes seconds
 MAX_TEXT_PAGES = 50              # the longest document in the library has under 10
@@ -27,7 +28,7 @@ MAX_SCAN_PIXELS = 50_000_000     # of a picture inside the file. A4 scanned at 6
 @dataclass
 class StepResult[T: BaseModel | None]:
     data: T                   # None only when there is no safe code-only answer
-    usage: list[dict]         # one row for llm_calls per call. Usually one, two after a retry
+    usage: list[Row]         # one row for llm_calls per call. Usually one, two after a retry
     problems: list[str] = field(default_factory=list)  # anything here means: mark the case unsure
     used_fallback: bool = False                        # True if code wrote (part of) the answer
 
@@ -61,7 +62,8 @@ def page_picture(page: pymupdf.Page) -> bytes:
     return page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom)).tobytes("png")
 
 
-async def read_message(text: str, transfer_ref: str | None = None, own_accounts: list[str] | None = None) -> StepResult[MessageRead]:
+async def read_message(text: str, transfer_ref: str | None = None,
+                       own_accounts: list[str] | None = None) -> StepResult[MessageRead]:
     """Customer message -> MessageRead."""
     fields = {"message_text": text, "transfer_ref": transfer_ref, "own_accounts": own_accounts or []}
     call = await client.call_model("read_message", fields, MessageRead, client.CHEAP_MODEL)
@@ -84,7 +86,7 @@ async def read_file(file_id: str, pdf: bytes) -> StepResult[FileRead]:
     if call.data is None:
         problem = "The AI could not read this file"
         return StepResult(_unread_file(pdf, problem), [call.usage], [problem], True)
-    problems = []
+    problems: list[str] = []
     if page_count > MAX_FILE_PAGES:
         problems.append(f"Only the first {MAX_FILE_PAGES} of {page_count} pages were read")
     call.data.unsure_about += problems
@@ -103,8 +105,8 @@ def _unread_file(pdf: bytes, problem: str) -> FileRead:
 
 async def write_texts(
     language: str,
-    facts_for_caller: dict,
-    facts_for_bank: dict,
+    facts_for_caller: Row,
+    facts_for_bank: Row,
     caller_is_owner: bool,
     caller_text: str = "",
 ) -> StepResult[Texts]:
@@ -121,7 +123,7 @@ async def write_texts(
         "facts_for_caller": facts_for_caller, "facts_for_bank": facts_for_bank,
     }
     fixed = checks.fixed_texts(language, facts_for_caller, facts_for_bank, caller_is_owner, caller_text)
-    usage: list[dict] = []
+    usage: list[Row] = []
     texts: Texts | None = None
     caller_problems: list[str] = []
     report_problems: list[str] = []
@@ -149,7 +151,7 @@ async def write_texts(
     return StepResult(texts, usage, caller_problems + report_problems, True)
 
 
-async def answer_question(question: str, language: str, documents: list[dict]) -> StepResult[Answer]:
+async def answer_question(question: str, language: str, documents: list[Row]) -> StepResult[Answer]:
     """Question + documents in force -> Answer.
 
     Each document is {"document_id", "title", "issuer", "text"}. Code picks them: only the caller's
@@ -173,7 +175,7 @@ async def answer_question(question: str, language: str, documents: list[dict]) -
     return StepResult(checks.no_answer(language, question, "; ".join(problems)), usage, problems, True)
 
 
-async def review_case(facts: dict) -> StepResult[Review | None]:
+async def review_case(facts: Row) -> StepResult[Review | None]:
     """Facts of an unclear case -> Review, or None. app/fraud/decide.py applies it.
 
     Only for a score of 30 to 64, and only if the answer could change what we do.
@@ -187,7 +189,8 @@ async def review_case(facts: dict) -> StepResult[Review | None]:
     return StepResult(call.data, [call.usage])
 
 
-async def read_document(document: dict, known_document_ids: list[str], pdf: bytes | None = None) -> StepResult[DocumentRules | None]:
+async def read_document(document: Row, known_document_ids: list[str],
+                        pdf: bytes | None = None) -> StepResult[DocumentRules | None]:
     """One bank document -> DocumentRules. A rule that fails a check stays in the list, but allows nothing: so we know
     that the document has its own rule for this action, and the old one must not go on in its place.
 
@@ -195,7 +198,7 @@ async def read_document(document: dict, known_document_ids: list[str], pdf: byte
     This may take 60 seconds per try, not 20: documents are long, and it normally runs before a run starts.
     """
     source_text = document.get("body") or (pdf_text(pdf) if pdf else "")
-    images = []
+    images: list[bytes] = []
     if pdf and not source_text:  # a scan: send pictures. Without text we cannot check the rule, so it will allow nothing
         images, _ = pdf_images(pdf, max_pages=20)
     if not source_text and not images:

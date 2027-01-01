@@ -1,12 +1,13 @@
 """A bank changed a rule during the run. The change counts for this run only."""
 from app.ai.checks import NOT_USED
 from app.fraud.rules import apply_rule_change
+from app.types import Row
 from app.worker.database import db, one
 from app.worker.handle import change_freeze
 from app.worker.run_state import RunState, save_card
 
 
-async def change_rule(run: RunState, job: dict) -> None:
+async def change_rule(run: RunState, job: Row) -> None:
     event = job["payload"]
     await run.load_rules()
     run.documents = apply_rule_change(run.documents, event)  # first, so nobody uses the old rule any more
@@ -22,12 +23,12 @@ async def change_rule(run: RunState, job: dict) -> None:
             change_freeze(conn, run.key, freeze_id, "UNDER_REVIEW", event["n"])
 
 
-async def change_freeze_later(run: RunState, job: dict) -> None:
+async def change_freeze_later(run: RunState, job: Row) -> None:
     with db() as conn:
         change_freeze(conn, run.key, **job["payload"])
 
 
-def keep_old_rules(run: RunState, document: dict, withdrawn: str) -> None:
+def keep_old_rules(run: RunState, document: Row, withdrawn: str) -> None:
     """A new document may only say what is different. For an action it gives no full rule for, the old
     rule goes on under the new document's id. If that is not enough, the bank's answer will say so.
     An action whose new rule failed our checks gets no rule at all: we know that it changed, but not how."""

@@ -19,6 +19,7 @@ load_env()  # before the AI client is imported, because it reads its settings at
 from app.ai.client import answer_by  # noqa: E402
 from app.city.client import BankDown, CityClient, RunOver  # noqa: E402
 from app.private_logs import start_logs  # noqa: E402
+from app.types import Row
 from app.worker import actions, cases, jobs, messages, rule_change, runs  # noqa: E402
 from app.worker.clock import seconds_for_ai  # noqa: E402
 from app.worker.handle import handle_new_events  # noqa: E402
@@ -47,7 +48,7 @@ class Worker:
         self.city = city
         self.runs: dict[str, RunState] = {}
         self.busy: set[str] = set()   # cases and messages that have a job running now
-        self.tasks: set[asyncio.Task] = set()
+        self.tasks: set[asyncio.Task[None]] = set()
 
     def run_state(self, run_key: str) -> RunState:
         if run_key not in self.runs:
@@ -68,7 +69,7 @@ class Worker:
         self.tasks.add(task)
         task.add_done_callback(self.tasks.discard)
 
-    async def do_job(self, job: dict, place: str) -> None:
+    async def do_job(self, job: Row, place: str) -> None:
         """A job returns None when done, or the number of seconds until it wants to look again."""
         try:
             jobs.start_job(job)

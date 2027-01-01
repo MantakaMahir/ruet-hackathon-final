@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 from pydantic import AwareDatetime, BaseModel, ConfigDict
 
 from app.db.connection import connect
+from app.types import Row
 from app.worker.inbox import save_event
 
 log = logging.getLogger("events")
@@ -26,7 +27,7 @@ class Event(BaseModel):
 
 
 @router.post("/events")
-def receive_event(event: Event, authorization: Annotated[str, Header()] = "") -> dict:
+def receive_event(event: Event, authorization: Annotated[str, Header()] = "") -> Row:
     """Check the key, save the event, answer at once. The worker does the rest."""
     wanted = f"Bearer {os.environ.get('CITY_KEY', '')}"
     if wanted == "Bearer " or not hmac.compare_digest(authorization.encode(), wanted.encode()):

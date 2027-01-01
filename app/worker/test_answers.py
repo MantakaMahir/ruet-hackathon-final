@@ -3,16 +3,19 @@ from datetime import datetime
 from types import SimpleNamespace
 from typing import cast
 
+import pytest
+
+from app.types import Row
 from app.worker import messages
 from app.worker.run_state import RunState
 
 
-def doc(id, effective="2026-01-01", issuer="OHB", **more):
+def doc(id: str, effective: str = "2026-01-01", issuer: str = "OHB", **more: str) -> Row:
     return {"id": id, "title": id, "issuer": issuer, "text": "text", "effective": effective, "replaces": None,
             "withdrawn_at": None, **more}
 
 
-def test_a_later_notice_is_there_with_its_date_and_the_old_one_still_counts(monkeypatch):
+def test_a_later_notice_is_there_with_its_date_and_the_old_one_still_counts(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(messages, "city_now", lambda _: datetime(2027, 1, 1, 23, 0))
     monkeypatch.setattr(messages, "all_rows", lambda *_: [])
     run = SimpleNamespace(row=lambda: None, cards=lambda: [], documents=[

@@ -10,14 +10,15 @@ score.correction_counts() then says if the bank's records allow us to follow it.
 """
 
 from app.fraud.score import UNLUCKY_SIGNS, correction_caps, correction_counts, warning_signs
+from app.types import Row
 
 
-def find_correction(corrections, run_key, account_id, facts):
+def find_correction(corrections: list[Row], run_key: str, account_id: str, facts: Row) -> Row | None:
     """corrections: the rows in use of the account's own bank, newest first. Returns one of them, or None."""
     now = set(warning_signs(facts))
     unlucky = now & set(UNLUCKY_SIGNS)
 
-    def alike(row):
+    def alike(row: Row) -> bool:
         seen = set(row["signs"])
         if row["first_receiver"] != bool(facts.get("first_receiver")):
             return False
@@ -30,12 +31,12 @@ def find_correction(corrections, run_key, account_id, facts):
     return {**found, "same_account": found in same} if found else None
 
 
-def objection(account_id, verdict):
+def objection(account_id: str, verdict: str) -> str:
     """An unsure point for the case itself. Without the officer's own words, because the report gets it too."""
     return f"A bank officer says that {account_id} {'is honest' if verdict == 'HONEST' else 'should have been frozen'}"
 
 
-def correction_sentence(facts):
+def correction_sentence(facts: Row) -> str:
     """For the decision step. Without the officer's own words, because other banks get this text in the report."""
     correction = facts.get("correction")
     if not correction:

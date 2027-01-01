@@ -2,10 +2,13 @@
 import re
 
 import pytest
+from fastapi.testclient import TestClient
+from httpx2 import Response
 from psycopg.types.json import Jsonb
 
 from app.db.connection import connect
 from app.db.sample import insert
+from app.types import Row
 from app.web import page_data
 from app.web.test_privacy import RUN, form_token, records, sign_in, viewer  # noqa: F401
 
@@ -14,7 +17,7 @@ WHY = "PRIVATE-WHY <b>he</b> sells phones to TC-444444"
 
 
 @pytest.fixture(autouse=True)
-def decided(records):  # noqa: F811
+def decided(records: None) -> None:  # noqa: F811
     """We decided about an account of TEST-B, in the case of a TEST-A customer."""
     with connect() as db:
         insert(db, "steps", dict(run_key=RUN, case_id="K-1", bank="TEST-B", type="ACCOUNT_SCORE", title="Freeze: TB-222222",
@@ -22,18 +25,18 @@ def decided(records):  # noqa: F811
                                      "account_id": "TB-222222", "first_receiver": True, "signs": ["is_new"], "correction_id": None})))
 
 
-def mark(client, **changes):
+def mark(client: TestClient, **changes: str) -> Response:
     data = {"account_id": "TB-222222", "verdict": "HONEST", "why": WHY, "csrf": form_token(client), **changes}
     return client.post(f"{CASE}/corrections", data=data, follow_redirects=False)
 
 
-def made():
+def made() -> list[Row]:
     with connect() as db:
         return db.execute("SELECT c.*, u.email FROM corrections c JOIN users u ON u.id = c.user_id WHERE run_key = %s"
                           " ORDER BY c.id", [RUN]).fetchall()
 
 
-def test_an_officer_marks_and_takes_back_a_decision_of_the_own_bank():
+def test_an_officer_marks_and_takes_back_a_decision_of_the_own_bank() -> None:
     client = sign_in("B")
     assert "Is this decision wrong?" in client.get(CASE).text
     assert mark(client).status_code == 303
@@ -56,7 +59,7 @@ def test_an_officer_marks_and_takes_back_a_decision_of_the_own_bank():
     assert "Is this decision wrong?" in client.get(CASE).text and "PRIVATE-WHY" not in client.get(CASE).text
 
 
-def test_another_bank_cannot_mark_read_or_take_back():
+def test_another_bank_cannot_mark_read_or_take_back() -> None:
     assert mark(sign_in("B")).status_code == 303
     path = f"{CASE}/corrections/{made()[0]['id']}/take-back"
     for bank in "AD":  # A is the customer's bank and sees the case. D has nothing to do with it
@@ -68,7 +71,7 @@ def test_another_bank_cannot_mark_read_or_take_back():
     assert len(made()) == 1 and made()[0]["taken_back_at_real"] is None
 
 
-def test_a_bad_form_is_shown_again_and_saves_nothing():
+def test_a_bad_form_is_shown_again_and_saves_nothing() -> None:
     client = sign_in("B")
     assert mark(client, csrf="wrong").status_code == 403
     assert mark(client, account_id="TC-444444").status_code == 404
@@ -78,7 +81,7 @@ def test_a_bad_form_is_shown_again_and_saves_nothing():
     assert made() == []
 
 
-def test_a_later_case_shows_the_correction_only_to_the_bank_that_made_it():
+def test_a_later_case_shows_the_correction_only_to_the_bank_that_made_it() -> None:
     assert mark(sign_in("B")).status_code == 303
     with connect() as db:
         insert(db, "cases", dict(run_key=RUN, case_id="K-2", victim_bank="TEST-A"))

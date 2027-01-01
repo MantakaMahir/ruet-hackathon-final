@@ -8,7 +8,7 @@ from app.web import events
 
 
 @pytest.mark.parametrize("seconds, ok", [(0.2, True), (59, True), (60, False), (3600, False), (None, False)])
-def test_health_is_not_ok_without_a_worker(monkeypatch, seconds, ok):
+def test_health_is_not_ok_without_a_worker(monkeypatch: pytest.MonkeyPatch, seconds: float | None, ok: bool) -> None:
     database = SimpleNamespace(execute=lambda _: SimpleNamespace(fetchone=lambda: {"seconds": seconds}))
     monkeypatch.setattr(events, "connect", lambda: nullcontext(database))
     answer = events.health()

@@ -1,21 +1,25 @@
 """The real call_model(), with a provider made in this file. Nothing is sent."""
 import asyncio
 import time
+from typing import Any
 
 import httpx2
 import openai
+import pytest
+from httpx2 import Request
 from pydantic import BaseModel
 
 from app.ai import client
+from app.ai.client import CallResult
 
 
 class Word(BaseModel):
     word: str
 
 
-def test_a_busy_model_is_not_waited_for(monkeypatch):
+def test_a_busy_model_is_not_waited_for(monkeypatch: pytest.MonkeyPatch) -> None:
     """The provider once said "come back in 60 seconds", and two cases were still open when their run ended."""
-    asked = []
+    asked: list[str] = []
 
     def provider(request: httpx2.Request) -> httpx2.Response:
         model = client.json.loads(request.content)["model"]
@@ -38,11 +42,11 @@ def test_a_busy_model_is_not_waited_for(monkeypatch):
     assert (result.usage["model"], result.usage["tokens_in"]) == (client.STRONG_MODEL, 7)
 
 
-def test_a_hanging_ai_stops_when_the_case_must_go_on(monkeypatch):
-    async def hang(_request):
+def test_a_hanging_ai_stops_when_the_case_must_go_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def hang(_request: Request) -> Any:
         await asyncio.sleep(30)
 
-    async def ask():
+    async def ask() -> CallResult[Any]:
         client.answer_by.set(asyncio.get_running_loop().time() + 0.2)
         return await client.call_model("write_texts", {}, Word, client.CHEAP_MODEL)
 
@@ -55,10 +59,10 @@ def test_a_hanging_ai_stops_when_the_case_must_go_on(monkeypatch):
     assert result.data is None and result.error == "NoTimeLeft"
 
 
-def test_an_ai_that_hangs_is_left_alone_for_a_minute(monkeypatch):
-    asked = []
+def test_an_ai_that_hangs_is_left_alone_for_a_minute(monkeypatch: pytest.MonkeyPatch) -> None:
+    asked: list[int] = []
 
-    async def hang(_request):
+    async def hang(_request: Request) -> Any:
         asked.append(1)
         await asyncio.sleep(30)
 

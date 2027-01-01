@@ -19,6 +19,8 @@ import openai
 from openai.types.chat import ChatCompletionContentPartParam
 from pydantic import BaseModel, ValidationError
 
+from app.types import Row
+
 log = logging.getLogger("ai")
 
 CHEAP_MODEL = os.getenv("LLM_CHEAP_MODEL") or "gpt-6-luna"
@@ -53,7 +55,7 @@ answer_by: ContextVar[float | None] = ContextVar("answer_by", default=None)
 @dataclass
 class CallResult[T: BaseModel]:
     data: T | None          # None when the call failed
-    usage: dict             # ready for the llm_calls table: add run_key, case_id and message_id
+    usage: Row             # ready for the llm_calls table: add run_key, case_id and message_id
     error: str              # empty when the call worked
 
 
@@ -76,7 +78,7 @@ def cost_usd(model: str, tokens_in: int, tokens_out: int) -> float | None:
     return round((tokens_in * price_in + tokens_out * price_out) / 1_000_000, 6)
 
 
-def _user_content(fields: dict, images: list[bytes]) -> list[ChatCompletionContentPartParam]:
+def _user_content(fields: Row, images: list[bytes]) -> list[ChatCompletionContentPartParam]:
     """Page images first, then our input as JSON.
 
     JSON escapes the quotes inside a customer's text, so it cannot pretend to be our own words.
@@ -92,7 +94,7 @@ def _user_content(fields: dict, images: list[bytes]) -> list[ChatCompletionConte
 
 async def call_model[T: BaseModel](
     purpose: str,
-    fields: dict,
+    fields: Row,
     shape: type[T],
     model: str,
     *,

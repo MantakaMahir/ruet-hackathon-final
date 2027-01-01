@@ -9,11 +9,13 @@ import re
 from datetime import datetime, timezone
 from functools import lru_cache
 from pathlib import Path
+from typing import Any, LiteralString
 from zoneinfo import ZoneInfo
 
-from app.db.connection import connect
+from app.db.connection import Connection, connect
 from app.fraud.rules import TRUSTED_ISSUERS
 from app.private_logs import mask as hide_phones
+from app.types import Row
 
 CITY_TIME = ZoneInfo("Asia/Dhaka")
 LIBRARY = Path(__file__).resolve().parents[1] / "fraud" / "data" / "library.json"
@@ -52,11 +54,11 @@ CODE = re.compile(r"\b(?:[A-Z]+(?:_[A-Z]+)+|RECOVERED|PARTIAL|LOST|REJECTED|DUPL
 
 # --- Who may see what ----------------------------------------------------------------------
 
-def is_admin(viewer):
+def is_admin(viewer: Row) -> bool:
     return viewer["role"] == "ADMIN" and bool(viewer["approved"])
 
 
-def may_see(viewer):
+def may_see(viewer: Row) -> bool:
     """A waiting or suspended officer sees nothing at all."""
     if is_admin(viewer):
         return True
@@ -64,7 +66,7 @@ def may_see(viewer):
             and viewer["bank_status"] == "APPROVED")
 
 
-def mask(account):
+def mask(account: str) -> str:
     """DW-104434 becomes DW-***34. Short ids lose everything but the prefix."""
     if not account or account == "CASH":
         return account
@@ -78,22 +80,22 @@ def mask(account):
 ID = re.compile(r"(?<![A-Z0-9])([A-Z]{1,3})-\d{3,}", re.I)
 
 
-def hide_ids(text):
+def hide_ids(text: str | None) -> str | None:
     """Hide account ids, transfer ids and phone numbers inside another bank's step."""
     if not text:
         return text
     return hide_phones(ID.sub(lambda found: mask(found.group()), text))
 
 
-def show_account(viewer, account, bank):
+def show_account(viewer: Row, account: str, bank: str) -> str:
     return account if is_admin(viewer) or bank == viewer["bank"] else mask(account)
 
 
-def known_ids(db, viewer):
+def known_ids(db: Connection, viewer: Row) -> tuple[set[str], set[str], set[str]]:
     """What the records say about ids, in capitals: (accounts to show in full, accounts to hide, prefixes of ids
     that are no account, such as transfers). Two banks may use the same prefix, so a prefix alone shows no account."""
     bank = {"bank": viewer["bank"]}
-    accounts = {}
+    accounts: Row = {}
     for row in db.execute(
             """SELECT upper(id) AS id, bank FROM (
                    SELECT from_account AS id, from_bank AS bank FROM hops UNION SELECT to_account, to_bank FROM hops
@@ -118,7 +120,7 @@ def known_ids(db, viewer):
     return own, hidden, others - hidden_prefixes - own_prefixes
 
 
-def hide_foreign_accounts(db, viewer, shown):
+def hide_foreign_accounts(db: Connection, viewer: Row, shown: Any) -> Any:
     """The last step for everything an officer gets: no text may name another bank's account in full.
     An id that we know nothing about stays hidden too."""
     if is_admin(viewer):
@@ -128,7 +130,7 @@ def hide_foreign_accounts(db, viewer, shown):
     unusual = sorted((re.escape(account) for account in hidden if not ID.fullmatch(account)), key=len, reverse=True)
     unusual_id = re.compile(rf"(?<![A-Z0-9])(?:{'|'.join(unusual)})(?![A-Z0-9])", re.I)
 
-    def hide(value):
+    def hide(value: Any) -> Any:
         if isinstance(value, dict):
             return {key: hide(part) for key, part in value.items()}
         if isinstance(value, list):
@@ -142,7 +144,7 @@ def hide_foreign_accounts(db, viewer, shown):
     return hide(shown)
 
 
-def plain(text):
+def plain(text: str | None) -> str | None:
     """Our own texts without codes: "Closed as RELEASE_REFUSED" becomes "Closed as release refused"."""
     if not text:
         return text
@@ -151,7 +153,7 @@ def plain(text):
     return CODE.sub(lambda found: words(found.group()).lower(), text)
 
 
-def clock(moment):
+def clock(moment: datetime | None) -> str | None:
     return moment.astimezone(CITY_TIME).strftime("%H:%M") if moment else None
 
 
@@ -178,16 +180,16 @@ CASES_BANK = f"""
 """
 
 
-def cases_for(viewer):
+def cases_for(viewer: Row) -> LiteralString:
     return CASES_ADMIN if is_admin(viewer) else CASES_BANK
 
 
-def closed(row, field):
+def closed(row: Row, field: str) -> str | None:
     """The worker saves the result and the texts a minute before it closes the case. Until then, they are not final."""
     return row[field] if row["status"] == "CLOSED" else None
 
 
-def case_summary(row):
+def case_summary(row: Row) -> Row:
     on_path = row["role"] == "ON_PATH"
     outcome = closed(row, "outcome")
     return {
@@ -210,7 +212,7 @@ def case_summary(row):
     }
 
 
-def list_cases(viewer):
+def list_cases(viewer: Row) -> list[Row]:
     """The run that plays now first. In it, open cases, then urgent, then unsure, then newest."""
     if not may_see(viewer):
         return []
@@ -227,7 +229,7 @@ def list_cases(viewer):
             {**case_summary(row), "linked": (row["run_key"], row["case_id"]) in linked} for row in rows])
 
 
-def get_case(viewer, run_key, case_id):
+def get_case(viewer: Row, run_key: str, case_id: str) -> Row | None:
     """One case, or None. None also means "not your bank's case", so the page says 404."""
     if not may_see(viewer):
         return None
@@ -261,7 +263,7 @@ def get_case(viewer, run_key, case_id):
         return hide_foreign_accounts(db, viewer, case)
 
 
-def hidden_note(victim_bank, role, other_banks):
+def hidden_note(victim_bank: str, role: str, other_banks: set[str]) -> str | None:
     """What an officer does not see here, and why. None for the admin, and if the money reached no other bank."""
     if role == "VICTIM" and other_banks:
         return (f"The money reached {', '.join(sorted(other_banks))}. The owners, balances, full account numbers and points "
@@ -274,7 +276,7 @@ def hidden_note(victim_bank, role, other_banks):
             "You see what you need to trust the freeze and follow the money through your own bank.")
 
 
-def case_messages(db, viewer, ids):
+def case_messages(db: Connection, viewer: Row, ids: Row) -> list[Row]:
     """Messages on this case, only from the viewer's own customers."""
     messages = db.execute(
         "SELECT * FROM messages WHERE run_key = %(run)s AND case_id = %(case)s"
@@ -306,7 +308,7 @@ def case_messages(db, viewer, ids):
     } for message in messages]
 
 
-def show_question(row):
+def show_question(row: dict[str, str]) -> Row:
     """What we asked and what the customer said. A one-time code is never shown."""
     secret = row["info"] == "ONE_TIME_CODE"
     if row["evidence_id"]:
@@ -317,7 +319,7 @@ def show_question(row):
             "answer": None if secret else row["text"] or None, "note": note}
 
 
-def show_file(row):
+def show_file(row: Row) -> Row:
     """read_result is {"name", "read": what the AI read, "matches_records"}. The last two come later."""
     saved = row["read_result"] or {}
     read = saved.get("read") or {}
@@ -328,14 +330,14 @@ def show_file(row):
             "matches_records": saved.get("matches_records")}
 
 
-def case_steps(db, viewer, role, ids):
+def case_steps(db: Connection, viewer: Row, role: str, ids: Row) -> list[Row]:
     rows = db.execute(
         "SELECT * FROM steps WHERE run_key = %(run)s AND case_id = %(case)s ORDER BY at, id", ids
     ).fetchall()
     return [show_step(viewer, role, row) for row in rows]
 
 
-def show_step(viewer, role, row):
+def show_step(viewer: Row, role: str, row: Row) -> Row:
     """The full step for the bank whose records it used. The short shared text for the others."""
     own = (is_admin(viewer) or row["bank"] == viewer["bank"]
            or (row["bank"] is None and role == "VICTIM"))
@@ -355,7 +357,7 @@ def show_step(viewer, role, row):
     }
 
 
-def case_hops(db, viewer, role, ids):
+def case_hops(db: Connection, viewer: Row, role: str, ids: Row) -> list[Row]:
     """The money path. A bank on the path sees only the transfers that touch it."""
     only_own = " AND (from_bank = %(bank)s OR to_bank = %(bank)s)" if role == "ON_PATH" else ""
     return db.execute(
@@ -364,7 +366,7 @@ def case_hops(db, viewer, role, ids):
     ).fetchall()
 
 
-def show_hop(viewer, hop):
+def show_hop(viewer: Row, hop: Row) -> Row:
     return {
         "from": show_account(viewer, hop["from_account"], hop["from_bank"]), "from_bank": hop["from_bank"],
         "to": show_account(viewer, hop["to_account"], hop["to_bank"]), "to_bank": hop["to_bank"],
@@ -372,7 +374,7 @@ def show_hop(viewer, hop):
     }
 
 
-def case_freezes(db, viewer, role, ids, hops):
+def case_freezes(db: Connection, viewer: Row, role: str, ids: Row, hops: list[Row]) -> list[Row]:
     """A bank on the path sees its own freezes, and those on accounts in the hops it can see."""
     rows = db.execute(
         "SELECT * FROM freezes WHERE run_key = %(run)s AND case_id = %(case)s ORDER BY bank, freeze_id", ids
@@ -383,7 +385,7 @@ def case_freezes(db, viewer, role, ids, hops):
     return rows
 
 
-def show_freeze(viewer, f):
+def show_freeze(viewer: Row, f: Row) -> Row:
     return {
         "bank": f["bank"], "account": show_account(viewer, f["account_id"], f["bank"]),
         "amount": f["amount"], "kind": f["kind"], "status": f["status"], "expires_at": clock(f["expires_at"]),
@@ -393,7 +395,7 @@ def show_freeze(viewer, f):
 BOX, GAP, ROW, HEAD = 168, 136, 82, 30  # sizes of the money map: box width, space for an arrow, box height, heading
 
 
-def money_map(viewer, role, hops, freezes):
+def money_map(viewer: Row, role: str, hops: list[Row], freezes: list[Row]) -> Row | None:
     """Where each box and arrow of the money map goes, or None without hops. One column per step of the trail.
 
     It draws only the hops and freezes the viewer already gets in the lists. A bank on the path does not
@@ -403,7 +405,7 @@ def money_map(viewer, role, hops, freezes):
     steps = {step: n for n, step in enumerate(sorted({h["hop"] - 1 for h in hops} | {h["hop"] for h in hops}))}
     columns, arrows = [{} for _ in steps], {}
     for hop in hops:
-        ends = []
+        ends: list[tuple[int, str]] = []
         for end, step in ("from", steps[hop["hop"] - 1]), ("to", steps[hop["hop"]]):
             account, bank = hop[f"{end}_account"], hop[f"{end}_bank"]
             columns[step].setdefault(account, {"bank": bank, "account": show_account(viewer, account, bank),
@@ -452,7 +454,7 @@ def money_map(viewer, role, hops, freezes):
     }
 
 
-def seen_arrivals(viewer):
+def seen_arrivals(viewer: Row) -> LiteralString:
     """SQL: stolen money arriving at an account, in every case where the viewer may see that transfer.
     The same rule as in case_hops()."""
     if is_admin(viewer):
@@ -462,7 +464,7 @@ def seen_arrivals(viewer):
                WHERE h.to_account <> 'CASH' AND (cb.role = 'VICTIM' OR cb.bank IN (h.from_bank, h.to_bank))"""
 
 
-def linked_cases(db, viewer, ids):
+def linked_cases(db: Connection, viewer: Row, ids: Row) -> list[Row]:
     """Other cases in this run whose stolen money reached the same account. The viewer must be allowed to open
     the other case, and to see the money arrive in both. Otherwise a link would tell a bank something new."""
     rows = db.execute(
@@ -483,7 +485,7 @@ def linked_cases(db, viewer, ids):
 
 # --- Messages ------------------------------------------------------------------------------
 
-def list_messages(viewer):
+def list_messages(viewer: Row) -> list[Row]:
     """Every message and what its writer got from us, also those without a case. Own customers only.
 
     A case has one closing text, and the city does not say if each of its writers gets it. An owner who got the
@@ -529,13 +531,13 @@ NO_CASE_COST = {
 RUN_AND_CASE = "(SELECT concat_ws(', ', r.city_run_id, c.case_id) FROM runs r WHERE r.run_key = c.run_key)"
 
 
-def short_error(text):
+def short_error(text: str) -> str:
     """The first line, without phone numbers. A database error quotes the whole row in its other lines."""
     line = hide_phones(text).partition("\n")[0]
     return line if len(line) <= 120 else line[:119] + "…"
 
 
-def admin_overview():
+def admin_overview() -> Row:
     """Activity across all banks. The route lets only the admin call this."""
     with connect() as db:
         banks = db.execute(
@@ -610,14 +612,14 @@ def admin_overview():
     }
 
 
-def words(code):
+def words(code: str | None) -> str:
     """REQUEST_FREEZE becomes "Request freeze"."""
     return (code or "").replace("_", " ").capitalize()
 
 
 # --- Notices and documents -----------------------------------------------------------------
 
-def list_notices(viewer):
+def list_notices(viewer: Row) -> list[Row]:
     """The bank's own notices. The admin has no bank, so no notices."""
     if not may_see(viewer) or is_admin(viewer):
         return []
@@ -631,11 +633,11 @@ def list_notices(viewer):
 
 
 @lru_cache(maxsize=1)
-def library():
+def library() -> list[Row]:
     return json.loads(LIBRARY.read_text(encoding="utf-8"))
 
 
-def all_documents():
+def all_documents() -> list[Row]:
     """The library plus the rule changes of the newest run, each marked in force or not."""
     documents = {d["id"]: {**d, "withdrawn": False} for d in library()}
     with connect() as db:
@@ -660,14 +662,14 @@ def all_documents():
     return sorted(documents.values(), key=lambda d: (d["issuer"], d["id"]))
 
 
-def list_documents(viewer):
+def list_documents(viewer: Row) -> list[Row]:
     if not may_see(viewer):
         return []
     return [{"document_id": d["id"], "issuer": d["issuer"], "title": d["title"],
              "effective": d["effective"], "in_force": d["in_force"]} for d in all_documents()]
 
 
-def get_document(viewer, document_id):
+def get_document(viewer: Row, document_id: str) -> Row | None:
     """One document with its text, for reading. None if there is no such document."""
     if not may_see(viewer):
         return None

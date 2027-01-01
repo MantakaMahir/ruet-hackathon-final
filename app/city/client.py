@@ -20,6 +20,8 @@ from urllib.parse import quote, unquote
 
 import httpx
 
+from app.types import Row
+
 log = logging.getLogger("city")
 
 REQUESTS_PER_WINDOW = 8   # the city allows 10 a second for each run. 9 was sometimes too fast
@@ -29,7 +31,7 @@ MAX_BYTES = 20_000_000    # for one answer. A scanned police report has 1 or 2 m
 
 
 class CityError(Exception):
-    def __init__(self, status: int, code: str, details: dict | None = None) -> None:
+    def __init__(self, status: int, code: str, details: Row | None = None) -> None:
         super().__init__(f"{status} {code}")
         self.status = status
         self.code = code
@@ -83,7 +85,7 @@ class CityClient:
     async def close(self) -> None:
         await self.http.aclose()
 
-    async def get(self, run_id: str, path: str, params: dict | None = None) -> dict:
+    async def get(self, run_id: str, path: str, params: Row | None = None) -> Row:
         """A lookup. Always safe to repeat, so it is retried here."""
         return json.loads(await self._lookup(run_id, address(run_id, path), params))
 
@@ -93,16 +95,16 @@ class CityClient:
             raise CityError(0, "BAD_FILE_URL")  # never send our key to another address
         return await self._lookup(run_id, url, None)
 
-    async def documents(self, run_id: str) -> list[dict]:
+    async def documents(self, run_id: str) -> list[Row]:
         """All documents of this run, every page."""
-        found: list[dict] = []
+        found: list[Row] = []
         while True:
             page = await self.get(run_id, "/documents", {"limit": 50, "offset": len(found)})
             found += page["documents"]
             if not page["next"] or not page["documents"]:
                 return found
 
-    async def post(self, run_id: str, path: str, body: dict, key: str | None = None) -> dict:
+    async def post(self, run_id: str, path: str, body: Row, key: str | None = None) -> Row:
         """Something that changes the city. Sent once. Only SLOW_DOWN is retried here."""
         headers = {"Idempotency-Key": key} if key else {}
         attempt = 0
@@ -122,7 +124,7 @@ class CityClient:
                 raise error
             await asyncio.sleep(1)
 
-    async def _lookup(self, run_id: str, path: str, params: dict | None) -> bytes:
+    async def _lookup(self, run_id: str, path: str, params: Row | None) -> bytes:
         error = CityError(0, "NOT_SENT")
         for attempt in range(TRIES):
             if attempt:
@@ -170,7 +172,7 @@ def read_error(response: httpx.Response, body: bytes | None = None) -> CityError
     try:
         details = json.loads(response.content if body is None else body)
     except ValueError:
-        details = {}
+        details: dict[str, str] = {}
     if not isinstance(details, dict):
         details = {}
     code = details.get("error", "NO_CODE")

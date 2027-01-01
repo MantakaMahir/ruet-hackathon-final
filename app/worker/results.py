@@ -1,6 +1,7 @@
 """Turn finished actions into evidence, freezes and steps. Each result is handled once."""
 from datetime import datetime, timedelta
 
+from app.types import Row
 from app.worker.actions import case_actions
 from app.worker.clock import city_now
 from app.worker.database import db, one, run_sql, the_row
@@ -62,7 +63,7 @@ async def save_results(run: RunState, case_id: str) -> None:
         run_sql("UPDATE actions SET result = result || '{\"handled\": true}' WHERE key = %s", action["key"])
 
 
-async def bank_of(run: RunState, case_id: str, action: dict) -> str | None:
+async def bank_of(run: RunState, case_id: str, action: Row) -> str | None:
     """The bank whose records this action used. A step without it would be shown to the victim's bank in full."""
     account_id, freeze_id = action["account_id"], action["body"].get("freeze_id")
     if not account_id and not freeze_id:  # a question, so the bank of the caller we asked
@@ -78,7 +79,7 @@ async def bank_of(run: RunState, case_id: str, action: dict) -> str | None:
     return (await run.get(f"/accounts/{account_id}"))["bank"]
 
 
-def save_freeze_result(run: RunState, case_id: str, action: dict, result: dict, bank: str | None) -> None:
+def save_freeze_result(run: RunState, case_id: str, action: Row, result: Row, bank: str | None) -> None:
     accepted = result["status"] == "ACCEPTED"
     asked = "Freeze" if action["type"] == "REQUEST_FREEZE" else "Confirm"
     if accepted and action["type"] == "REQUEST_FREEZE":
@@ -103,7 +104,7 @@ def save_freeze_result(run: RunState, case_id: str, action: dict, result: dict, 
             frozen_total(run.key, case_id), run.key, case_id)
 
 
-def temporary_end(run: RunState, action: dict, result: dict) -> datetime | None:
+def temporary_end(run: RunState, action: Row, result: Row) -> datetime | None:
     """When the bank's document says a temporary freeze ends. None for a permanent one."""
     if result["kind"] != "TEMPORARY":
         return None
