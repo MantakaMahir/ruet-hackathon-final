@@ -1,0 +1,128 @@
+{
+  "label": "SAMPLE DATA",
+  "case": "case-09",
+  "event": {
+    "kind": "MESSAGE",
+    "at": "2027-01-01T23:10:00+06:00",
+    "id": "MSG-T09",
+    "bank": "DOEL",
+    "customer": {
+      "id": "C-T10",
+      "name": "Imran Hossain",
+      "accounts": [
+        "DW-9901"
+      ]
+    },
+    "text": "Ekta purano bike er jonno 28000 taka advance disi. Seller bolse kal bike nite. Ek ghonta dhore phone off. Ami ki thoke gelam? Bujhtesi na.",
+    "transfer_ref": "TX-T0901",
+    "attachments": []
+  },
+  "accounts": [
+    {
+      "account_id": "DW-9901",
+      "bank": "DOEL",
+      "view": "FULL",
+      "type": "PERSONAL",
+      "opened": "2022-01-19",
+      "monthly": [
+        {
+          "month": "2026-10",
+          "in": 33000,
+          "out": 30000,
+          "count": 22
+        },
+        {
+          "month": "2026-11",
+          "in": 35000,
+          "out": 32000,
+          "count": 25
+        },
+        {
+          "month": "2026-12",
+          "in": 34000,
+          "out": 31500,
+          "count": 23
+        }
+      ],
+      "customer_id": "C-T10",
+      "owner": "Imran Hossain",
+      "phone": "01000-009901",
+      "sim_changed": null,
+      "balance": 5100,
+      "freezes": []
+    },
+    {
+      "account_id": "NB-9902",
+      "bank": "NEON",
+      "view": "FULL",
+      "type": "PERSONAL",
+      "opened": "2026-08-05",
+      "monthly": [
+        {
+          "month": "2026-10",
+          "in": 24000,
+          "out": 21000,
+          "count": 8
+        },
+        {
+          "month": "2026-11",
+          "in": 31000,
+          "out": 29000,
+          "count": 9
+        },
+        {
+          "month": "2026-12",
+          "in": 27000,
+          "out": 26000,
+          "count": 8
+        }
+      ],
+      "customer_id": "C-T11",
+      "owner": "Ashraful Alam",
+      "phone": "01000-009902",
+      "sim_changed": null,
+      "balance": 33500,
+      "freezes": []
+    }
+  ],
+  "transfers": [
+    {
+      "ref": "TX-T0902",
+      "at": "2026-12-14T17:20:00+06:00",
+      "amount": 22000,
+      "memo": "bike",
+      "from_account": "OH-9933",
+      "from_bank": "OHB",
+      "to_account": "NB-9902",
+      "to_bank": "NEON"
+    },
+    {
+      "ref": "TX-T0901",
+      "at": "2027-01-01T21:45:00+06:00",
+      "amount": 28000,
+      "memo": "bike advance",
+      "from_account": "DW-9901",
+      "from_bank": "DOEL",
+      "to_account": "NB-9902",
+      "to_bank": "NEON"
+    }
+  ],
+  "caller_answers": {
+    "HOW_IT_HAPPENED": {
+      "status": "AVAILABLE",
+      "evidence_id": "ST-T09A",
+      "text": "Facebook e ad dekhe kotha bolsi. Bike er chobi dise. Ager din video call e bike dekhaise. Ekhon phone off.",
+      "attachments": []
+    },
+    "POLICE_REPORT": {
+      "status": "NONE"
+    },
+    "PAYMENT_PROOF": {
+      "status": "AVAILABLE",
+      "evidence_id": "ST-T09B",
+      "text": "Chat er screenshot nai, delete hoye gese.",
+      "attachments": []
+    }
+  },
+  "late_answers": []
+}

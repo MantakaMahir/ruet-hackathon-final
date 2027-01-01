@@ -1,0 +1,151 @@
+{
+  "label": "SAMPLE DATA",
+  "case": "case-11",
+  "event": {
+    "kind": "MESSAGE",
+    "at": "2027-01-01T23:09:00+06:00",
+    "id": "MSG-T11",
+    "bank": "BCB",
+    "customer": {
+      "id": "C-T14",
+      "name": "Rokeya Sultana",
+      "accounts": [
+        "BC-9111"
+      ]
+    },
+    "text": "amar taka chole gese!! help koren",
+    "transfer_ref": null,
+    "attachments": []
+  },
+  "accounts": [
+    {
+      "account_id": "BC-9111",
+      "bank": "BCB",
+      "view": "FULL",
+      "type": "PERSONAL",
+      "opened": "2019-12-12",
+      "monthly": [
+        {
+          "month": "2026-10",
+          "in": 26000,
+          "out": 22000,
+          "count": 12
+        },
+        {
+          "month": "2026-11",
+          "in": 25000,
+          "out": 23000,
+          "count": 13
+        },
+        {
+          "month": "2026-12",
+          "in": 27000,
+          "out": 22500,
+          "count": 12
+        }
+      ],
+      "customer_id": "C-T14",
+      "owner": "Rokeya Sultana",
+      "phone": "01000-009111",
+      "sim_changed": null,
+      "balance": 7300,
+      "freezes": []
+    },
+    {
+      "account_id": "DW-9112",
+      "bank": "DOEL",
+      "view": "FULL",
+      "type": "BUSINESS",
+      "opened": "2020-03-03",
+      "monthly": [
+        {
+          "month": "2026-10",
+          "in": 150000,
+          "out": 146000,
+          "count": 130
+        },
+        {
+          "month": "2026-11",
+          "in": 155000,
+          "out": 149000,
+          "count": 138
+        },
+        {
+          "month": "2026-12",
+          "in": 162000,
+          "out": 158000,
+          "count": 141
+        }
+      ],
+      "customer_id": "C-T15",
+      "owner": "Mayer Doa Store",
+      "phone": "01000-009112",
+      "sim_changed": null,
+      "balance": 41000,
+      "freezes": []
+    },
+    {
+      "account_id": "SK-9113",
+      "bank": "SKY",
+      "view": "LIMITED",
+      "type": "PERSONAL",
+      "opened": "2026-12-27",
+      "monthly": [
+        {
+          "month": "2026-12",
+          "in": 500,
+          "out": 0,
+          "count": 1
+        }
+      ],
+      "own_freezes": []
+    }
+  ],
+  "transfers": [
+    {
+      "ref": "TX-T1102",
+      "at": "2027-01-01T20:15:00+06:00",
+      "amount": 2500,
+      "memo": "bazar",
+      "from_account": "BC-9111",
+      "from_bank": "BCB",
+      "to_account": "DW-9112",
+      "to_bank": "DOEL"
+    },
+    {
+      "ref": "TX-T1101",
+      "at": "2027-01-01T22:50:00+06:00",
+      "amount": 18000,
+      "memo": "",
+      "from_account": "BC-9111",
+      "from_bank": "BCB",
+      "to_account": "SK-9113",
+      "to_bank": "SKY"
+    }
+  ],
+  "caller_answers": {
+    "TRANSACTION_ID": {
+      "status": "LATER"
+    },
+    "HOW_IT_HAPPENED": {
+      "status": "AVAILABLE",
+      "evidence_id": "ST-T11A",
+      "text": "Ekta number theke bolse ami upobritti pabo, tai PIN disi. Tarpor 18000 taka nai.",
+      "attachments": []
+    },
+    "POLICE_REPORT": {
+      "status": "NONE"
+    }
+  },
+  "late_answers": [
+    {
+      "kind": "CALLER_UPDATE",
+      "at": "2027-01-01T23:20:00+06:00",
+      "message_id": "MSG-T11",
+      "info": "TRANSACTION_ID",
+      "evidence_id": "ST-T11B",
+      "text": "SMS e lekha TX-T1101",
+      "attachments": []
+    }
+  ]
+}

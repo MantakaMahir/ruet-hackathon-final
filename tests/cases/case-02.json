@@ -1,0 +1,242 @@
+{
+  "label": "SAMPLE DATA",
+  "case": "case-02",
+  "event": {
+    "kind": "MESSAGE",
+    "at": "2027-01-01T22:58:00+06:00",
+    "id": "MSG-T02",
+    "bank": "BCB",
+    "customer": {
+      "id": "C-T02",
+      "name": "Tanvir Hasan",
+      "accounts": [
+        "BC-9201"
+      ]
+    },
+    "text": "Bhai New Year offer e ekta jacket order disilam 2200 taka, bolse aj dibe, ekhono ashe nai. Ora chor! Onek manusher taka nitese. Account ta ekhoni freeze koren.",
+    "transfer_ref": "TX-T0201",
+    "attachments": []
+  },
+  "accounts": [
+    {
+      "account_id": "BC-9201",
+      "bank": "BCB",
+      "view": "FULL",
+      "type": "PERSONAL",
+      "opened": "2022-08-02",
+      "monthly": [
+        {
+          "month": "2026-10",
+          "in": 41000,
+          "out": 39000,
+          "count": 30
+        },
+        {
+          "month": "2026-11",
+          "in": 43000,
+          "out": 42000,
+          "count": 33
+        },
+        {
+          "month": "2026-12",
+          "in": 42000,
+          "out": 40500,
+          "count": 31
+        }
+      ],
+      "customer_id": "C-T02",
+      "owner": "Tanvir Hasan",
+      "phone": "01000-009201",
+      "sim_changed": null,
+      "balance": 18700,
+      "freezes": []
+    },
+    {
+      "account_id": "DW-9202",
+      "bank": "DOEL",
+      "view": "FULL",
+      "type": "BUSINESS",
+      "opened": "2021-02-15",
+      "monthly": [
+        {
+          "month": "2026-10",
+          "in": 312000,
+          "out": 301000,
+          "count": 214
+        },
+        {
+          "month": "2026-11",
+          "in": 298000,
+          "out": 290000,
+          "count": 205
+        },
+        {
+          "month": "2026-12",
+          "in": 355000,
+          "out": 341000,
+          "count": 240
+        }
+      ],
+      "customer_id": "C-T92",
+      "owner": "Padma Fashion House",
+      "phone": "01000-009202",
+      "sim_changed": null,
+      "balance": 64200,
+      "freezes": []
+    }
+  ],
+  "transfers": [
+    {
+      "ref": "TX-T0201",
+      "at": "2026-12-30T18:40:00+06:00",
+      "amount": 2200,
+      "memo": "jacket order",
+      "from_account": "BC-9201",
+      "from_bank": "BCB",
+      "to_account": "DW-9202",
+      "to_bank": "DOEL"
+    },
+    {
+      "ref": "TX-T0202",
+      "at": "2027-01-01T19:05:00+06:00",
+      "amount": 1450,
+      "memo": "new year offer",
+      "from_account": "DW-9210",
+      "from_bank": "DOEL",
+      "to_account": "DW-9202",
+      "to_bank": "DOEL"
+    },
+    {
+      "ref": "TX-T0203",
+      "at": "2027-01-01T19:22:00+06:00",
+      "amount": 2300,
+      "memo": "new year offer",
+      "from_account": "DW-9211",
+      "from_bank": "DOEL",
+      "to_account": "DW-9202",
+      "to_bank": "DOEL"
+    },
+    {
+      "ref": "TX-T0204",
+      "at": "2027-01-01T19:40:00+06:00",
+      "amount": 990,
+      "memo": "new year offer",
+      "from_account": "DW-9212",
+      "from_bank": "DOEL",
+      "to_account": "DW-9202",
+      "to_bank": "DOEL"
+    },
+    {
+      "ref": "TX-T0205",
+      "at": "2027-01-01T20:02:00+06:00",
+      "amount": 1750,
+      "memo": "new year offer",
+      "from_account": "DW-9213",
+      "from_bank": "DOEL",
+      "to_account": "DW-9202",
+      "to_bank": "DOEL"
+    },
+    {
+      "ref": "TX-T0206",
+      "at": "2027-01-01T20:15:00+06:00",
+      "amount": 3200,
+      "memo": "new year offer",
+      "from_account": "DW-9214",
+      "from_bank": "DOEL",
+      "to_account": "DW-9202",
+      "to_bank": "DOEL"
+    },
+    {
+      "ref": "TX-T0207",
+      "at": "2027-01-01T20:31:00+06:00",
+      "amount": 1250,
+      "memo": "new year offer",
+      "from_account": "DW-9215",
+      "from_bank": "DOEL",
+      "to_account": "DW-9202",
+      "to_bank": "DOEL"
+    },
+    {
+      "ref": "TX-T0208",
+      "at": "2027-01-01T20:48:00+06:00",
+      "amount": 2100,
+      "memo": "new year offer",
+      "from_account": "DW-9216",
+      "from_bank": "DOEL",
+      "to_account": "DW-9202",
+      "to_bank": "DOEL"
+    },
+    {
+      "ref": "TX-T0209",
+      "at": "2027-01-01T21:03:00+06:00",
+      "amount": 1850,
+      "memo": "new year offer",
+      "from_account": "DW-9217",
+      "from_bank": "DOEL",
+      "to_account": "DW-9202",
+      "to_bank": "DOEL"
+    },
+    {
+      "ref": "TX-T0210",
+      "at": "2027-01-01T21:20:00+06:00",
+      "amount": 2750,
+      "memo": "new year offer",
+      "from_account": "DW-9218",
+      "from_bank": "DOEL",
+      "to_account": "DW-9202",
+      "to_bank": "DOEL"
+    },
+    {
+      "ref": "TX-T0211",
+      "at": "2027-01-01T21:41:00+06:00",
+      "amount": 1100,
+      "memo": "new year offer",
+      "from_account": "DW-9219",
+      "from_bank": "DOEL",
+      "to_account": "DW-9202",
+      "to_bank": "DOEL"
+    },
+    {
+      "ref": "TX-T0212",
+      "at": "2027-01-01T22:04:00+06:00",
+      "amount": 1600,
+      "memo": "new year offer",
+      "from_account": "DW-9220",
+      "from_bank": "DOEL",
+      "to_account": "DW-9202",
+      "to_bank": "DOEL"
+    },
+    {
+      "ref": "TX-T0213",
+      "at": "2027-01-01T22:20:00+06:00",
+      "amount": 2450,
+      "memo": "new year offer",
+      "from_account": "DW-9221",
+      "from_bank": "DOEL",
+      "to_account": "DW-9202",
+      "to_bank": "DOEL"
+    },
+    {
+      "ref": "TX-T0214",
+      "at": "2027-01-01T22:38:00+06:00",
+      "amount": 1300,
+      "memo": "new year offer",
+      "from_account": "DW-9222",
+      "from_bank": "DOEL",
+      "to_account": "DW-9202",
+      "to_bank": "DOEL"
+    }
+  ],
+  "caller_answers": {
+    "HOW_IT_HAPPENED": {
+      "status": "AVAILABLE",
+      "evidence_id": "ST-T02A",
+      "text": "Page theke order korsi. Oder dokan New Market e, age ekbar kinsilam. Delivery late.",
+      "attachments": []
+    },
+    "POLICE_REPORT": {
+      "status": "NONE"
+    }
+  },
+  "late_answers": []
+}

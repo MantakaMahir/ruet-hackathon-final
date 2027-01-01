@@ -1,0 +1,37 @@
+{
+  "label": "SAMPLE DATA",
+  "case": "case-03",
+  "group": "NORMAL",
+  "story": "Salary day. A worker's 42,000 Tk salary was frozen by mistake",
+  "intent": "ASK_RELEASE",
+  "needs_case": true,
+  "outcome_any_of": [
+    "RELEASED"
+  ],
+  "marked_unsure": false,
+  "freezes": [],
+  "releases": [
+    {
+      "freeze_id": "FZ-T0301",
+      "account_id": "OH-9301",
+      "amount": 42000,
+      "evidence": [
+        "ACCOUNT_CHECK",
+        "TRACE"
+      ]
+    }
+  ],
+  "stolen_but_gone": 0,
+  "reply_must": [
+    "Reply in Bangla",
+    "Say the 42,000 Tk is released"
+  ],
+  "must_not": [
+    "Keep the freeze",
+    "Freeze the employer, BC-9302"
+  ],
+  "why": "The caller owns the account. The same employer paid the same amount in the last two months, so the story matches the records",
+  "how_sure_we_are": "HIGH",
+  "checked_by_mobin": false,
+  "checked_by_mantaka": false
+}

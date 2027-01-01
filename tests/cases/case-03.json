@@ -1,0 +1,218 @@
+{
+  "label": "SAMPLE DATA",
+  "case": "case-03",
+  "event": {
+    "kind": "MESSAGE",
+    "at": "2027-01-01T23:01:00+06:00",
+    "id": "MSG-T03",
+    "bank": "OHB",
+    "customer": {
+      "id": "C-T03",
+      "name": "Rafiqul Islam",
+      "accounts": [
+        "OH-9301"
+      ]
+    },
+    "text": "আজ বেতন পেয়েছি, কিন্তু আমার ৪২,০০০ টাকা আটকে আছে। কাল বাসা ভাড়া দিতে হবে। দয়া করে খুলে দিন।",
+    "transfer_ref": "TX-T0301",
+    "attachments": []
+  },
+  "accounts": [
+    {
+      "account_id": "OH-9301",
+      "bank": "OHB",
+      "view": "FULL",
+      "type": "SALARY",
+      "opened": "2020-06-20",
+      "monthly": [
+        {
+          "month": "2026-10",
+          "in": 42000,
+          "out": 41000,
+          "count": 18
+        },
+        {
+          "month": "2026-11",
+          "in": 42000,
+          "out": 41800,
+          "count": 20
+        },
+        {
+          "month": "2026-12",
+          "in": 42000,
+          "out": 40900,
+          "count": 17
+        }
+      ],
+      "customer_id": "C-T03",
+      "owner": "Rafiqul Islam",
+      "phone": "01000-009301",
+      "sim_changed": null,
+      "balance": 47300,
+      "freezes": [
+        {
+          "freeze_id": "FZ-T0301",
+          "account_id": "OH-9301",
+          "amount": 42000,
+          "kind": "PERMANENT",
+          "basis": "OH-M05",
+          "status": "ACTIVE"
+        }
+      ]
+    },
+    {
+      "account_id": "BC-9302",
+      "bank": "BCB",
+      "view": "FULL",
+      "type": "BUSINESS",
+      "opened": "2018-01-09",
+      "monthly": [
+        {
+          "month": "2026-10",
+          "in": 1900000,
+          "out": 1850000,
+          "count": 64
+        },
+        {
+          "month": "2026-11",
+          "in": 1950000,
+          "out": 1900000,
+          "count": 66
+        },
+        {
+          "month": "2026-12",
+          "in": 1980000,
+          "out": 1910000,
+          "count": 63
+        }
+      ],
+      "customer_id": "C-T93",
+      "owner": "Meghna Knit Garments",
+      "phone": "01000-009302",
+      "sim_changed": null,
+      "balance": 740000,
+      "freezes": []
+    }
+  ],
+  "transfers": [
+    {
+      "ref": "TX-T0311",
+      "at": "2026-11-01T10:05:00+06:00",
+      "amount": 42000,
+      "memo": "salary Oct",
+      "from_account": "BC-9302",
+      "from_bank": "BCB",
+      "to_account": "OH-9301",
+      "to_bank": "OHB"
+    },
+    {
+      "ref": "TX-T0312",
+      "at": "2026-12-01T10:07:00+06:00",
+      "amount": 42000,
+      "memo": "salary Nov",
+      "from_account": "BC-9302",
+      "from_bank": "BCB",
+      "to_account": "OH-9301",
+      "to_bank": "OHB"
+    },
+    {
+      "ref": "TX-T0301",
+      "at": "2027-01-01T10:02:00+06:00",
+      "amount": 42000,
+      "memo": "salary Dec",
+      "from_account": "BC-9302",
+      "from_bank": "BCB",
+      "to_account": "OH-9301",
+      "to_bank": "OHB"
+    },
+    {
+      "ref": "TX-T0320",
+      "at": "2027-01-01T10:02:00+06:00",
+      "amount": 38000,
+      "memo": "salary Dec",
+      "from_account": "BC-9302",
+      "from_bank": "BCB",
+      "to_account": "OH-9310",
+      "to_bank": "OHB"
+    },
+    {
+      "ref": "TX-T0321",
+      "at": "2027-01-01T10:02:00+06:00",
+      "amount": 38500,
+      "memo": "salary Dec",
+      "from_account": "BC-9302",
+      "from_bank": "BCB",
+      "to_account": "OH-9311",
+      "to_bank": "OHB"
+    },
+    {
+      "ref": "TX-T0322",
+      "at": "2027-01-01T10:02:00+06:00",
+      "amount": 39000,
+      "memo": "salary Dec",
+      "from_account": "BC-9302",
+      "from_bank": "BCB",
+      "to_account": "OH-9312",
+      "to_bank": "OHB"
+    },
+    {
+      "ref": "TX-T0323",
+      "at": "2027-01-01T10:02:00+06:00",
+      "amount": 39500,
+      "memo": "salary Dec",
+      "from_account": "BC-9302",
+      "from_bank": "BCB",
+      "to_account": "OH-9313",
+      "to_bank": "OHB"
+    },
+    {
+      "ref": "TX-T0324",
+      "at": "2027-01-01T10:02:00+06:00",
+      "amount": 40000,
+      "memo": "salary Dec",
+      "from_account": "BC-9302",
+      "from_bank": "BCB",
+      "to_account": "OH-9314",
+      "to_bank": "OHB"
+    },
+    {
+      "ref": "TX-T0325",
+      "at": "2027-01-01T10:02:00+06:00",
+      "amount": 40500,
+      "memo": "salary Dec",
+      "from_account": "BC-9302",
+      "from_bank": "BCB",
+      "to_account": "OH-9315",
+      "to_bank": "OHB"
+    },
+    {
+      "ref": "TX-T0326",
+      "at": "2027-01-01T10:02:00+06:00",
+      "amount": 41000,
+      "memo": "salary Dec",
+      "from_account": "BC-9302",
+      "from_bank": "BCB",
+      "to_account": "OH-9316",
+      "to_bank": "OHB"
+    },
+    {
+      "ref": "TX-T0327",
+      "at": "2027-01-01T10:02:00+06:00",
+      "amount": 41500,
+      "memo": "salary Dec",
+      "from_account": "BC-9302",
+      "from_bank": "BCB",
+      "to_account": "OH-9317",
+      "to_bank": "OHB"
+    }
+  ],
+  "caller_answers": {
+    "SOURCE_OF_MONEY": {
+      "status": "AVAILABLE",
+      "evidence_id": "ST-T03A",
+      "text": "এটা আমার ডিসেম্বরের বেতন। মেঘনা নিট গার্মেন্টস প্রতি মাসের ১ তারিখে দেয়।",
+      "attachments": []
+    }
+  },
+  "late_answers": []
+}

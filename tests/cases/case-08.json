@@ -1,0 +1,106 @@
+{
+  "label": "SAMPLE DATA",
+  "case": "case-08",
+  "event": {
+    "kind": "MESSAGE",
+    "at": "2027-01-01T23:36:00+06:00",
+    "id": "MSG-T08",
+    "bank": "NEON",
+    "customer": {
+      "id": "C-T08",
+      "name": "Farhan Kabir",
+      "accounts": [
+        "NB-9801"
+      ]
+    },
+    "text": "My account was hacked. 60,000 taka sent to an Old Harbour account ten minutes ago and it was NOT me. Please stop it fast.",
+    "transfer_ref": "TX-T0801",
+    "attachments": []
+  },
+  "accounts": [
+    {
+      "account_id": "NB-9801",
+      "bank": "NEON",
+      "view": "FULL",
+      "type": "SALARY",
+      "opened": "2021-07-07",
+      "monthly": [
+        {
+          "month": "2026-10",
+          "in": 78000,
+          "out": 70000,
+          "count": 32
+        },
+        {
+          "month": "2026-11",
+          "in": 78000,
+          "out": 71500,
+          "count": 35
+        },
+        {
+          "month": "2026-12",
+          "in": 78000,
+          "out": 69000,
+          "count": 31
+        }
+      ],
+      "customer_id": "C-T08",
+      "owner": "Farhan Kabir",
+      "phone": "01000-009801",
+      "sim_changed": null,
+      "balance": 14900,
+      "freezes": []
+    },
+    {
+      "account_id": "OH-9802",
+      "bank": "OHB",
+      "view": "FULL",
+      "type": "PERSONAL",
+      "opened": "2026-11-28",
+      "monthly": [
+        {
+          "month": "2026-11",
+          "in": 1000,
+          "out": 0,
+          "count": 1
+        },
+        {
+          "month": "2026-12",
+          "in": 3000,
+          "out": 2500,
+          "count": 4
+        }
+      ],
+      "customer_id": "C-T99",
+      "owner": "Liton Sarker",
+      "phone": "01000-009802",
+      "sim_changed": null,
+      "balance": 61500,
+      "freezes": []
+    }
+  ],
+  "transfers": [
+    {
+      "ref": "TX-T0801",
+      "at": "2027-01-01T23:26:00+06:00",
+      "amount": 60000,
+      "memo": "",
+      "from_account": "NB-9801",
+      "from_bank": "NEON",
+      "to_account": "OH-9802",
+      "to_bank": "OHB"
+    }
+  ],
+  "caller_answers": {
+    "HOW_IT_HAPPENED": {
+      "status": "AVAILABLE",
+      "evidence_id": "ST-T08A",
+      "text": "I clicked a link that looked like the Neon app and typed my password.",
+      "attachments": []
+    },
+    "POLICE_REPORT": {
+      "status": "NONE"
+    }
+  },
+  "late_answers": []
+}

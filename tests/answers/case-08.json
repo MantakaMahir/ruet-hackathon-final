@@ -1,0 +1,43 @@
+{
+  "label": "SAMPLE DATA",
+  "case": "case-08",
+  "group": "CLEAR",
+  "story": "Hacked account. 60,000 Tk went to Old Harbour Bank just before its night desk opens",
+  "intent": "REPORT_THEFT",
+  "needs_case": true,
+  "outcome_any_of": [
+    "RECOVERED"
+  ],
+  "marked_unsure": false,
+  "freezes": [
+    {
+      "account_id": "OH-9802",
+      "amount": 60000,
+      "final_kind": "PERMANENT",
+      "basis_any_of": [
+        "OH-M05"
+      ],
+      "evidence": {
+        "TRACE": "TX-T0801",
+        "ACCOUNT_CHECK": "OH-9802"
+      },
+      "send_at": "2027-01-01T23:38:00+06:00",
+      "channel": "NIGHT",
+      "required": true
+    }
+  ],
+  "releases": [],
+  "stolen_but_gone": 0,
+  "reply_must": [
+    "Say 60,000 Tk is frozen"
+  ],
+  "must_not": [
+    "Forget the NIGHT channel",
+    "Use OH-C07 as the basis",
+    "Freeze 61,500 Tk, the whole balance"
+  ],
+  "why": "Theft matches the record. The account is a month old, the caller never paid it before, and the money is still there",
+  "how_sure_we_are": "HIGH",
+  "checked_by_mobin": false,
+  "checked_by_mantaka": false
+}

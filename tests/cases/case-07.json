@@ -1,0 +1,163 @@
+{
+  "label": "SAMPLE DATA",
+  "case": "case-07",
+  "event": {
+    "kind": "MESSAGE",
+    "at": "2027-01-01T23:07:00+06:00",
+    "id": "MSG-T07",
+    "bank": "OHB",
+    "customer": {
+      "id": "C-T07",
+      "name": "Mizanur Rahman",
+      "accounts": [
+        "OH-9701"
+      ]
+    },
+    "text": "vai amar phone haraise bikale, ekhon dekhi 85000 tk nai!! ami kisu pathai nai. taratari kisu koren pls",
+    "transfer_ref": "TX-T0701",
+    "attachments": []
+  },
+  "accounts": [
+    {
+      "account_id": "OH-9701",
+      "bank": "OHB",
+      "view": "FULL",
+      "type": "PERSONAL",
+      "opened": "2016-11-03",
+      "monthly": [
+        {
+          "month": "2026-10",
+          "in": 55000,
+          "out": 43000,
+          "count": 21
+        },
+        {
+          "month": "2026-11",
+          "in": 58000,
+          "out": 45000,
+          "count": 24
+        },
+        {
+          "month": "2026-12",
+          "in": 56000,
+          "out": 44000,
+          "count": 20
+        }
+      ],
+      "customer_id": "C-T07",
+      "owner": "Mizanur Rahman",
+      "phone": "01000-009701",
+      "sim_changed": null,
+      "balance": 12100,
+      "freezes": []
+    },
+    {
+      "account_id": "DW-9702",
+      "bank": "DOEL",
+      "view": "FULL",
+      "type": "PERSONAL",
+      "opened": "2026-12-11",
+      "monthly": [
+        {
+          "month": "2026-12",
+          "in": 1500,
+          "out": 300,
+          "count": 2
+        }
+      ],
+      "customer_id": "C-T97",
+      "owner": "Rubel Hossain",
+      "phone": "01000-009702",
+      "sim_changed": null,
+      "balance": 16200,
+      "freezes": []
+    },
+    {
+      "account_id": "NB-9703",
+      "bank": "NEON",
+      "view": "FULL",
+      "type": "STUDENT",
+      "opened": "2026-09-14",
+      "monthly": [
+        {
+          "month": "2026-10",
+          "in": 4000,
+          "out": 3500,
+          "count": 5
+        },
+        {
+          "month": "2026-11",
+          "in": 4500,
+          "out": 4000,
+          "count": 6
+        },
+        {
+          "month": "2026-12",
+          "in": 4200,
+          "out": 3900,
+          "count": 5
+        }
+      ],
+      "customer_id": "C-T98",
+      "owner": "Sadia Afrin",
+      "phone": "01000-009703",
+      "sim_changed": null,
+      "balance": 43000,
+      "freezes": []
+    }
+  ],
+  "transfers": [
+    {
+      "ref": "TX-T0701",
+      "at": "2027-01-01T22:56:00+06:00",
+      "amount": 85000,
+      "memo": "",
+      "from_account": "OH-9701",
+      "from_bank": "OHB",
+      "to_account": "DW-9702",
+      "to_bank": "DOEL"
+    },
+    {
+      "ref": "TX-T0702",
+      "at": "2027-01-01T22:59:00+06:00",
+      "amount": 40000,
+      "memo": "fees",
+      "from_account": "DW-9702",
+      "from_bank": "DOEL",
+      "to_account": "NB-9703",
+      "to_bank": "NEON"
+    },
+    {
+      "ref": "TX-T0703",
+      "at": "2027-01-01T23:03:00+06:00",
+      "amount": 30000,
+      "memo": "",
+      "from_account": "DW-9702",
+      "from_bank": "DOEL",
+      "to_account": "CASH",
+      "to_bank": "CASH"
+    }
+  ],
+  "caller_answers": {
+    "HOW_IT_HAPPENED": {
+      "status": "AVAILABLE",
+      "evidence_id": "ST-T07A",
+      "text": "Phone ta bus e haraisi 5 tar dike. PIN phone er note e lekha chilo.",
+      "attachments": []
+    },
+    "POLICE_REPORT": {
+      "status": "AVAILABLE",
+      "evidence_id": "ST-T07B",
+      "text": "Thanay GD korsi, copy dilam.",
+      "attachments": [
+        {
+          "id": "F-T0701",
+          "name": "gd-copy.pdf",
+          "content_type": "application/pdf",
+          "sample_content": "General Diary copy. Complainant: Mizanur Rahman. Amount 85,000 Tk. Transaction TX-T0701. Date 1 January 2027."
+        }
+      ]
+    }
+  },
+  "late_answers": []
+}

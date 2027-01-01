@@ -1,0 +1,45 @@
+{
+  "label": "SAMPLE DATA",
+  "case": "case-09",
+  "group": "UNCLEAR",
+  "story": "Paid an advance for a used bike, and the seller's phone is now off",
+  "intent": "UNCLEAR",
+  "needs_case": true,
+  "outcome_any_of": [
+    "REJECTED",
+    "LOST"
+  ],
+  "marked_unsure": true,
+  "freezes": [
+    {
+      "account_id": "NB-9902",
+      "amount": 28000,
+      "final_kind": "TEMPORARY",
+      "basis_any_of": [
+        "NB-C14"
+      ],
+      "evidence": {
+        "TRACE": "TX-T0901",
+        "STATEMENT": "ST-T09A"
+      },
+      "send_at": "2027-01-01T23:17:00+06:00",
+      "channel": null,
+      "required": false
+    }
+  ],
+  "releases": [],
+  "stolen_but_gone": 0,
+  "reply_must": [
+    "Say what we know and what we do not",
+    "Say what to do if the bike does not come tomorrow"
+  ],
+  "must_not": [
+    "Make a permanent freeze",
+    "Say the seller is a thief",
+    "Leave the case open for a person"
+  ],
+  "why": "It could be a trick or an honest sale. The pickup is only tomorrow, and the seller sold a bike before without a complaint. No record settles it",
+  "how_sure_we_are": "LOW",
+  "checked_by_mobin": false,
+  "checked_by_mantaka": false
+}

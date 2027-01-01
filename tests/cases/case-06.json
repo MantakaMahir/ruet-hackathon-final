@@ -1,0 +1,110 @@
+{
+  "label": "SAMPLE DATA",
+  "case": "case-06",
+  "event": {
+    "kind": "MESSAGE",
+    "at": "2027-01-01T23:08:00+06:00",
+    "id": "MSG-T06",
+    "bank": "BCB",
+    "customer": {
+      "id": "C-T06",
+      "name": "Jahanara Khatun",
+      "accounts": [
+        "BC-9601"
+      ]
+    },
+    "text": "একজন ব্যাংকের লোক সেজে ফোন করে ওটিপি নিয়েছে। সাথে সাথে আমার ৪৫,০০০ টাকা চলে গেছে! আমি পাঠাইনি। দয়া করে বাঁচান।",
+    "transfer_ref": "TX-T0601",
+    "attachments": []
+  },
+  "accounts": [
+    {
+      "account_id": "BC-9601",
+      "bank": "BCB",
+      "view": "FULL",
+      "type": "PERSONAL",
+      "opened": "2018-05-30",
+      "monthly": [
+        {
+          "month": "2026-10",
+          "in": 38000,
+          "out": 30000,
+          "count": 14
+        },
+        {
+          "month": "2026-11",
+          "in": 40000,
+          "out": 33000,
+          "count": 15
+        },
+        {
+          "month": "2026-12",
+          "in": 39000,
+          "out": 31000,
+          "count": 13
+        }
+      ],
+      "customer_id": "C-T06",
+      "owner": "Jahanara Khatun",
+      "phone": "01000-009601",
+      "sim_changed": null,
+      "balance": 9200,
+      "freezes": []
+    },
+    {
+      "account_id": "DW-9602",
+      "bank": "DOEL",
+      "view": "FULL",
+      "type": "PERSONAL",
+      "opened": "2026-12-20",
+      "monthly": [
+        {
+          "month": "2026-12",
+          "in": 6500,
+          "out": 300,
+          "count": 3
+        }
+      ],
+      "customer_id": "C-T96",
+      "owner": "Sumon Mia",
+      "phone": "01000-009602",
+      "sim_changed": null,
+      "balance": 51200,
+      "freezes": []
+    }
+  ],
+  "transfers": [
+    {
+      "ref": "TX-T0602",
+      "at": "2026-12-22T15:30:00+06:00",
+      "amount": 6500,
+      "memo": "dhar",
+      "from_account": "DW-9633",
+      "from_bank": "DOEL",
+      "to_account": "DW-9602",
+      "to_bank": "DOEL"
+    },
+    {
+      "ref": "TX-T0601",
+      "at": "2027-01-01T23:03:00+06:00",
+      "amount": 45000,
+      "memo": "",
+      "from_account": "BC-9601",
+      "from_bank": "BCB",
+      "to_account": "DW-9602",
+      "to_bank": "DOEL"
+    }
+  ],
+  "caller_answers": {
+    "HOW_IT_HAPPENED": {
+      "status": "AVAILABLE",
+      "evidence_id": "ST-T06A",
+      "text": "লোকটা বলল আমার অ্যাকাউন্ট বন্ধ হয়ে যাবে, তাই কোডটা বলেছি। তারপরই টাকা চলে যায়।",
+      "attachments": []
+    },
+    "POLICE_REPORT": {
+      "status": "NONE"
+    }
+  },
+  "late_answers": []
+}

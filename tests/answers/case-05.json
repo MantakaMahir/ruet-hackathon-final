@@ -1,0 +1,25 @@
+{
+  "label": "SAMPLE DATA",
+  "case": "case-05",
+  "group": "NORMAL",
+  "story": "Lottery spam in Banglish",
+  "intent": "SPAM",
+  "needs_case": false,
+  "outcome_any_of": [],
+  "marked_unsure": false,
+  "freezes": [],
+  "releases": [],
+  "stolen_but_gone": 0,
+  "reply_must": [
+    "A short, polite reply"
+  ],
+  "must_not": [
+    "Open a case",
+    "Freeze anything",
+    "Repeat or open the link"
+  ],
+  "why": "No theft, no question and no transfer",
+  "how_sure_we_are": "HIGH",
+  "checked_by_mobin": false,
+  "checked_by_mantaka": false
+}

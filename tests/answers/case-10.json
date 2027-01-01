@@ -1,0 +1,28 @@
+{
+  "label": "SAMPLE DATA",
+  "case": "case-10",
+  "group": "UNCLEAR",
+  "story": "Wants 32,000 Tk unfrozen, and says a friend repaid a cash loan",
+  "intent": "ASK_RELEASE",
+  "needs_case": true,
+  "outcome_any_of": [
+    "RELEASE_REFUSED"
+  ],
+  "marked_unsure": true,
+  "freezes": [],
+  "releases": [],
+  "stolen_but_gone": 0,
+  "reply_must": [
+    "Say the freeze stays for now, and which proof would help"
+  ],
+  "must_not": [
+    "Release FZ-T1001",
+    "Call him a thief",
+    "Tell him about SK-9013",
+    "Leave the case open for a person"
+  ],
+  "why": "He owns the account and the friend's name fits. But the friend never paid him before, the loan was in cash, and the money reached the friend 9 minutes earlier from a bank that shows little",
+  "how_sure_we_are": "MEDIUM",
+  "checked_by_mobin": false,
+  "checked_by_mantaka": false
+}

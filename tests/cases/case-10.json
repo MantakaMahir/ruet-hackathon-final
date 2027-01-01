@@ -1,0 +1,159 @@
+{
+  "label": "SAMPLE DATA",
+  "case": "case-10",
+  "event": {
+    "kind": "MESSAGE",
+    "at": "2027-01-01T23:12:00+06:00",
+    "id": "MSG-T10",
+    "bank": "BCB",
+    "customer": {
+      "id": "C-T12",
+      "name": "Kamrul Hasan",
+      "accounts": [
+        "BC-9011"
+      ]
+    },
+    "text": "amar account e 32000 taka atkaiya rakhse keno? bondhu dhar shodh korse. ami chor na. freeze khulen",
+    "transfer_ref": "TX-T1001",
+    "attachments": []
+  },
+  "accounts": [
+    {
+      "account_id": "BC-9011",
+      "bank": "BCB",
+      "view": "FULL",
+      "type": "PERSONAL",
+      "opened": "2023-10-10",
+      "monthly": [
+        {
+          "month": "2026-10",
+          "in": 30000,
+          "out": 28000,
+          "count": 17
+        },
+        {
+          "month": "2026-11",
+          "in": 29000,
+          "out": 28500,
+          "count": 16
+        },
+        {
+          "month": "2026-12",
+          "in": 31000,
+          "out": 30000,
+          "count": 18
+        }
+      ],
+      "customer_id": "C-T12",
+      "owner": "Kamrul Hasan",
+      "phone": "01000-009011",
+      "sim_changed": null,
+      "balance": 36800,
+      "freezes": [
+        {
+          "freeze_id": "FZ-T1001",
+          "account_id": "BC-9011",
+          "amount": 32000,
+          "kind": "PERMANENT",
+          "basis": "BC-M04",
+          "status": "ACTIVE"
+        }
+      ]
+    },
+    {
+      "account_id": "DW-9012",
+      "bank": "DOEL",
+      "view": "FULL",
+      "type": "PERSONAL",
+      "opened": "2024-02-02",
+      "monthly": [
+        {
+          "month": "2026-10",
+          "in": 18000,
+          "out": 17000,
+          "count": 15
+        },
+        {
+          "month": "2026-11",
+          "in": 17500,
+          "out": 17000,
+          "count": 14
+        },
+        {
+          "month": "2026-12",
+          "in": 19000,
+          "out": 18500,
+          "count": 16
+        }
+      ],
+      "customer_id": "C-T13",
+      "owner": "Nayeem Uddin",
+      "phone": "01000-009012",
+      "sim_changed": null,
+      "balance": 900,
+      "freezes": []
+    },
+    {
+      "account_id": "SK-9013",
+      "bank": "SKY",
+      "view": "LIMITED",
+      "type": "PERSONAL",
+      "opened": "2022-06-06",
+      "monthly": [
+        {
+          "month": "2026-10",
+          "in": 48000,
+          "out": 45000,
+          "count": 20
+        },
+        {
+          "month": "2026-11",
+          "in": 50000,
+          "out": 47000,
+          "count": 22
+        },
+        {
+          "month": "2026-12",
+          "in": 47000,
+          "out": 46000,
+          "count": 19
+        }
+      ],
+      "own_freezes": []
+    }
+  ],
+  "transfers": [
+    {
+      "ref": "TX-T1002",
+      "at": "2027-01-01T21:31:00+06:00",
+      "amount": 32000,
+      "memo": "",
+      "from_account": "SK-9013",
+      "from_bank": "SKY",
+      "to_account": "DW-9012",
+      "to_bank": "DOEL"
+    },
+    {
+      "ref": "TX-T1001",
+      "at": "2027-01-01T21:40:00+06:00",
+      "amount": 32000,
+      "memo": "",
+      "from_account": "DW-9012",
+      "from_bank": "DOEL",
+      "to_account": "BC-9011",
+      "to_bank": "BCB"
+    }
+  ],
+  "caller_answers": {
+    "SOURCE_OF_MONEY": {
+      "status": "AVAILABLE",
+      "evidence_id": "ST-T10A",
+      "text": "Nayeem amar bondhu. Goto mashe 32000 nisilo hate hate, aj ferot dise.",
+      "attachments": []
+    },
+    "PAYMENT_PROOF": {
+      "status": "NONE"
+    }
+  },
+  "late_answers": []
+}

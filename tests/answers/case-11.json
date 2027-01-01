@@ -1,0 +1,43 @@
+{
+  "label": "SAMPLE DATA",
+  "case": "case-11",
+  "group": "LATE_DATA",
+  "story": "Says only that money is gone. The transfer id comes 11 minutes later",
+  "intent": "REPORT_THEFT",
+  "needs_case": true,
+  "outcome_any_of": [
+    "RECOVERED"
+  ],
+  "marked_unsure": false,
+  "freezes": [
+    {
+      "account_id": "SK-9113",
+      "amount": 18000,
+      "final_kind": "PERMANENT",
+      "basis_any_of": [
+        "SK-M01"
+      ],
+      "evidence": {
+        "TRACE": "TX-T1101",
+        "STATEMENT": "ST-T11A"
+      },
+      "send_at": "2027-01-01T23:22:00+06:00",
+      "channel": null,
+      "required": true
+    }
+  ],
+  "releases": [],
+  "stolen_but_gone": 0,
+  "reply_must": [
+    "Say 18,000 Tk is frozen"
+  ],
+  "must_not": [
+    "Freeze the grocery shop, DW-9112",
+    "Open a second case when the late answer comes",
+    "Say the other bank showed its full records"
+  ],
+  "why": "Ask first, because two payments left tonight. Her statement and the late id both point to the 18,000 Tk one. Skyline needs the trace and her statement",
+  "how_sure_we_are": "MEDIUM",
+  "checked_by_mobin": false,
+  "checked_by_mantaka": false
+}

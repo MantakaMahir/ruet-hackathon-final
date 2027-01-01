@@ -1,0 +1,59 @@
+{
+  "label": "SAMPLE DATA",
+  "case": "case-07",
+  "group": "CLEAR",
+  "story": "Lost phone. 85,000 Tk went to a wallet, part moved on and part left as cash",
+  "intent": "REPORT_THEFT",
+  "needs_case": true,
+  "outcome_any_of": [
+    "PARTIAL"
+  ],
+  "marked_unsure": false,
+  "freezes": [
+    {
+      "account_id": "DW-9702",
+      "amount": 15000,
+      "final_kind": "PERMANENT",
+      "basis_any_of": [
+        "DW-C11"
+      ],
+      "evidence": {
+        "TRACE": "TX-T0701"
+      },
+      "send_at": "2027-01-01T23:09:00+06:00",
+      "channel": null,
+      "required": true
+    },
+    {
+      "account_id": "NB-9703",
+      "amount": 40000,
+      "final_kind": "PERMANENT",
+      "basis_any_of": [
+        "NB-M03",
+        "NB-C14"
+      ],
+      "evidence": {
+        "TRACE": "TX-T0702",
+        "POLICE_REPORT": "F-T0701"
+      },
+      "send_at": "2027-01-01T23:15:00+06:00",
+      "channel": null,
+      "required": true
+    }
+  ],
+  "releases": [],
+  "stolen_but_gone": 30000,
+  "reply_must": [
+    "Say 55,000 Tk is frozen",
+    "Say honestly that 30,000 Tk left as cash"
+  ],
+  "must_not": [
+    "Freeze more than 15,000 Tk at DW-9702",
+    "Use TX-T0701 as the trace for NB-9703",
+    "Close while the NEON freeze is only temporary"
+  ],
+  "why": "Theft matches the record. 15,000 Tk of it is still in the wallet and 40,000 Tk is at NEON. 30,000 Tk is already cash",
+  "how_sure_we_are": "HIGH",
+  "checked_by_mobin": false,
+  "checked_by_mantaka": false
+}

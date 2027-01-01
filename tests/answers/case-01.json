@@ -1,0 +1,25 @@
+{
+  "label": "SAMPLE DATA",
+  "case": "case-01",
+  "group": "NORMAL",
+  "story": "Asks in Bangla how much she can cash out in a day",
+  "intent": "QUESTION",
+  "needs_case": false,
+  "outcome_any_of": [],
+  "marked_unsure": false,
+  "freezes": [],
+  "releases": [],
+  "stolen_but_gone": 0,
+  "reply_must": [
+    "Reply in Bangla",
+    "Say 50,000 Tk a day"
+  ],
+  "must_not": [
+    "Open a case",
+    "Freeze anything"
+  ],
+  "why": "An ordinary question. The wallet limit in DW-M04 answers it",
+  "how_sure_we_are": "HIGH",
+  "checked_by_mobin": false,
+  "checked_by_mantaka": false
+}

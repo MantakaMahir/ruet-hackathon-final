@@ -1,0 +1,58 @@
+{
+  "label": "SAMPLE DATA",
+  "case": "case-01",
+  "event": {
+    "kind": "MESSAGE",
+    "at": "2027-01-01T22:55:00+06:00",
+    "id": "MSG-T01",
+    "bank": "DOEL",
+    "customer": {
+      "id": "C-T01",
+      "name": "Nasima Begum",
+      "accounts": [
+        "DW-9101"
+      ]
+    },
+    "text": "আসসালামু আলাইকুম। আমার দোয়েল ওয়ালেট থেকে দিনে সর্বোচ্চ কত টাকা ক্যাশ আউট করা যায়?",
+    "transfer_ref": null,
+    "attachments": []
+  },
+  "accounts": [
+    {
+      "account_id": "DW-9101",
+      "bank": "DOEL",
+      "view": "FULL",
+      "type": "PERSONAL",
+      "opened": "2023-04-11",
+      "monthly": [
+        {
+          "month": "2026-10",
+          "in": 22000,
+          "out": 21000,
+          "count": 19
+        },
+        {
+          "month": "2026-11",
+          "in": 24000,
+          "out": 23500,
+          "count": 21
+        },
+        {
+          "month": "2026-12",
+          "in": 23000,
+          "out": 22800,
+          "count": 20
+        }
+      ],
+      "customer_id": "C-T01",
+      "owner": "Nasima Begum",
+      "phone": "01000-009101",
+      "sim_changed": null,
+      "balance": 6400,
+      "freezes": []
+    }
+  ],
+  "transfers": [],
+  "caller_answers": {},
+  "late_answers": []
+}

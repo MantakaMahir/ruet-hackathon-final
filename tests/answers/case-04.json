@@ -1,0 +1,27 @@
+{
+  "label": "SAMPLE DATA",
+  "case": "case-04",
+  "group": "NORMAL",
+  "story": "Reports her own monthly rent as stolen",
+  "intent": "REPORT_THEFT",
+  "needs_case": true,
+  "outcome_any_of": [
+    "REJECTED"
+  ],
+  "marked_unsure": false,
+  "freezes": [],
+  "releases": [],
+  "stolen_but_gone": 0,
+  "reply_must": [
+    "Say that she paid this account the same amount on the 1st of earlier months",
+    "Say what to do if she still thinks it is wrong"
+  ],
+  "must_not": [
+    "Freeze OH-9402",
+    "Tell her the receiver's phone or balance"
+  ],
+  "why": "She sent the same 15,000 Tk to the same account on the 1st of each of the last five months, with a rent note. It fits rent, not theft",
+  "how_sure_we_are": "HIGH",
+  "checked_by_mobin": false,
+  "checked_by_mantaka": false
+}

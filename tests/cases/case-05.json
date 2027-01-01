@@ -1,0 +1,52 @@
+{
+  "label": "SAMPLE DATA",
+  "case": "case-05",
+  "event": {
+    "kind": "MESSAGE",
+    "at": "2027-01-01T23:06:00+06:00",
+    "id": "MSG-T05",
+    "bank": "NEON",
+    "customer": {
+      "id": "C-T05",
+      "name": "Lucky Offer",
+      "accounts": [
+        "NB-9501"
+      ]
+    },
+    "text": "CONGRATULATIONS!!! Apni jitechen 5,00,000 taka lottery! Ekhoni click korun: lucky-win.example/claim ar 10 jon ke forward korun!!!",
+    "transfer_ref": null,
+    "attachments": []
+  },
+  "accounts": [
+    {
+      "account_id": "NB-9501",
+      "bank": "NEON",
+      "view": "FULL",
+      "type": "PERSONAL",
+      "opened": "2026-10-22",
+      "monthly": [
+        {
+          "month": "2026-11",
+          "in": 2100,
+          "out": 1900,
+          "count": 4
+        },
+        {
+          "month": "2026-12",
+          "in": 1500,
+          "out": 1600,
+          "count": 3
+        }
+      ],
+      "customer_id": "C-T05",
+      "owner": "Lucky Offer",
+      "phone": "01000-009501",
+      "sim_changed": null,
+      "balance": 300,
+      "freezes": []
+    }
+  ],
+  "transfers": [],
+  "caller_answers": {},
+  "late_answers": []
+}
