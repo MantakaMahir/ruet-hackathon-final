@@ -31,6 +31,7 @@ EMPTIED = 10                # nothing is left, or it became cash
 OTHER_CONFIRMED_CASE = 30   # already part of another confirmed theft in this run
 PAID_BY_SUSPECT = 20        # the money came straight from an account we already scored high
 NO_INNOCENT_RECORD = 15     # we looked for an innocent reason and no record supports one
+OFFICER_SIGN = 15           # a bank officer said that such an account should have been frozen
 SHOP_LIKE = -30             # long, steady trade is hard to fake
 SMALL_SHARE = -20           # the stolen part is tiny next to its normal flow
 
@@ -40,6 +41,7 @@ NO_MATCH_CAP = 49           # no matching payment, so never a freeze, but we may
 KNOWN_RECEIVER_CAP = 49     # paid this receiver regularly before: rent or family, so ask, never freeze
 NO_SIGN_CAP = 64            # only the caller points at this account, so never a permanent freeze
 UNKNOWN_STORY_CAP = 64      # no clear story, so never a permanent freeze
+CORRECTION_CAP = 64         # a bank officer said that such an account is honest, so never a permanent freeze
 
 # Bars, used by decide.py.
 FREEZE_BAR = 65             # waiting loses the money, and a wrong freeze can be released
@@ -84,6 +86,9 @@ RECORD_SIGNS = {
 }
 # An honest account can show these too, after one unlucky payment. So they never stop a release that the records prove.
 WEAK_SIGNS = ("is_new", "other_victims", "sim_changed", "split_at_start", "far_above_usual")
+# One unlucky payment can give these to an honest account. All others are what the account did itself, or a second
+# victim, and they outweigh an officer who called such an account honest.
+UNLUCKY_SIGNS = ("is_new", "paid_by_suspect", "sim_changed", "split_at_start", "far_above_usual")
 STOLEN_STORIES = ("UNAUTHORISED", "TRICKED")
 INNOCENT_STORIES = ("WRONG_NUMBER", "NOT_A_LOSS")
 TRADE_TYPES = ("BUSINESS", "MERCHANT", "SHOP")
@@ -220,12 +225,14 @@ def score_account(facts):
     shop_like (bool)            long, steady trade
     small_share (bool)          the stolen part is small next to its normal flow
     innocent (dict)             the result of innocent_check()
+    correction (dict)           a bank officer's correction that fits, from corrections.find_correction(), or None
     limited_view (bool)         the bank is not connected, so some records are hidden
     unsure_about (list)         sentences to show on the case page
     """
     innocent = facts.get("innocent") or {}
     first = facts.get("first_receiver")
     moved_on = facts.get("sent_on_fast") or facts.get("sent_on_in_an_hour")
+    officer_says = facts["correction"]["verdict"] if correction_counts(facts) else None
     points = _points([
         (first, FIRST_RECEIVER, "First receiver of the stolen money"),
         (not first and facts.get("mostly_stolen"), MOSTLY_STOLEN, "Half or more of its new money is stolen"),
@@ -237,13 +244,16 @@ def score_account(facts):
         (facts.get("other_confirmed_case"), OTHER_CONFIRMED_CASE, "Already in another confirmed case"),
         (facts.get("paid_by_suspect"), PAID_BY_SUSPECT, "Paid directly by an account with a high score"),
         (innocent.get("unsupported"), NO_INNOCENT_RECORD, "No record supports an innocent explanation"),
+        (officer_says == "FREEZE", OFFICER_SIGN, "A bank officer said that such an account should have been frozen"),
         # An account that passes stolen money on gets nothing for its age: most real mule accounts are old.
         (facts.get("shop_like") and not moved_on, SHOP_LIKE, "Long, steady, shop-like history"),
         (facts.get("small_share"), SMALL_SHARE, "The stolen part is small next to its normal flow"),
     ])
     caps = [(INNOCENT_CAP, innocent["explanation"])] if innocent.get("proven") else []
-    if not moved_on and not any(facts.get(sign) for sign in RECORD_SIGNS):
+    if not warning_signs(facts):
         caps.append((NO_SIGN_CAP, "The bank's records show no warning sign on this account"))
+    if officer_says == "HONEST":
+        caps.append((CORRECTION_CAP, "A bank officer said that such an account is honest"))
     unsure = list(facts.get("unsure_about") or []) + list(innocent.get("unsure_about") or [])
     if facts.get("limited_view"):
         unsure.insert(0, "This bank is not connected, so owner, balance and notes are hidden")
@@ -254,6 +264,20 @@ def signs_in_words(facts):
     """The warning signs that are true, as one sentence for the case page. Some of them give no points."""
     words = [text for sign, text in RECORD_SIGNS.items() if facts.get(sign)]
     return f"Warning signs in the records: {'; '.join(words)}." if words else ""
+
+
+def warning_signs(facts):
+    """The names of all warning signs that the bank's records show on this account."""
+    return [sign for sign in ("sent_on_fast", "sent_on_in_an_hour", *RECORD_SIGNS) if facts.get(sign)]
+
+
+def correction_counts(facts):
+    """Does the officer's correction change the score? Only as far as the bank's records allow:
+    "honest" never covers stronger signs, and "should have been frozen" never counts without a sign."""
+    signs = set(warning_signs(facts))
+    if not facts.get("correction"):
+        return False
+    return signs <= set(UNLUCKY_SIGNS) if facts["correction"]["verdict"] == "HONEST" else bool(signs)
 
 
 def has_strong_sign(facts):

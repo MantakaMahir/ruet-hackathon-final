@@ -35,6 +35,8 @@ ACCOUNT = [  # points, sign, why, source number or None for our own choice
     (score.PAID_BY_SUSPECT, "Paid by an account that already looks bad", "Shown by the bank's own records", None),
     (score.OTHER_CONFIRMED_CASE, "Part of another confirmed theft tonight", "Thieves use the same account again", None),
     (score.NO_INNOCENT_RECORD, "No record explains the money", "We look for an innocent reason first", None),
+    (score.OFFICER_SIGN, "An officer of this bank said such an account should have been frozen",
+     "People correct us. It counts only next to a sign in the records", None),
     (score.SHOP_LIKE, "Long, steady trade", "Hard to fake", None),
     (score.SMALL_SHARE, "Tiny next to its normal income", "Likely an honest shop or person", None),
 ]

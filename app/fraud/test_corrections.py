@@ -1,0 +1,70 @@
+"""An officer's correction: which later account it fits, and how far it may move a decision."""
+import pytest
+
+from app.fraud.corrections import correction_sentence, find_correction
+from app.fraud.decide import decide
+from app.fraud.score import CORRECTION_CAP, FREEZE_BAR, Score, score_account
+
+CERTAIN_THEFT = Score(90)
+NEW = {"first_receiver": True, "is_new": True, "far_above_usual": True, "innocent": {"unsupported": True}}
+QUIET = {"first_receiver": True, "innocent": {"unsupported": True}}          # no warning sign in the records
+MIDDLE = {"first_receiver": True, "far_above_usual": True}                   # a sign, but only 50 points
+
+
+def row(verdict, signs, account_id="A-1", run_key="old", first_receiver=True, id=1):
+    return {"id": id, "run_key": run_key, "account_id": account_id, "verdict": verdict, "signs": signs,
+            "first_receiver": first_receiver}
+
+
+def decision(facts, *corrections, account_id="A-2"):
+    facts = {**facts, "correction": find_correction(list(corrections), "new", account_id, facts)}
+    return decide(CERTAIN_THEFT, score_account(facts)), correction_sentence(facts)
+
+
+HONEST = row("HONEST", ["is_new", "far_above_usual"])
+
+
+def test_honest_stops_the_same_permanent_freeze_and_says_so():
+    assert decision(NEW)[0]["action"] == "FREEZE"
+    choice, words = decision(NEW, HONEST)
+    assert (choice["action"], choice["confidence"]) == ("TEMPORARY_OR_WATCH", CORRECTION_CAP)
+    assert "honest" in choice["reason"] and "no permanent freeze" in words
+
+
+@pytest.mark.parametrize("strong", ["sent_on_fast", "sent_on_in_an_hour", "emptied", "many_accounts", "other_victims",
+                                    "other_confirmed_case"])
+def test_stronger_signs_win_even_if_the_officer_saw_them(strong):
+    for seen in (HONEST, row("HONEST", ["is_new", "far_above_usual", strong])):
+        choice, words = decision({**NEW, strong: True}, seen)
+        assert choice["action"] == "FREEZE" and "do not follow it" in words
+
+
+def test_should_have_been_frozen_freezes_nothing_alone():
+    before, (after, words) = decision(QUIET)[0], decision(QUIET, row("FREEZE", []))
+    assert after == before and after["action"] != "FREEZE" and "does not count" in words
+    innocent = {**NEW, "innocent": {"proven": True, "explanation": "An honest shop"}}
+    assert decision(innocent, row("FREEZE", ["is_new"]))[0]["action"] == "REFUSE"
+    facts = {**MIDDLE, "correction": row("FREEZE", ["far_above_usual"])}
+    assert decide(Score(40), score_account(facts))["action"] == "ASK_AND_WATCH"  # the theft itself is not proven
+
+
+def test_should_have_been_frozen_is_one_more_sign():
+    assert decision(MIDDLE)[0]["confidence"] < FREEZE_BAR
+    assert decision(MIDDLE, row("FREEZE", ["far_above_usual"]))[0]["action"] == "FREEZE"
+
+
+@pytest.mark.parametrize("correction, fits", [
+    (row("HONEST", ["is_new", "far_above_usual", "emptied"]), True),     # the later account looks no worse
+    (row("HONEST", ["is_new"]), False),                                  # it shows a sign the officer never saw
+    (row("HONEST", ["is_new", "far_above_usual"], first_receiver=False), False),
+    (row("FREEZE", ["is_new"]), True), (row("FREEZE", ["is_new", "emptied"]), False), (row("FREEZE", []), False),
+    (row("HONEST", [], account_id="A-2", run_key="new"), True),          # the same account in this run
+    (row("HONEST", [], account_id="A-2", run_key="old"), False)])        # in another run the id proves nothing
+def test_which_accounts_are_alike(correction, fits):
+    assert (find_correction([correction], "new", "A-2", NEW) is not None) is fits
+
+
+def test_the_same_account_comes_before_an_account_like_it():
+    mine = row("FREEZE", ["is_new"], account_id="A-2", run_key="new", id=1)
+    found = find_correction([row("HONEST", ["is_new", "far_above_usual"], id=2), mine], "new", "A-2", NEW)
+    assert found and (found["id"], found["same_account"]) == (1, True)

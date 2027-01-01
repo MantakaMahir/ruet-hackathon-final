@@ -8,6 +8,7 @@ from dataclasses import asdict
 from datetime import datetime, timedelta
 
 from app.fraud import score
+from app.fraud.corrections import correction_sentence
 from app.fraud.decide import cap_to_case_total, decide, freeze_amount
 from app.fraud.facts import account_facts, theft_facts
 from app.fraud.rules import RuleChoice, choose_rule
@@ -16,6 +17,7 @@ from app.worker.actions import OPEN_STATUSES, ask_city, case_actions
 from app.worker.clock import city_now, minutes_left, seconds_per_minute
 from app.worker.caller import ask_caller, claim_and_story, compare_files, deciding_message, files, read_answers, still_waiting
 from app.worker.closing import close_case, prepare_texts
+from app.worker.corrections import about_decision, correction_for
 from app.worker.database import all_rows, db, one, run_sql, the_row
 from app.worker.money import HOLDING, find_payment, follow_money, live_freezes, same_theft_keys
 from app.worker.records import record_step
@@ -102,10 +104,10 @@ async def advance(run: RunState, case: dict) -> float | None:
         record_step(run.key, case_id, "ACCOUNT_SCORE", f"{title} {account_id}",
                     bank=account["bank"], confidence=choice["confidence"], points=account_score.points,
                     reason=f"{choice['reason']} {score.signs_in_words(facts)} Stolen money here now: {here:,} Tk."
-                           f" Innocent explanation: {facts['innocent']['explanation']}",
+                           f" Innocent explanation: {facts['innocent']['explanation']}{correction_sentence(facts)}",
                     shared_text=f"{here:,} Tk of the reported money is in an account at {account['bank']}.",
                     evidence=[hop["transfer_ref"] for hop in arrived],
-                    unsure_about=account_score.unsure_about + weak_sign(choice, facts))
+                    unsure_about=account_score.unsure_about + weak_sign(choice, facts), about=about_decision(account_id, facts))
         if choice["action"] == "FREEZE":
             certain.add(account_id)
         if not small and score.ASK_BAR <= choice["confidence"] < score.FREEZE_BAR:
@@ -156,6 +158,7 @@ def facts_on_the_trail(run: RunState, case_id: str, trace: TraceResult, seen: di
         facts = account_facts(account, rows, trace, city_now(run.row()), {a: s.total for a, (_, s) in found.items()},
                               other_confirmed_case=frozen_by_another_case(run.key, case_id, account_id),
                               other_victims=victims)
+        facts["correction"] = correction_for(run.key, case_id, account, facts)
         found[account_id] = facts, score.score_account(facts)
     return found
 
@@ -186,8 +189,11 @@ def other_victims(run_key: str, case_id: str) -> int:
 
 
 def frozen_by_another_case(run_key: str, case_id: str, account_id: str) -> bool:
-    return one("SELECT 1 AS yes FROM freezes WHERE run_key = %s AND case_id <> %s AND account_id = %s"
-               " AND status = ANY(%s) LIMIT 1", run_key, case_id, account_id, list(HOLDING)) is not None
+    """A freeze that a bank officer called wrong is no sign against the account."""
+    return one("SELECT 1 AS yes FROM freezes f WHERE run_key = %s AND case_id <> %s AND account_id = %s"
+               " AND status = ANY(%s) AND NOT EXISTS (SELECT 1 FROM corrections c WHERE c.run_key = f.run_key"
+               " AND c.case_id = f.case_id AND c.account_id = f.account_id AND c.verdict = 'HONEST'"
+               " AND c.taken_back_at_real IS NULL) LIMIT 1", run_key, case_id, account_id, list(HOLDING)) is not None
 
 
 async def ask_for_payment(run: RunState, case: dict, match: dict, first: dict) -> float | None:

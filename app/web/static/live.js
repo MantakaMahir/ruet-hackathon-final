@@ -4,7 +4,7 @@ const offline = document.getElementById("offline");
 let last = live?.innerHTML;
 
 async function refresh() {
-  if (document.hidden || live.querySelector("button:focus")) return;
+  if (document.hidden || live.querySelector(":is(button, select, textarea):focus")) return;
   const answer = await fetch(location.href);
   if (answer.redirected) return location.reload(); // signed out
   // Keep the last good page during a failure, and say so.
