@@ -104,7 +104,7 @@ class Worker:
             await asyncio.sleep(CATCH_UP_EVERY_S)
 
     async def work(self) -> None:
-        jobs.restart_jobs()
+        jobs.restart_jobs("RUNNING", "FAILED")  # nobody else runs jobs, so a RUNNING one was cut off
         actions.mark_cut_off_actions()
         self.keep(self.catch_up_forever())
         log.info("worker started")

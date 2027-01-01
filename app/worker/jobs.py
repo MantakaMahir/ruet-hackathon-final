@@ -76,8 +76,7 @@ def wait_for_city(job: dict, error: str) -> None:
             " WHERE id = %s", error[:300], real_now() + timedelta(seconds=CITY_AGAIN_S), job["id"])
 
 
-def restart_jobs() -> None:
-    """At the start of the worker: nobody else runs jobs, so a RUNNING one was cut off. Do it again.
-    A FAILED one gets a new chance while its run goes on."""
+def restart_jobs(*states: str) -> None:
+    """Jobs in these states get a new chance while their run goes on."""
     run_sql("UPDATE jobs SET status = 'READY', attempts = 0, due_at_real = now() FROM runs WHERE runs.run_key = jobs.run_key"
-            " AND runs.status <> 'ENDED' AND jobs.status IN ('RUNNING', 'FAILED')")
+            " AND runs.status <> 'ENDED' AND jobs.status = ANY(%s)", list(states))

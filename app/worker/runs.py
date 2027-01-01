@@ -6,7 +6,7 @@ from app.city.client import CityError, RunOver
 from app.worker.clock import set_clock
 from app.worker.database import all_rows, db, run_sql, the_row
 from app.worker.inbox import save_event
-from app.worker.jobs import add_job, real_now
+from app.worker.jobs import add_job, real_now, restart_jobs
 from app.worker.run_state import RunState
 
 log = logging.getLogger("worker")
@@ -37,6 +37,7 @@ async def load_rules(run: RunState, _job: dict) -> None:
 
 
 def add_catch_up_jobs() -> None:
+    restart_jobs("FAILED")  # or its case stays open until the next event
     city_url = os.environ["CITY_URL"].rstrip("/")
     with db() as conn:
         for row in all_rows("SELECT run_key FROM runs WHERE status <> 'ENDED' AND city_url = %s", city_url):
