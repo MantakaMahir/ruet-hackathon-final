@@ -279,6 +279,8 @@ def reply_problems(text: str, language: str, facts, caller_text: str = "") -> li
         problems.append("The reply has 40 words or more")
     if wrong_language(text, language, caller_text):
         problems.append(f"The reply is not in the caller's language and script ({language})")
+    if re.search(r"(\S+ \S+) \1(?!\w)", text):
+        problems.append("The reply says the same words twice in a row")
     if asks_for_secret(text):
         problems.append("The reply asks for a PIN, password or code")
     if PHONE_LINE.search(text.lower()) and not PHONE_LINE.search(_as_text(facts).lower()):

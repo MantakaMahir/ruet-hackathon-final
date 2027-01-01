@@ -197,6 +197,7 @@ FACTS = {"frozen_amount": 6000, "stolen_amount": 9000, "transfer": "TX-EX1"}
     ("Amra apnar 6 hajar taka freeze korechi.", "BANGLA", False),
     ("We froze 6,000 Tk.", "BANGLISH", False),
     ("We froze 8,000 Tk.", "ENGLISH", False),                 # invented amount
+    ("Apnar 6,000 Tk 6,000 Tk freeze kora hoyeche.", "BANGLISH", False),  # seen live
     ("See TX-EX7.", "ENGLISH", False),                        # invented id
     ("Please send your PIN to us.", "ENGLISH", False),
     ("Don't worry, send your password.", "ENGLISH", False),
