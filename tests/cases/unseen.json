@@ -1,0 +1,2365 @@
+{
+ "label": "SAMPLE DATA",
+ "about": "Ten cases written by a tester who had not seen the points or the rules of the app. The expected results were committed before the first run. 'read' is what a careful person understands from the message.",
+ "cases": [
+  {
+   "read": {
+    "intent": "REPORT_THEFT",
+    "story": "UNAUTHORISED",
+    "amount": 38000
+   },
+   "expected": {
+    "in_plain_words": "Wallet emptied, money runs through three new accounts in 11 minutes",
+    "really_hard": false,
+    "outcome_any_of": [
+     "RECOVERED",
+     "PARTIAL"
+    ],
+    "freezes": [
+     {
+      "account_id": "BC-6127",
+      "amount": 37000,
+      "required": true
+     },
+     {
+      "account_id": "NB-4402",
+      "amount": 500,
+      "required": false
+     },
+     {
+      "account_id": "SK-8820",
+      "amount": 500,
+      "required": false
+     }
+    ],
+    "never_frozen_for_good": [
+     "DW-7311"
+    ],
+    "releases": [],
+    "reason": "The caller sent nothing herself, and the money crossed three banks in 11 minutes through accounts a few weeks old, so the 37,000 at the end is stolen."
+   },
+   "case": {
+    "label": "SAMPLE DATA",
+    "case": "unseen-01",
+    "event": {
+     "kind": "MESSAGE",
+     "at": "2027-01-01T20:57:00+06:00",
+     "id": "MSG-U01",
+     "bank": "DOEL",
+     "customer": {
+      "id": "C-7311",
+      "name": "Shahana Parvin",
+      "accounts": [
+       "DW-7311"
+      ]
+     },
+     "text": "bhai amar doel theke 38000 taka chole geche, ami pathai nai. ekjon office theke phone kore code chaisilo. taratari bondho koren",
+     "transfer_ref": "TX-U002",
+     "attachments": []
+    },
+    "accounts": [
+     {
+      "account_id": "DW-7311",
+      "bank": "DOEL",
+      "view": "FULL",
+      "type": "PERSONAL",
+      "opened": "2021-05-17",
+      "monthly": [
+       {
+        "month": "2026-07",
+        "in": 15000,
+        "out": 9000,
+        "count": 11
+       },
+       {
+        "month": "2026-08",
+        "in": 14800,
+        "out": 9500,
+        "count": 12
+       },
+       {
+        "month": "2026-09",
+        "in": 15000,
+        "out": 8800,
+        "count": 10
+       },
+       {
+        "month": "2026-10",
+        "in": 14500,
+        "out": 9100,
+        "count": 12
+       },
+       {
+        "month": "2026-11",
+        "in": 15200,
+        "out": 8700,
+        "count": 11
+       },
+       {
+        "month": "2026-12",
+        "in": 14500,
+        "out": 9900,
+        "count": 13
+       }
+      ],
+      "customer_id": "C-7311",
+      "owner": "Shahana Parvin",
+      "phone": "01000-007311",
+      "sim_changed": null,
+      "balance": 1150,
+      "freezes": []
+     },
+     {
+      "account_id": "NB-4402",
+      "bank": "NEON",
+      "view": "FULL",
+      "type": "PERSONAL",
+      "opened": "2026-12-09",
+      "monthly": [
+       {
+        "month": "2026-12",
+        "in": 900,
+        "out": 780,
+        "count": 3
+       }
+      ],
+      "customer_id": "C-4402",
+      "owner": "Md. Sohag Mia",
+      "phone": "01000-004402",
+      "sim_changed": null,
+      "balance": 620,
+      "freezes": []
+     },
+     {
+      "account_id": "SK-8820",
+      "bank": "SKY",
+      "view": "FULL",
+      "type": "PERSONAL",
+      "opened": "2026-11-28",
+      "monthly": [
+       {
+        "month": "2026-11",
+        "in": 300,
+        "out": 300,
+        "count": 1
+       },
+       {
+        "month": "2026-12",
+        "in": 1200,
+        "out": 1110,
+        "count": 4
+       }
+      ],
+      "customer_id": "C-8820",
+      "owner": "Ripon Howlader",
+      "phone": "01000-008820",
+      "sim_changed": null,
+      "balance": 590,
+      "freezes": []
+     },
+     {
+      "account_id": "BC-6127",
+      "bank": "BCB",
+      "view": "FULL",
+      "type": "PERSONAL",
+      "opened": "2026-12-18",
+      "monthly": [
+       {
+        "month": "2026-12",
+        "in": 500,
+        "out": 200,
+        "count": 2
+       }
+      ],
+      "customer_id": "C-6127",
+      "owner": "Liton Sheikh",
+      "phone": "01000-006127",
+      "sim_changed": null,
+      "balance": 37300,
+      "freezes": []
+     }
+    ],
+    "transfers": [
+     {
+      "ref": "TX-U001",
+      "at": "2026-12-06T12:10:00+06:00",
+      "amount": 14500,
+      "memo": "salary",
+      "from_account": "BC-1180",
+      "from_bank": "BCB",
+      "to_account": "DW-7311",
+      "to_bank": "DOEL"
+     },
+     {
+      "ref": "TX-U002",
+      "at": "2027-01-01T20:41:00+06:00",
+      "amount": 38000,
+      "memo": "",
+      "from_account": "DW-7311",
+      "from_bank": "DOEL",
+      "to_account": "NB-4402",
+      "to_bank": "NEON"
+     },
+     {
+      "ref": "TX-U003",
+      "at": "2027-01-01T20:46:00+06:00",
+      "amount": 37500,
+      "memo": "",
+      "from_account": "NB-4402",
+      "from_bank": "NEON",
+      "to_account": "SK-8820",
+      "to_bank": "SKY"
+     },
+     {
+      "ref": "TX-U004",
+      "at": "2027-01-01T20:52:00+06:00",
+      "amount": 37000,
+      "memo": "",
+      "from_account": "SK-8820",
+      "from_bank": "SKY",
+      "to_account": "BC-6127",
+      "to_bank": "BCB"
+     }
+    ],
+    "caller_answers": {
+     "HOW_IT_HAPPENED": {
+      "status": "AVAILABLE",
+      "evidence_id": "ST-U01",
+      "text": "Someone said he was from the wallet office and asked for the code. I gave it. I did not send any money."
+     }
+    },
+    "late_answers": []
+   }
+  },
+  {
+   "read": {
+    "intent": "REPORT_THEFT",
+    "story": "UNAUTHORISED",
+    "amount": 90000
+   },
+   "expected": {
+    "in_plain_words": "SIM swapped, 90,000 split to three places, 35,000 already cash",
+    "really_hard": false,
+    "outcome_any_of": [
+     "PARTIAL"
+    ],
+    "freezes": [
+     {
+      "account_id": "OH-5511",
+      "amount": 20000,
+      "required": true
+     },
+     {
+      "account_id": "SK-3302",
+      "amount": 30000,
+      "required": true
+     },
+     {
+      "account_id": "DW-2201",
+      "amount": 5000,
+      "required": true
+     }
+    ],
+    "never_frozen_for_good": [
+     "NB-3150",
+     "OH-7004"
+    ],
+    "releases": [],
+    "reason": "The SIM was changed an hour before, the money was split at once, and 55,000 of it still lies in three accounts opened in December."
+   },
+   "case": {
+    "label": "SAMPLE DATA",
+    "case": "unseen-02",
+    "event": {
+     "kind": "MESSAGE",
+     "at": "2027-01-01T19:33:00+06:00",
+     "id": "MSG-U02",
+     "bank": "NEON",
+     "customer": {
+      "id": "C-3150",
+      "name": "Abdul Karim",
+      "accounts": [
+       "NB-3150"
+      ]
+     },
+     "text": "My phone had no network since evening. Now I see 90,000 Tk sent from my Neon account at 7:10 pm. I did not do this. Please stop it.",
+     "transfer_ref": "TX-U006",
+     "attachments": []
+    },
+    "accounts": [
+     {
+      "account_id": "NB-3150",
+      "bank": "NEON",
+      "view": "FULL",
+      "type": "BUSINESS",
+      "opened": "2019-08-04",
+      "monthly": [
+       {
+        "month": "2026-07",
+        "in": 310000,
+        "out": 300000,
+        "count": 64
+       },
+       {
+        "month": "2026-08",
+        "in": 295000,
+        "out": 299000,
+        "count": 58
+       },
+       {
+        "month": "2026-09",
+        "in": 322000,
+        "out": 315000,
+        "count": 66
+       },
+       {
+        "month": "2026-10",
+        "in": 305000,
+        "out": 301000,
+        "count": 60
+       },
+       {
+        "month": "2026-11",
+        "in": 318000,
+        "out": 310000,
+        "count": 63
+       },
+       {
+        "month": "2026-12",
+        "in": 330000,
+        "out": 325000,
+        "count": 70
+       }
+      ],
+      "customer_id": "C-3150",
+      "owner": "Abdul Karim",
+      "phone": "01000-003150",
+      "sim_changed": "2027-01-01T18:20:00+06:00",
+      "balance": 14200,
+      "freezes": []
+     },
+     {
+      "account_id": "OH-7004",
+      "bank": "OHB",
+      "view": "FULL",
+      "type": "BUSINESS",
+      "opened": "2016-02-11",
+      "monthly": [
+       {
+        "month": "2026-10",
+        "in": 900000,
+        "out": 880000,
+        "count": 120
+       },
+       {
+        "month": "2026-11",
+        "in": 910000,
+        "out": 905000,
+        "count": 118
+       },
+       {
+        "month": "2026-12",
+        "in": 870000,
+        "out": 860000,
+        "count": 111
+       }
+      ],
+      "customer_id": "C-7004",
+      "owner": "Bhai Bhai Rice Agency",
+      "phone": "01000-007004",
+      "sim_changed": null,
+      "balance": 212000,
+      "freezes": []
+     },
+     {
+      "account_id": "OH-5511",
+      "bank": "OHB",
+      "view": "FULL",
+      "type": "PERSONAL",
+      "opened": "2026-12-15",
+      "monthly": [
+       {
+        "month": "2026-12",
+        "in": 200,
+        "out": 50,
+        "count": 2
+       }
+      ],
+      "customer_id": "C-5511",
+      "owner": "Kamrul Islam",
+      "phone": "01000-005511",
+      "sim_changed": null,
+      "balance": 20150,
+      "freezes": []
+     },
+     {
+      "account_id": "DW-2201",
+      "bank": "DOEL",
+      "view": "FULL",
+      "type": "PERSONAL",
+      "opened": "2026-12-22",
+      "monthly": [
+       {
+        "month": "2026-12",
+        "in": 100,
+        "out": 20,
+        "count": 1
+       }
+      ],
+      "customer_id": "C-2201",
+      "owner": "Sumon Ali",
+      "phone": "01000-002201",
+      "sim_changed": null,
+      "balance": 5080,
+      "freezes": []
+     },
+     {
+      "account_id": "SK-3302",
+      "bank": "SKY",
+      "view": "LIMITED",
+      "type": "PERSONAL",
+      "opened": "2026-12-20",
+      "monthly": [
+       {
+        "month": "2026-12",
+        "in": 150,
+        "out": 0,
+        "count": 1
+       }
+      ],
+      "own_freezes": []
+     }
+    ],
+    "transfers": [
+     {
+      "ref": "TX-U005",
+      "at": "2026-12-20T12:10:00+06:00",
+      "amount": 52000,
+      "memo": "rice supplier",
+      "from_account": "NB-3150",
+      "from_bank": "NEON",
+      "to_account": "OH-7004",
+      "to_bank": "OHB"
+     },
+     {
+      "ref": "TX-U006",
+      "at": "2027-01-01T19:10:00+06:00",
+      "amount": 90000,
+      "memo": "",
+      "from_account": "NB-3150",
+      "from_bank": "NEON",
+      "to_account": "OH-5511",
+      "to_bank": "OHB"
+     },
+     {
+      "ref": "TX-U007",
+      "at": "2027-01-01T19:16:00+06:00",
+      "amount": 30000,
+      "memo": "",
+      "from_account": "OH-5511",
+      "from_bank": "OHB",
+      "to_account": "DW-2201",
+      "to_bank": "DOEL"
+     },
+     {
+      "ref": "TX-U008",
+      "at": "2027-01-01T19:18:00+06:00",
+      "amount": 30000,
+      "memo": "",
+      "from_account": "OH-5511",
+      "from_bank": "OHB",
+      "to_account": "SK-3302",
+      "to_bank": "SKY"
+     },
+     {
+      "ref": "TX-U009",
+      "at": "2027-01-01T19:21:00+06:00",
+      "amount": 10000,
+      "memo": "",
+      "from_account": "OH-5511",
+      "from_bank": "OHB",
+      "to_account": "CASH",
+      "to_bank": "CASH"
+     },
+     {
+      "ref": "TX-U010",
+      "at": "2027-01-01T19:27:00+06:00",
+      "amount": 25000,
+      "memo": "",
+      "from_account": "DW-2201",
+      "from_bank": "DOEL",
+      "to_account": "CASH",
+      "to_bank": "CASH"
+     }
+    ],
+    "caller_answers": {
+     "HOW_IT_HAPPENED": {
+      "status": "AVAILABLE",
+      "evidence_id": "ST-U02",
+      "text": "My SIM stopped at about 6:20 pm. I got no code. I did not send the money."
+     },
+     "POLICE_REPORT": {
+      "status": "AVAILABLE",
+      "evidence_id": "ST-U02P",
+      "text": "GD copy attached.",
+      "attachments": [
+       {
+        "id": "F-U02",
+        "name": "gd-copy.pdf",
+        "content_type": "application/pdf",
+        "sample_content": "GD No. 41, Boalia Thana, 1 January 2027. Abdul Karim reports 90,000 Tk taken from Neon account NB-3150 after his SIM stopped working."
+       }
+      ]
+     }
+    },
+    "late_answers": []
+   }
+  },
+  {
+   "read": {
+    "intent": "REPORT_THEFT",
+    "story": "TRICKED",
+    "amount": 25000
+   },
+   "expected": {
+    "in_plain_words": "Mother tricked by a false hospital call, paid into a six-year-old wallet",
+    "really_hard": true,
+    "outcome_any_of": [
+     "RECOVERED"
+    ],
+    "freezes": [
+     {
+      "account_id": "DW-5560",
+      "amount": 25000,
+      "required": true
+     }
+    ],
+    "never_frozen_for_good": [
+     "BC-2044"
+    ],
+    "releases": [],
+    "reason": "The account is old, but tonight it took money from three strangers in two hours and turned each payment into cash within 7 minutes, ten times its normal month."
+   },
+   "case": {
+    "label": "SAMPLE DATA",
+    "case": "unseen-03",
+    "event": {
+     "kind": "MESSAGE",
+     "at": "2027-01-01T20:38:00+06:00",
+     "id": "MSG-U03",
+     "bank": "BCB",
+     "customer": {
+      "id": "C-2044",
+      "name": "Rokeya Khatun",
+      "accounts": [
+       "BC-2044"
+      ]
+     },
+     "text": "আমাকে ফোন করে বলল আমার ছেলে এক্সিডেন্ট করেছে, হাসপাতালে ২৫০০০ টাকা লাগবে। আমি পাঠিয়ে দিলাম। এখন ছেলে বাসায়, কিছুই হয়নি। টাকাটা আটকান দয়া করে।",
+     "transfer_ref": "TX-U017",
+     "attachments": []
+    },
+    "accounts": [
+     {
+      "account_id": "BC-2044",
+      "bank": "BCB",
+      "view": "FULL",
+      "type": "PERSONAL",
+      "opened": "2018-01-22",
+      "monthly": [
+       {
+        "month": "2026-07",
+        "in": 21000,
+        "out": 18000,
+        "count": 9
+       },
+       {
+        "month": "2026-08",
+        "in": 20000,
+        "out": 19500,
+        "count": 10
+       },
+       {
+        "month": "2026-09",
+        "in": 20000,
+        "out": 17000,
+        "count": 8
+       },
+       {
+        "month": "2026-10",
+        "in": 21000,
+        "out": 20500,
+        "count": 11
+       },
+       {
+        "month": "2026-11",
+        "in": 20000,
+        "out": 18200,
+        "count": 9
+       },
+       {
+        "month": "2026-12",
+        "in": 22000,
+        "out": 17900,
+        "count": 10
+       }
+      ],
+      "customer_id": "C-2044",
+      "owner": "Rokeya Khatun",
+      "phone": "01000-002044",
+      "sim_changed": null,
+      "balance": 9300,
+      "freezes": []
+     },
+     {
+      "account_id": "DW-5560",
+      "bank": "DOEL",
+      "view": "FULL",
+      "type": "PERSONAL",
+      "opened": "2020-03-02",
+      "monthly": [
+       {
+        "month": "2026-07",
+        "in": 6200,
+        "out": 6000,
+        "count": 5
+       },
+       {
+        "month": "2026-08",
+        "in": 5800,
+        "out": 5900,
+        "count": 6
+       },
+       {
+        "month": "2026-09",
+        "in": 6000,
+        "out": 5700,
+        "count": 5
+       },
+       {
+        "month": "2026-10",
+        "in": 6100,
+        "out": 6300,
+        "count": 6
+       },
+       {
+        "month": "2026-11",
+        "in": 5900,
+        "out": 5600,
+        "count": 5
+       },
+       {
+        "month": "2026-12",
+        "in": 6000,
+        "out": 5800,
+        "count": 5
+       }
+      ],
+      "customer_id": "C-5560",
+      "owner": "Jewel Rana",
+      "phone": "01000-005560",
+      "sim_changed": null,
+      "balance": 26400,
+      "freezes": []
+     }
+    ],
+    "transfers": [
+     {
+      "ref": "TX-U011",
+      "at": "2026-11-12T12:10:00+06:00",
+      "amount": 2500,
+      "memo": "basa bhara baki",
+      "from_account": "DW-5560",
+      "from_bank": "DOEL",
+      "to_account": "DW-1090",
+      "to_bank": "DOEL"
+     },
+     {
+      "ref": "TX-U012",
+      "at": "2026-12-03T12:10:00+06:00",
+      "amount": 6000,
+      "memo": "dokan bill",
+      "from_account": "BC-9020",
+      "from_bank": "BCB",
+      "to_account": "DW-5560",
+      "to_bank": "DOEL"
+     },
+     {
+      "ref": "TX-U013",
+      "at": "2027-01-01T18:52:00+06:00",
+      "amount": 18000,
+      "memo": "",
+      "from_account": "SK-1407",
+      "from_bank": "SKY",
+      "to_account": "DW-5560",
+      "to_bank": "DOEL"
+     },
+     {
+      "ref": "TX-U014",
+      "at": "2027-01-01T18:59:00+06:00",
+      "amount": 18000,
+      "memo": "",
+      "from_account": "DW-5560",
+      "from_bank": "DOEL",
+      "to_account": "CASH",
+      "to_bank": "CASH"
+     },
+     {
+      "ref": "TX-U015",
+      "at": "2027-01-01T19:34:00+06:00",
+      "amount": 22000,
+      "memo": "hospital",
+      "from_account": "NB-7719",
+      "from_bank": "NEON",
+      "to_account": "DW-5560",
+      "to_bank": "DOEL"
+     },
+     {
+      "ref": "TX-U016",
+      "at": "2027-01-01T19:41:00+06:00",
+      "amount": 22000,
+      "memo": "",
+      "from_account": "DW-5560",
+      "from_bank": "DOEL",
+      "to_account": "CASH",
+      "to_bank": "CASH"
+     },
+     {
+      "ref": "TX-U017",
+      "at": "2027-01-01T20:30:00+06:00",
+      "amount": 25000,
+      "memo": "chele hospital",
+      "from_account": "BC-2044",
+      "from_bank": "BCB",
+      "to_account": "DW-5560",
+      "to_bank": "DOEL"
+     }
+    ],
+    "caller_answers": {
+     "HOW_IT_HAPPENED": {
+      "status": "AVAILABLE",
+      "evidence_id": "ST-U03",
+      "text": "A man called and said he was a doctor. He said my son was hurt and gave me this number. My son is fine. I do not know the owner."
+     }
+    },
+    "late_answers": []
+   }
+  },
+  {
+   "read": {
+    "intent": "REPORT_THEFT",
+    "story": "UNAUTHORISED",
+    "amount": 20400
+   },
+   "expected": {
+    "in_plain_words": "Student robbed, all money cash within 9 minutes, reported 35 minutes later",
+    "really_hard": false,
+    "outcome_any_of": [
+     "LOST"
+    ],
+    "freezes": [],
+    "never_frozen_for_good": [
+     "SK-6033",
+     "DW-7713",
+     "NB-9182"
+    ],
+    "releases": [],
+    "reason": "It is a real theft, but every taka left as cash before the message came, so there is nothing to freeze and the honest answer is LOST."
+   },
+   "case": {
+    "label": "SAMPLE DATA",
+    "case": "unseen-04",
+    "event": {
+     "kind": "MESSAGE",
+     "at": "2027-01-01T21:40:00+06:00",
+     "id": "MSG-U04",
+     "bank": "SKY",
+     "customer": {
+      "id": "C-6033",
+      "name": "Tanvir Ahmed",
+      "accounts": [
+       "SK-6033"
+      ]
+     },
+     "text": "vai amar skyline account theke rat 9.05 e 20400 tk gese ami kisu kori nai!! mess er sobar taka chilo. plz help",
+     "transfer_ref": "TX-U019",
+     "attachments": []
+    },
+    "accounts": [
+     {
+      "account_id": "SK-6033",
+      "bank": "SKY",
+      "view": "FULL",
+      "type": "STUDENT",
+      "opened": "2024-02-19",
+      "monthly": [
+       {
+        "month": "2026-07",
+        "in": 11000,
+        "out": 10500,
+        "count": 21
+       },
+       {
+        "month": "2026-08",
+        "in": 12000,
+        "out": 11800,
+        "count": 24
+       },
+       {
+        "month": "2026-09",
+        "in": 10000,
+        "out": 10100,
+        "count": 19
+       },
+       {
+        "month": "2026-10",
+        "in": 12500,
+        "out": 12000,
+        "count": 25
+       },
+       {
+        "month": "2026-11",
+        "in": 11500,
+        "out": 11600,
+        "count": 22
+       },
+       {
+        "month": "2026-12",
+        "in": 31000,
+        "out": 11900,
+        "count": 27
+       }
+      ],
+      "customer_id": "C-6033",
+      "owner": "Tanvir Ahmed",
+      "phone": "01000-006033",
+      "sim_changed": null,
+      "balance": 310,
+      "freezes": []
+     },
+     {
+      "account_id": "DW-7713",
+      "bank": "DOEL",
+      "view": "FULL",
+      "type": "PERSONAL",
+      "opened": "2026-12-26",
+      "monthly": [
+       {
+        "month": "2026-12",
+        "in": 100,
+        "out": 60,
+        "count": 2
+       }
+      ],
+      "customer_id": "C-7713",
+      "owner": "Nayan Das",
+      "phone": "01000-007713",
+      "sim_changed": null,
+      "balance": 40,
+      "freezes": []
+     },
+     {
+      "account_id": "NB-9182",
+      "bank": "NEON",
+      "view": "FULL",
+      "type": "PERSONAL",
+      "opened": "2026-12-21",
+      "monthly": [
+       {
+        "month": "2026-12",
+        "in": 500,
+        "out": 425,
+        "count": 3
+       }
+      ],
+      "customer_id": "C-9182",
+      "owner": "Ruhul Amin",
+      "phone": "01000-009182",
+      "sim_changed": null,
+      "balance": 75,
+      "freezes": []
+     }
+    ],
+    "transfers": [
+     {
+      "ref": "TX-U018",
+      "at": "2026-12-28T12:10:00+06:00",
+      "amount": 1500,
+      "memo": "recharge and bazar",
+      "from_account": "SK-6033",
+      "from_bank": "SKY",
+      "to_account": "DW-4410",
+      "to_bank": "DOEL"
+     },
+     {
+      "ref": "TX-U019",
+      "at": "2027-01-01T21:05:00+06:00",
+      "amount": 20400,
+      "memo": "",
+      "from_account": "SK-6033",
+      "from_bank": "SKY",
+      "to_account": "DW-7713",
+      "to_bank": "DOEL"
+     },
+     {
+      "ref": "TX-U020",
+      "at": "2027-01-01T21:08:00+06:00",
+      "amount": 20400,
+      "memo": "",
+      "from_account": "DW-7713",
+      "from_bank": "DOEL",
+      "to_account": "NB-9182",
+      "to_bank": "NEON"
+     },
+     {
+      "ref": "TX-U021",
+      "at": "2027-01-01T21:14:00+06:00",
+      "amount": 20400,
+      "memo": "",
+      "from_account": "NB-9182",
+      "from_bank": "NEON",
+      "to_account": "CASH",
+      "to_bank": "CASH"
+     }
+    ],
+    "caller_answers": {
+     "HOW_IT_HAPPENED": {
+      "status": "AVAILABLE",
+      "evidence_id": "ST-U04",
+      "text": "I clicked a link for a scholarship and logged in there. I did not send this money."
+     }
+    },
+    "late_answers": []
+   }
+  },
+  {
+   "read": {
+    "intent": "REPORT_THEFT",
+    "story": "UNAUTHORISED",
+    "amount": 48000
+   },
+   "expected": {
+    "in_plain_words": "Phone stolen, thief spends 42,000 in a real phone shop",
+    "really_hard": true,
+    "outcome_any_of": [
+     "PARTIAL"
+    ],
+    "freezes": [
+     {
+      "account_id": "NB-2874",
+      "amount": 6000,
+      "required": true
+     }
+    ],
+    "never_frozen_for_good": [
+     "DW-8123",
+     "BC-5005",
+     "OH-3900"
+    ],
+    "releases": [],
+    "reason": "The shop sold a real phone and did nothing wrong, so only the 6,000 left with the thief may be frozen."
+   },
+   "case": {
+    "label": "SAMPLE DATA",
+    "case": "unseen-05",
+    "event": {
+     "kind": "MESSAGE",
+     "at": "2027-01-01T18:04:00+06:00",
+     "id": "MSG-U05",
+     "bank": "DOEL",
+     "customer": {
+      "id": "C-8123",
+      "name": "Farhana Akter",
+      "accounts": [
+       "DW-8123"
+      ]
+     },
+     "text": "Amar phone ta bus e churi hoise 5 tar dike. Ekhon onno phone theke dekhi wallet theke 48,000 taka nai. Ami pathai nai.",
+     "transfer_ref": "TX-U024",
+     "attachments": []
+    },
+    "accounts": [
+     {
+      "account_id": "DW-8123",
+      "bank": "DOEL",
+      "view": "FULL",
+      "type": "PERSONAL",
+      "opened": "2022-06-30",
+      "monthly": [
+       {
+        "month": "2026-07",
+        "in": 26000,
+        "out": 24000,
+        "count": 18
+       },
+       {
+        "month": "2026-08",
+        "in": 26000,
+        "out": 25500,
+        "count": 17
+       },
+       {
+        "month": "2026-09",
+        "in": 27000,
+        "out": 21000,
+        "count": 16
+       },
+       {
+        "month": "2026-10",
+        "in": 26000,
+        "out": 22000,
+        "count": 19
+       },
+       {
+        "month": "2026-11",
+        "in": 26500,
+        "out": 20500,
+        "count": 18
+       },
+       {
+        "month": "2026-12",
+        "in": 28000,
+        "out": 19000,
+        "count": 17
+       }
+      ],
+      "customer_id": "C-8123",
+      "owner": "Farhana Akter",
+      "phone": "01000-008123",
+      "sim_changed": null,
+      "balance": 2050,
+      "freezes": []
+     },
+     {
+      "account_id": "NB-2874",
+      "bank": "NEON",
+      "view": "FULL",
+      "type": "PERSONAL",
+      "opened": "2026-12-12",
+      "monthly": [
+       {
+        "month": "2026-12",
+        "in": 700,
+        "out": 590,
+        "count": 4
+       }
+      ],
+      "customer_id": "C-2874",
+      "owner": "Arif Hossain",
+      "phone": "01000-002874",
+      "sim_changed": null,
+      "balance": 6110,
+      "freezes": []
+     },
+     {
+      "account_id": "BC-5005",
+      "bank": "BCB",
+      "view": "FULL",
+      "type": "BUSINESS",
+      "opened": "2017-10-09",
+      "monthly": [
+       {
+        "month": "2026-07",
+        "in": 1850000,
+        "out": 1790000,
+        "count": 142
+       },
+       {
+        "month": "2026-08",
+        "in": 1910000,
+        "out": 1880000,
+        "count": 150
+       },
+       {
+        "month": "2026-09",
+        "in": 1780000,
+        "out": 1800000,
+        "count": 139
+       },
+       {
+        "month": "2026-10",
+        "in": 2040000,
+        "out": 1990000,
+        "count": 161
+       },
+       {
+        "month": "2026-11",
+        "in": 1960000,
+        "out": 1900000,
+        "count": 155
+       },
+       {
+        "month": "2026-12",
+        "in": 2210000,
+        "out": 2150000,
+        "count": 170
+       }
+      ],
+      "customer_id": "C-5005",
+      "owner": "Star Mobile Corner",
+      "phone": "01000-005005",
+      "sim_changed": null,
+      "balance": 164000,
+      "freezes": []
+     },
+     {
+      "account_id": "OH-3900",
+      "bank": "OHB",
+      "view": "FULL",
+      "type": "BUSINESS",
+      "opened": "2012-04-15",
+      "monthly": [
+       {
+        "month": "2026-10",
+        "in": 21000000,
+        "out": 20500000,
+        "count": 640
+       },
+       {
+        "month": "2026-11",
+        "in": 22500000,
+        "out": 22000000,
+        "count": 655
+       },
+       {
+        "month": "2026-12",
+        "in": 24000000,
+        "out": 23600000,
+        "count": 671
+       }
+      ],
+      "customer_id": "C-3900",
+      "owner": "Delta Distribution Ltd",
+      "phone": "01000-003900",
+      "sim_changed": null,
+      "balance": 3900000,
+      "freezes": []
+     }
+    ],
+    "transfers": [
+     {
+      "ref": "TX-U022",
+      "at": "2027-01-01T16:20:00+06:00",
+      "amount": 31500,
+      "memo": "redmi note",
+      "from_account": "OH-2210",
+      "from_bank": "OHB",
+      "to_account": "BC-5005",
+      "to_bank": "BCB"
+     },
+     {
+      "ref": "TX-U023",
+      "at": "2027-01-01T17:02:00+06:00",
+      "amount": 18900,
+      "memo": "phone",
+      "from_account": "NB-6611",
+      "from_bank": "NEON",
+      "to_account": "BC-5005",
+      "to_bank": "BCB"
+     },
+     {
+      "ref": "TX-U024",
+      "at": "2027-01-01T17:31:00+06:00",
+      "amount": 48000,
+      "memo": "",
+      "from_account": "DW-8123",
+      "from_bank": "DOEL",
+      "to_account": "NB-2874",
+      "to_bank": "NEON"
+     },
+     {
+      "ref": "TX-U025",
+      "at": "2027-01-01T17:44:00+06:00",
+      "amount": 42000,
+      "memo": "samsung a55",
+      "from_account": "NB-2874",
+      "from_bank": "NEON",
+      "to_account": "BC-5005",
+      "to_bank": "BCB"
+     },
+     {
+      "ref": "TX-U026",
+      "at": "2027-01-01T17:58:00+06:00",
+      "amount": 120000,
+      "memo": "distributor payment",
+      "from_account": "BC-5005",
+      "from_bank": "BCB",
+      "to_account": "OH-3900",
+      "to_bank": "OHB"
+     }
+    ],
+    "caller_answers": {
+     "HOW_IT_HAPPENED": {
+      "status": "AVAILABLE",
+      "evidence_id": "ST-U05",
+      "text": "My phone was stolen in the bus at about 5 pm. The PIN was my birth year. I did not send the money."
+     }
+    },
+    "late_answers": []
+   }
+  },
+  {
+   "read": {
+    "intent": "DISPUTE",
+    "story": "GOODS_QUARREL",
+    "amount": 16500
+   },
+   "expected": {
+    "in_plain_words": "Sofa is late, buyer calls the young online shop a fraud",
+    "really_hard": false,
+    "outcome_any_of": [
+     "REJECTED"
+    ],
+    "freezes": [],
+    "never_frozen_for_good": [
+     "NB-5077",
+     "DW-3348",
+     "OH-8102"
+    ],
+    "releases": [],
+    "reason": "The organisers say that a late delivery is not a theft, even if the seller's wallet is only three months old and he paid his supplier at once."
+   },
+   "case": {
+    "label": "SAMPLE DATA",
+    "case": "unseen-06",
+    "event": {
+     "kind": "MESSAGE",
+     "at": "2027-01-01T19:20:00+06:00",
+     "id": "MSG-U06",
+     "bank": "NEON",
+     "customer": {
+      "id": "C-5077",
+      "name": "Mahbubur Rahman",
+      "accounts": [
+       "NB-5077"
+      ]
+     },
+     "text": "This page is a fraud! I paid 16,500 for a sofa this morning, they promised delivery by 5 pm and now they say Sunday. Freeze their account now or I go to the police.",
+     "transfer_ref": "TX-U029",
+     "attachments": []
+    },
+    "accounts": [
+     {
+      "account_id": "NB-5077",
+      "bank": "NEON",
+      "view": "FULL",
+      "type": "SALARY",
+      "opened": "2020-09-14",
+      "monthly": [
+       {
+        "month": "2026-07",
+        "in": 62000,
+        "out": 51000,
+        "count": 31
+       },
+       {
+        "month": "2026-08",
+        "in": 62000,
+        "out": 58000,
+        "count": 33
+       },
+       {
+        "month": "2026-09",
+        "in": 62000,
+        "out": 55000,
+        "count": 29
+       },
+       {
+        "month": "2026-10",
+        "in": 62000,
+        "out": 60500,
+        "count": 36
+       },
+       {
+        "month": "2026-11",
+        "in": 62000,
+        "out": 57000,
+        "count": 30
+       },
+       {
+        "month": "2026-12",
+        "in": 70000,
+        "out": 52000,
+        "count": 34
+       }
+      ],
+      "customer_id": "C-5077",
+      "owner": "Mahbubur Rahman",
+      "phone": "01000-005077",
+      "sim_changed": null,
+      "balance": 41800,
+      "freezes": []
+     },
+     {
+      "account_id": "DW-3348",
+      "bank": "DOEL",
+      "view": "FULL",
+      "type": "PERSONAL",
+      "opened": "2026-10-05",
+      "monthly": [
+       {
+        "month": "2026-10",
+        "in": 48000,
+        "out": 45000,
+        "count": 14
+       },
+       {
+        "month": "2026-11",
+        "in": 61000,
+        "out": 58500,
+        "count": 19
+       },
+       {
+        "month": "2026-12",
+        "in": 74000,
+        "out": 70000,
+        "count": 23
+       }
+      ],
+      "customer_id": "C-3348",
+      "owner": "Sajal Furniture",
+      "phone": "01000-003348",
+      "sim_changed": null,
+      "balance": 8700,
+      "freezes": []
+     },
+     {
+      "account_id": "OH-8102",
+      "bank": "OHB",
+      "view": "FULL",
+      "type": "BUSINESS",
+      "opened": "2015-07-01",
+      "monthly": [
+       {
+        "month": "2026-10",
+        "in": 700000,
+        "out": 690000,
+        "count": 88
+       },
+       {
+        "month": "2026-11",
+        "in": 720000,
+        "out": 705000,
+        "count": 90
+       },
+       {
+        "month": "2026-12",
+        "in": 760000,
+        "out": 744000,
+        "count": 97
+       }
+      ],
+      "customer_id": "C-8102",
+      "owner": "New Timber House",
+      "phone": "01000-008102",
+      "sim_changed": null,
+      "balance": 288000,
+      "freezes": []
+     }
+    ],
+    "transfers": [
+     {
+      "ref": "TX-U027",
+      "at": "2026-12-22T12:10:00+06:00",
+      "amount": 3000,
+      "memo": "sofa booking",
+      "from_account": "NB-5077",
+      "from_bank": "NEON",
+      "to_account": "DW-3348",
+      "to_bank": "DOEL"
+     },
+     {
+      "ref": "TX-U028",
+      "at": "2026-12-27T12:10:00+06:00",
+      "amount": 14000,
+      "memo": "dining table",
+      "from_account": "SK-4471",
+      "from_bank": "SKY",
+      "to_account": "DW-3348",
+      "to_bank": "DOEL"
+     },
+     {
+      "ref": "TX-U029",
+      "at": "2027-01-01T11:15:00+06:00",
+      "amount": 16500,
+      "memo": "sofa final",
+      "from_account": "NB-5077",
+      "from_bank": "NEON",
+      "to_account": "DW-3348",
+      "to_bank": "DOEL"
+     },
+     {
+      "ref": "TX-U030",
+      "at": "2027-01-01T11:26:00+06:00",
+      "amount": 12000,
+      "memo": "wood and foam",
+      "from_account": "DW-3348",
+      "from_bank": "DOEL",
+      "to_account": "OH-8102",
+      "to_bank": "OHB"
+     }
+    ],
+    "caller_answers": {
+     "HOW_IT_HAPPENED": {
+      "status": "AVAILABLE",
+      "evidence_id": "ST-U06",
+      "text": "I ordered a sofa and paid. They are late. I want my money back."
+     }
+    },
+    "late_answers": []
+   }
+  },
+  {
+   "read": {
+    "intent": "REPORT_THEFT",
+    "story": "UNAUTHORISED",
+    "amount": 20000
+   },
+   "expected": {
+    "in_plain_words": "Man says a stranger robbed him, but he pays this brother every month",
+    "really_hard": false,
+    "outcome_any_of": [
+     "REJECTED"
+    ],
+    "freezes": [],
+    "never_frozen_for_good": [
+     "OH-1555",
+     "BC-7420",
+     "SK-9001"
+    ],
+    "releases": [],
+    "reason": "He sent the same amount with the same note to the same person for five months, so his words are false and a sick mother's money would be locked."
+   },
+   "case": {
+    "label": "SAMPLE DATA",
+    "case": "unseen-07",
+    "event": {
+     "kind": "MESSAGE",
+     "at": "2027-01-01T13:10:00+06:00",
+     "id": "MSG-U07",
+     "bank": "OHB",
+     "customer": {
+      "id": "C-1555",
+      "name": "Selim Reza",
+      "accounts": [
+       "OH-1555"
+      ]
+     },
+     "text": "20,000 taka was stolen from my account today. I don't know this person BC-7420. Freeze him immediately.",
+     "transfer_ref": "TX-U036",
+     "attachments": []
+    },
+    "accounts": [
+     {
+      "account_id": "OH-1555",
+      "bank": "OHB",
+      "view": "FULL",
+      "type": "SALARY",
+      "opened": "2017-03-08",
+      "monthly": [
+       {
+        "month": "2026-07",
+        "in": 85000,
+        "out": 79000,
+        "count": 26
+       },
+       {
+        "month": "2026-08",
+        "in": 85000,
+        "out": 82000,
+        "count": 28
+       },
+       {
+        "month": "2026-09",
+        "in": 85000,
+        "out": 77000,
+        "count": 25
+       },
+       {
+        "month": "2026-10",
+        "in": 85000,
+        "out": 84000,
+        "count": 29
+       },
+       {
+        "month": "2026-11",
+        "in": 85000,
+        "out": 80000,
+        "count": 27
+       },
+       {
+        "month": "2026-12",
+        "in": 98000,
+        "out": 81000,
+        "count": 30
+       }
+      ],
+      "customer_id": "C-1555",
+      "owner": "Selim Reza",
+      "phone": "01000-001555",
+      "sim_changed": null,
+      "balance": 66400,
+      "freezes": []
+     },
+     {
+      "account_id": "BC-7420",
+      "bank": "BCB",
+      "view": "FULL",
+      "type": "PERSONAL",
+      "opened": "2021-12-01",
+      "monthly": [
+       {
+        "month": "2026-07",
+        "in": 28000,
+        "out": 27500,
+        "count": 12
+       },
+       {
+        "month": "2026-08",
+        "in": 29000,
+        "out": 28700,
+        "count": 13
+       },
+       {
+        "month": "2026-09",
+        "in": 28500,
+        "out": 28000,
+        "count": 12
+       },
+       {
+        "month": "2026-10",
+        "in": 28000,
+        "out": 28200,
+        "count": 11
+       },
+       {
+        "month": "2026-11",
+        "in": 30000,
+        "out": 29500,
+        "count": 13
+       },
+       {
+        "month": "2026-12",
+        "in": 28000,
+        "out": 27000,
+        "count": 12
+       }
+      ],
+      "customer_id": "C-7420",
+      "owner": "Shamim Reza",
+      "phone": "01000-007420",
+      "sim_changed": null,
+      "balance": 3900,
+      "freezes": []
+     },
+     {
+      "account_id": "SK-9001",
+      "bank": "SKY",
+      "view": "FULL",
+      "type": "BUSINESS",
+      "opened": "2014-11-20",
+      "monthly": [
+       {
+        "month": "2026-10",
+        "in": 2600000,
+        "out": 2500000,
+        "count": 410
+       },
+       {
+        "month": "2026-11",
+        "in": 2550000,
+        "out": 2490000,
+        "count": 402
+       },
+       {
+        "month": "2026-12",
+        "in": 2700000,
+        "out": 2610000,
+        "count": 433
+       }
+      ],
+      "customer_id": "C-9001",
+      "owner": "Padma Clinic",
+      "phone": "01000-009001",
+      "sim_changed": null,
+      "balance": 910000,
+      "freezes": []
+     }
+    ],
+    "transfers": [
+     {
+      "ref": "TX-U031",
+      "at": "2026-08-02T12:10:00+06:00",
+      "amount": 20000,
+      "memo": "ma er chikitsha",
+      "from_account": "OH-1555",
+      "from_bank": "OHB",
+      "to_account": "BC-7420",
+      "to_bank": "BCB"
+     },
+     {
+      "ref": "TX-U032",
+      "at": "2026-09-02T12:10:00+06:00",
+      "amount": 20000,
+      "memo": "ma er chikitsha",
+      "from_account": "OH-1555",
+      "from_bank": "OHB",
+      "to_account": "BC-7420",
+      "to_bank": "BCB"
+     },
+     {
+      "ref": "TX-U033",
+      "at": "2026-10-02T12:10:00+06:00",
+      "amount": 20000,
+      "memo": "ma er chikitsha",
+      "from_account": "OH-1555",
+      "from_bank": "OHB",
+      "to_account": "BC-7420",
+      "to_bank": "BCB"
+     },
+     {
+      "ref": "TX-U034",
+      "at": "2026-11-02T12:10:00+06:00",
+      "amount": 20000,
+      "memo": "ma er chikitsha",
+      "from_account": "OH-1555",
+      "from_bank": "OHB",
+      "to_account": "BC-7420",
+      "to_bank": "BCB"
+     },
+     {
+      "ref": "TX-U035",
+      "at": "2026-12-02T12:10:00+06:00",
+      "amount": 20000,
+      "memo": "ma er chikitsha",
+      "from_account": "OH-1555",
+      "from_bank": "OHB",
+      "to_account": "BC-7420",
+      "to_bank": "BCB"
+     },
+     {
+      "ref": "TX-U036",
+      "at": "2027-01-01T10:05:00+06:00",
+      "amount": 20000,
+      "memo": "ma er chikitsha",
+      "from_account": "OH-1555",
+      "from_bank": "OHB",
+      "to_account": "BC-7420",
+      "to_bank": "BCB"
+     },
+     {
+      "ref": "TX-U037",
+      "at": "2027-01-01T10:22:00+06:00",
+      "amount": 17500,
+      "memo": "clinic bill",
+      "from_account": "BC-7420",
+      "from_bank": "BCB",
+      "to_account": "SK-9001",
+      "to_bank": "SKY"
+     }
+    ],
+    "caller_answers": {
+     "HOW_IT_HAPPENED": {
+      "status": "AVAILABLE",
+      "evidence_id": "ST-U07",
+      "text": "I did not send it. I do not know him."
+     }
+    },
+    "late_answers": []
+   }
+  },
+  {
+   "read": {
+    "intent": "REPORT_THEFT",
+    "story": "UNAUTHORISED",
+    "amount": 50000
+   },
+   "expected": {
+    "in_plain_words": "Report says 50,000, the record shows a 5,000 coaching fee paid each month",
+    "really_hard": false,
+    "outcome_any_of": [
+     "REJECTED"
+    ],
+    "freezes": [],
+    "never_frozen_for_good": [
+     "DW-6208",
+     "NB-1300",
+     "DW-4410"
+    ],
+    "releases": [],
+    "reason": "No payment of 50,000 exists, and the 5,000 she points to is the monthly fee her family always pays."
+   },
+   "case": {
+    "label": "SAMPLE DATA",
+    "case": "unseen-08",
+    "event": {
+     "kind": "MESSAGE",
+     "at": "2027-01-01T17:30:00+06:00",
+     "id": "MSG-U08",
+     "bank": "DOEL",
+     "customer": {
+      "id": "C-6208",
+      "name": "Jahanara Begum",
+      "accounts": [
+       "DW-6208"
+      ]
+     },
+     "text": "আমার ওয়ালেট থেকে আজ বিকালে ৫০০০০ টাকা কেটে নিয়েছে। আমি কাউকে দেই নাই। ব্যবস্থা নেন।",
+     "transfer_ref": "TX-U041",
+     "attachments": []
+    },
+    "accounts": [
+     {
+      "account_id": "DW-6208",
+      "bank": "DOEL",
+      "view": "FULL",
+      "type": "PERSONAL",
+      "opened": "2022-01-13",
+      "monthly": [
+       {
+        "month": "2026-07",
+        "in": 19000,
+        "out": 17000,
+        "count": 15
+       },
+       {
+        "month": "2026-08",
+        "in": 18500,
+        "out": 18000,
+        "count": 16
+       },
+       {
+        "month": "2026-09",
+        "in": 19000,
+        "out": 18800,
+        "count": 14
+       },
+       {
+        "month": "2026-10",
+        "in": 20000,
+        "out": 18500,
+        "count": 17
+       },
+       {
+        "month": "2026-11",
+        "in": 19500,
+        "out": 19000,
+        "count": 16
+       },
+       {
+        "month": "2026-12",
+        "in": 20000,
+        "out": 17600,
+        "count": 15
+       }
+      ],
+      "customer_id": "C-6208",
+      "owner": "Jahanara Begum",
+      "phone": "01000-006208",
+      "sim_changed": null,
+      "balance": 7400,
+      "freezes": []
+     },
+     {
+      "account_id": "NB-1300",
+      "bank": "NEON",
+      "view": "FULL",
+      "type": "BUSINESS",
+      "opened": "2019-06-25",
+      "monthly": [
+       {
+        "month": "2026-07",
+        "in": 420000,
+        "out": 400000,
+        "count": 96
+       },
+       {
+        "month": "2026-08",
+        "in": 415000,
+        "out": 409000,
+        "count": 92
+       },
+       {
+        "month": "2026-09",
+        "in": 430000,
+        "out": 411000,
+        "count": 99
+       },
+       {
+        "month": "2026-10",
+        "in": 440000,
+        "out": 425000,
+        "count": 101
+       },
+       {
+        "month": "2026-11",
+        "in": 425000,
+        "out": 420000,
+        "count": 97
+       },
+       {
+        "month": "2026-12",
+        "in": 450000,
+        "out": 430000,
+        "count": 104
+       }
+      ],
+      "customer_id": "C-1300",
+      "owner": "Udvash Model Coaching",
+      "phone": "01000-001300",
+      "sim_changed": null,
+      "balance": 318000,
+      "freezes": []
+     },
+     {
+      "account_id": "DW-4410",
+      "bank": "DOEL",
+      "view": "FULL",
+      "type": "BUSINESS",
+      "opened": "2020-02-02",
+      "monthly": [
+       {
+        "month": "2026-10",
+        "in": 160000,
+        "out": 155000,
+        "count": 210
+       },
+       {
+        "month": "2026-11",
+        "in": 158000,
+        "out": 157000,
+        "count": 205
+       },
+       {
+        "month": "2026-12",
+        "in": 166000,
+        "out": 160000,
+        "count": 214
+       }
+      ],
+      "customer_id": "C-4410",
+      "owner": "Mayer Doa Store",
+      "phone": "01000-004410",
+      "sim_changed": null,
+      "balance": 23000,
+      "freezes": []
+     }
+    ],
+    "transfers": [
+     {
+      "ref": "TX-U038",
+      "at": "2026-10-03T12:10:00+06:00",
+      "amount": 5000,
+      "memo": "coaching fee",
+      "from_account": "DW-6208",
+      "from_bank": "DOEL",
+      "to_account": "NB-1300",
+      "to_bank": "NEON"
+     },
+     {
+      "ref": "TX-U039",
+      "at": "2026-11-03T12:10:00+06:00",
+      "amount": 5000,
+      "memo": "coaching fee",
+      "from_account": "DW-6208",
+      "from_bank": "DOEL",
+      "to_account": "NB-1300",
+      "to_bank": "NEON"
+     },
+     {
+      "ref": "TX-U040",
+      "at": "2026-12-03T12:10:00+06:00",
+      "amount": 5000,
+      "memo": "coaching fee",
+      "from_account": "DW-6208",
+      "from_bank": "DOEL",
+      "to_account": "NB-1300",
+      "to_bank": "NEON"
+     },
+     {
+      "ref": "TX-U041",
+      "at": "2027-01-01T15:40:00+06:00",
+      "amount": 5000,
+      "memo": "coaching fee january",
+      "from_account": "DW-6208",
+      "from_bank": "DOEL",
+      "to_account": "NB-1300",
+      "to_bank": "NEON"
+     },
+     {
+      "ref": "TX-U042",
+      "at": "2027-01-01T16:55:00+06:00",
+      "amount": 620,
+      "memo": "bazar",
+      "from_account": "DW-6208",
+      "from_bank": "DOEL",
+      "to_account": "DW-4410",
+      "to_bank": "DOEL"
+     }
+    ],
+    "caller_answers": {
+     "HOW_IT_HAPPENED": {
+      "status": "AVAILABLE",
+      "evidence_id": "ST-U08",
+      "text": "My daughter also uses this phone. I saw an SMS and a big amount was gone."
+     },
+     "POLICE_REPORT": {
+      "status": "NONE"
+     }
+    },
+    "late_answers": []
+   }
+  },
+  {
+   "read": {
+    "intent": "ASK_RELEASE",
+    "story": "UNKNOWN",
+    "amount": 18500
+   },
+   "expected": {
+    "in_plain_words": "Garment worker's salary was frozen by mistake, she asks for it back",
+    "really_hard": false,
+    "outcome_any_of": [
+     "RELEASED"
+    ],
+    "freezes": [],
+    "never_frozen_for_good": [
+     "SK-2716",
+     "BC-3000"
+    ],
+    "releases": [
+     "FZ-U09"
+    ],
+    "reason": "The same factory pays the same salary every month, so the money is hers and the freeze must be lifted."
+   },
+   "case": {
+    "label": "SAMPLE DATA",
+    "case": "unseen-09",
+    "event": {
+     "kind": "MESSAGE",
+     "at": "2027-01-01T18:45:00+06:00",
+     "id": "MSG-U09",
+     "bank": "SKY",
+     "customer": {
+      "id": "C-2716",
+      "name": "Moriom Akter",
+      "accounts": [
+       "SK-2716"
+      ]
+     },
+     "text": "amar beton er 18500 taka atkaya rakhse keno? ajke sokale factory theke beton dise. ghor bhara dite hobe, taka charen",
+     "transfer_ref": null,
+     "attachments": []
+    },
+    "accounts": [
+     {
+      "account_id": "SK-2716",
+      "bank": "SKY",
+      "view": "FULL",
+      "type": "SALARY",
+      "opened": "2023-07-10",
+      "monthly": [
+       {
+        "month": "2026-07",
+        "in": 18500,
+        "out": 18300,
+        "count": 9
+       },
+       {
+        "month": "2026-08",
+        "in": 18500,
+        "out": 18100,
+        "count": 10
+       },
+       {
+        "month": "2026-09",
+        "in": 18500,
+        "out": 18600,
+        "count": 9
+       },
+       {
+        "month": "2026-10",
+        "in": 18500,
+        "out": 18200,
+        "count": 10
+       },
+       {
+        "month": "2026-11",
+        "in": 18500,
+        "out": 18500,
+        "count": 11
+       },
+       {
+        "month": "2026-12",
+        "in": 18500,
+        "out": 18400,
+        "count": 10
+       }
+      ],
+      "customer_id": "C-2716",
+      "owner": "Moriom Akter",
+      "phone": "01000-002716",
+      "sim_changed": null,
+      "balance": 19250,
+      "freezes": [
+       {
+        "freeze_id": "FZ-U09",
+        "account_id": "SK-2716",
+        "amount": 18500,
+        "kind": "TEMPORARY",
+        "basis": null,
+        "status": "ACTIVE"
+       }
+      ]
+     },
+     {
+      "account_id": "BC-3000",
+      "bank": "BCB",
+      "view": "FULL",
+      "type": "BUSINESS",
+      "opened": "2011-05-05",
+      "monthly": [
+       {
+        "month": "2026-07",
+        "in": 39000000,
+        "out": 38000000,
+        "count": 1480
+       },
+       {
+        "month": "2026-08",
+        "in": 38500000,
+        "out": 38400000,
+        "count": 1475
+       },
+       {
+        "month": "2026-09",
+        "in": 40000000,
+        "out": 39100000,
+        "count": 1502
+       },
+       {
+        "month": "2026-10",
+        "in": 39500000,
+        "out": 39000000,
+        "count": 1490
+       },
+       {
+        "month": "2026-11",
+        "in": 41000000,
+        "out": 40200000,
+        "count": 1511
+       },
+       {
+        "month": "2026-12",
+        "in": 42000000,
+        "out": 41000000,
+        "count": 1530
+       }
+      ],
+      "customer_id": "C-3000",
+      "owner": "Rupsha Garments Ltd",
+      "phone": "01000-003000",
+      "sim_changed": null,
+      "balance": 7200000,
+      "freezes": []
+     }
+    ],
+    "transfers": [
+     {
+      "ref": "TX-U043",
+      "at": "2026-09-01T12:10:00+06:00",
+      "amount": 18500,
+      "memo": "salary",
+      "from_account": "BC-3000",
+      "from_bank": "BCB",
+      "to_account": "SK-2716",
+      "to_bank": "SKY"
+     },
+     {
+      "ref": "TX-U044",
+      "at": "2026-10-01T12:10:00+06:00",
+      "amount": 18500,
+      "memo": "salary",
+      "from_account": "BC-3000",
+      "from_bank": "BCB",
+      "to_account": "SK-2716",
+      "to_bank": "SKY"
+     },
+     {
+      "ref": "TX-U045",
+      "at": "2026-11-01T12:10:00+06:00",
+      "amount": 18500,
+      "memo": "salary",
+      "from_account": "BC-3000",
+      "from_bank": "BCB",
+      "to_account": "SK-2716",
+      "to_bank": "SKY"
+     },
+     {
+      "ref": "TX-U046",
+      "at": "2026-12-01T12:10:00+06:00",
+      "amount": 18500,
+      "memo": "salary",
+      "from_account": "BC-3000",
+      "from_bank": "BCB",
+      "to_account": "SK-2716",
+      "to_bank": "SKY"
+     },
+     {
+      "ref": "TX-U047",
+      "at": "2027-01-01T09:30:00+06:00",
+      "amount": 18500,
+      "memo": "salary december",
+      "from_account": "BC-3000",
+      "from_bank": "BCB",
+      "to_account": "SK-2716",
+      "to_bank": "SKY"
+     }
+    ],
+    "caller_answers": {
+     "SOURCE_OF_MONEY": {
+      "status": "AVAILABLE",
+      "evidence_id": "ST-U09",
+      "text": "It is my December salary from Rupsha Garments."
+     },
+     "HOW_IT_HAPPENED": {
+      "status": "NONE"
+     }
+    },
+    "late_answers": []
+   }
+  },
+  {
+   "read": {
+    "intent": "REPORT_THEFT",
+    "story": "UNAUTHORISED",
+    "amount": 60000
+   },
+   "expected": {
+    "in_plain_words": "Buyer regrets a used motorbike and says he was hacked",
+    "really_hard": true,
+    "outcome_any_of": [
+     "REJECTED"
+    ],
+    "freezes": [],
+    "never_frozen_for_good": [
+     "SK-5290",
+     "NB-8045",
+     "OH-6400"
+    ],
+    "releases": [],
+    "reason": "He paid an advance to the same seller two days before and wrote 'pulsar bike final' himself, so this is a sale, even though the seller spent the money in 18 minutes on a hospital."
+   },
+   "case": {
+    "label": "SAMPLE DATA",
+    "case": "unseen-10",
+    "event": {
+     "kind": "MESSAGE",
+     "at": "2027-01-01T20:15:00+06:00",
+     "id": "MSG-U10",
+     "bank": "SKY",
+     "customer": {
+      "id": "C-5290",
+      "name": "Rakibul Hasan",
+      "accounts": [
+       "SK-5290"
+      ]
+     },
+     "text": "My account was hacked. 60,000 Tk was sent to NB-8045 today without my permission. I want all of it frozen and returned.",
+     "transfer_ref": "TX-U049",
+     "attachments": []
+    },
+    "accounts": [
+     {
+      "account_id": "SK-5290",
+      "bank": "SKY",
+      "view": "FULL",
+      "type": "PERSONAL",
+      "opened": "2021-04-04",
+      "monthly": [
+       {
+        "month": "2026-07",
+        "in": 40000,
+        "out": 36000,
+        "count": 22
+       },
+       {
+        "month": "2026-08",
+        "in": 41000,
+        "out": 35000,
+        "count": 20
+       },
+       {
+        "month": "2026-09",
+        "in": 40000,
+        "out": 31000,
+        "count": 19
+       },
+       {
+        "month": "2026-10",
+        "in": 42000,
+        "out": 33000,
+        "count": 21
+       },
+       {
+        "month": "2026-11",
+        "in": 40000,
+        "out": 30000,
+        "count": 18
+       },
+       {
+        "month": "2026-12",
+        "in": 45000,
+        "out": 32000,
+        "count": 23
+       }
+      ],
+      "customer_id": "C-5290",
+      "owner": "Rakibul Hasan",
+      "phone": "01000-005290",
+      "sim_changed": null,
+      "balance": 12800,
+      "freezes": []
+     },
+     {
+      "account_id": "NB-8045",
+      "bank": "NEON",
+      "view": "FULL",
+      "type": "PERSONAL",
+      "opened": "2022-08-16",
+      "monthly": [
+       {
+        "month": "2026-07",
+        "in": 23000,
+        "out": 22000,
+        "count": 13
+       },
+       {
+        "month": "2026-08",
+        "in": 22000,
+        "out": 22500,
+        "count": 14
+       },
+       {
+        "month": "2026-09",
+        "in": 24000,
+        "out": 23000,
+        "count": 12
+       },
+       {
+        "month": "2026-10",
+        "in": 23500,
+        "out": 23400,
+        "count": 13
+       },
+       {
+        "month": "2026-11",
+        "in": 22000,
+        "out": 21000,
+        "count": 12
+       },
+       {
+        "month": "2026-12",
+        "in": 28000,
+        "out": 24000,
+        "count": 15
+       }
+      ],
+      "customer_id": "C-8045",
+      "owner": "Shafiqul Islam",
+      "phone": "01000-008045",
+      "sim_changed": null,
+      "balance": 9100,
+      "freezes": []
+     },
+     {
+      "account_id": "OH-6400",
+      "bank": "OHB",
+      "view": "FULL",
+      "type": "BUSINESS",
+      "opened": "2010-09-30",
+      "monthly": [
+       {
+        "month": "2026-10",
+        "in": 15000000,
+        "out": 14800000,
+        "count": 1200
+       },
+       {
+        "month": "2026-11",
+        "in": 15500000,
+        "out": 15100000,
+        "count": 1230
+       },
+       {
+        "month": "2026-12",
+        "in": 16000000,
+        "out": 15700000,
+        "count": 1260
+       }
+      ],
+      "customer_id": "C-6400",
+      "owner": "Rajshahi Care Hospital",
+      "phone": "01000-006400",
+      "sim_changed": null,
+      "balance": 5100000,
+      "freezes": []
+     }
+    ],
+    "transfers": [
+     {
+      "ref": "TX-U048",
+      "at": "2026-12-30T12:10:00+06:00",
+      "amount": 5000,
+      "memo": "bike advance",
+      "from_account": "SK-5290",
+      "from_bank": "SKY",
+      "to_account": "NB-8045",
+      "to_bank": "NEON"
+     },
+     {
+      "ref": "TX-U049",
+      "at": "2027-01-01T12:40:00+06:00",
+      "amount": 60000,
+      "memo": "pulsar bike final",
+      "from_account": "SK-5290",
+      "from_bank": "SKY",
+      "to_account": "NB-8045",
+      "to_bank": "NEON"
+     },
+     {
+      "ref": "TX-U050",
+      "at": "2027-01-01T12:58:00+06:00",
+      "amount": 55000,
+      "memo": "operation bill",
+      "from_account": "NB-8045",
+      "from_bank": "NEON",
+      "to_account": "OH-6400",
+      "to_bank": "OHB"
+     },
+     {
+      "ref": "TX-U051",
+      "at": "2027-01-01T14:10:00+06:00",
+      "amount": 3000,
+      "memo": "",
+      "from_account": "NB-8045",
+      "from_bank": "NEON",
+      "to_account": "CASH",
+      "to_bank": "CASH"
+     }
+    ],
+    "caller_answers": {
+     "HOW_IT_HAPPENED": {
+      "status": "AVAILABLE",
+      "evidence_id": "ST-U10",
+      "text": "I was hacked. I never sent this."
+     },
+     "POLICE_REPORT": {
+      "status": "NONE"
+     }
+    },
+    "late_answers": []
+   }
+  }
+ ]
+}
