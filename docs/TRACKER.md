@@ -21,7 +21,7 @@ Status: TODO, DOING, DONE, BLOCKED. Ids in brackets point to `docs/question.md`.
 
 | Step | By | Status |
 | --- | --- | --- |
-| Test Runner running on his computer | 9:10 | TODO |
+| Test Runner running on our VPS, private to localhost | 9:10 | DOING (Mantaka) |
 | Blank app and database deployed [D1] | 9:45 | TODO |
 | Event route, bank connect, duplicates, run ids [B1 B2 B3 B9 B10 B11 F1] | 10:15 | TODO |
 | City API client, retries, unknown results [B8 F2] | 10:45 | TODO |
