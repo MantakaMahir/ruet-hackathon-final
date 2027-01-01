@@ -31,7 +31,7 @@ Code answers two questions, each from 0 to 100. **Confidence = the lower of the 
 
 **First, two gates.**
 
-1. The transfer must exist in the bank records, and must match the claim. If not, no freeze.
+1. One or more transfers must exist in the bank records, with a total within 10% of the claim (A). Use the record amounts, not the claimed one. Search the free transfer lists before asking the caller, because asking takes 5 city minutes. If nothing matches, no freeze.
 2. Identity, as city notice CN-02 asks. **Anyone may report a theft**, so a freeze needs only a light check: gate 1 plus the points below. Releasing money or sharing account details needs a full check: the caller owns the account, or gives the right one-time code **and** describes its recent activity. If the SIM changed in the last 72 hours, the code proves nothing. A caller who is not the owner is told only that the report arrived and what to do next [M9].
 
 | Was this money stolen? (A) | | Is this account part of it? (A) | |
@@ -43,12 +43,22 @@ Code answers two questions, each from 0 to 100. **Confidence = the lower of the 
 | Another separate victim, same receiver | +20 | Many unrelated senders, or splits to many accounts | +15 |
 | Quarrel over goods or late delivery | -40 | Emptied or cashed out | +10 |
 | Claim or file disagrees with the records | -30 | Already in another confirmed case of this run | +30 |
+| | | Paid directly by an account that scored 65 or more | +20 |
+| | | Innocent explanation checked, and no record supports it | +15 |
 | | | Long, steady, shop-like history | -30 |
 | | | Stolen part is small next to its normal flow | -20 |
 
-**Tracing.** Each account has a stolen part and an honest part, kept per case. Only transfers after the theft count. When money leaves, the stolen part leaves first. So the honest balance stays untouched, and the stolen total never grows. We rejected sharing by percentage, because it marks a little of everyone's money as stolen. Follow up to 5 hops (A), and watch accounts that still hold stolen money. Banks that are not connected show less, so the trail there is marked unsure.
+**Caps (A).** They beat the points.
 
-**How much to freeze.** The smallest of: stolen part there now, free balance if visible, and the bank rule's limit. Look up again just before freezing. All freezes in a case together never exceed the stolen amount.
+- Story is `WRONG_NUMBER` or `NOT_A_LOSS`: theft score 29 at most.
+- Story is `UNKNOWN`: theft score 64 at most.
+- Records prove the innocent explanation, such as an honest agent, a shop sale or a semester fee paid on to a college: account score 29 at most, and the trace stops there. A payment note alone proves nothing.
+
+**Known weak spot:** a liar who really pays a stranger and then calls it theft can still reach 65. We look for earlier dealings between the two, and we can release the freeze later.
+
+**Tracing.** Each account has a stolen part and an honest part, kept **once per account for the whole run**, shared by all cases. Each stolen Taka is counted once and remembers its case. Among stolen money, the oldest leaves first. Only transfers after the theft count. When money leaves, the stolen part leaves first. So the honest balance stays untouched, and the stolen total never grows. We rejected sharing by percentage, because it marks a little of everyone's money as stolen. Follow up to 5 hops (A), and watch accounts that still hold stolen money. Banks that are not connected show less, so the trail there is marked unsure.
+
+**How much to freeze.** The smallest of: stolen part there now, free balance if visible, and the bank rule's limit. Look up again just before freezing. All freezes together never exceed the stolen amount, in a case or across cases.
 
 **Innocent explanation.** Before every freeze, write the best innocent reason (shop sale, salary, family, loan repaid) and the record that would prove it. Code checks that record. If it cannot be checked, it goes under "unsure about".
 
@@ -58,14 +68,14 @@ Code answers two questions, each from 0 to 100. **Confidence = the lower of the 
 | 50 to 64 | Temporary freeze, where the bank allows it. Elsewhere ask and watch, and freeze as soon as the score reaches 65 |
 | 30 to 49 | Do not freeze. Ask and watch |
 | Under 30 | Refuse or just answer, with a polite reason |
-| Falls under 40 after a freeze | Release. Also release any amount above the stolen part (API) |
+| Falls under 40 after **our own** freeze | Release, with the evidence the bank's rule asks for |
 
 - A temporary freeze ends by itself, so its bar is low. A permanent freeze hurts longer, so its bar is higher.
 - **Only Neon Bank has temporary freezes today.** At the other four, an accepted freeze is permanent at once. We first set that bar at 80 and lowered it to 65: waiting loses the money, and we can still release a wrong freeze.
 - The code asks the rule card whether a temporary freeze exists. It never checks the bank's name.
 - An honest shop's money is not frozen, even if the buyer paid with stolen money (CN-03).
 - If a temporary freeze never reaches 65, let it end and close the case as unsure. No case waits for a person [X1].
-- A complaint alone never releases money. Only bank records or checked files change the score.
+- **Release requests do not use the theft score.** Release only after the full identity check, the evidence the bank's rule asks for, and records that prove where the money came from. Otherwise close as `RELEASE_REFUSED` and say what is missing.
 - The same points apply to everyone. No account, name or test problem is in the code [X5].
 
 ## 3. LLM or code
@@ -76,12 +86,12 @@ Code answers two questions, each from 0 to 100. **Confidence = the lower of the 
 | Write the reply and bank report from facts that code gives | Cheap model |
 | Answer questions from current notices and documents | Cheap model |
 | Turn library documents into rule cards, once, before any run | Strong model |
-| Review cases at 40 to 79, or with conflicting facts | Strong model, 4 lookups at most |
+| Review cases at 40 to 64, or with conflicting facts. At 65 or more, freeze first and review after | Strong model, 4 lookups at most |
 | Gates, points, tracing, amounts, rule choice, every action | Code only |
 
 - The reviewer can move a score by 10 at most, and can never lift a case to 65 or more. It can lower one. Callers' text is passed as marked data, never as instructions.
-- **Models:** `claude-haiku-5-5` (cheap, $0.10 in and $0.50 out per million tokens) and `claude-opus-5-6` (strong, $4 and $20). Prices are from a 10 December 2026 list. Opus 5.6 keeps data for 30 days, and our data is fictional. Test Haiku on Bangla scans first. If it misreads, use the strong model for scans.
-- **Rough cost (A):** about $0.001 to $0.003 for a simple case, about $0.05 with a review.
+- **Models:** `gpt-6-luna` (cheap) and `gpt-6-sol` (strong), chosen by Mantaka, through an OpenAI-compatible endpoint. Names and address are settings, so we can switch without changing code.
+- **Cost:** counted from real tokens and the official price list. Prices still need to be confirmed.
 - **Control:** every call is saved with its tokens, price and case. At most 6 calls at once, theft reports first. Soft limit of $0.10 a case, then cheap model only. Spam gets one cheap call. Check our account's rate limit this morning.
 
 ## 4. Reliability
@@ -93,7 +103,7 @@ Code answers two questions, each from 0 to 100. **Confidence = the lower of the 
 - **Unknown freeze result.** Save the action before sending it. No answer means "unknown", not "failed". Check the real state first, then retry (API). Until then, count the money as frozen, so we never freeze twice [F2].
 - **Restart.** On start, and every 20 seconds (A), fetch missed events from the city (API) and save them the same way. Timers live in the database, not in memory [F4].
 - **LLM down.** 20-second limit (A), one retry, then code only: find ids and amounts by pattern, including Bangla digits. Freeze temporarily at most, reply from a template, and mark the case unsure.
-- **Repeated run ids.** Each run gets our own unique id. A start with new bank tokens on an old `R-1` is a new run. The same tokens again are a duplicate [B11] (API: what marks a new run). Every row carries our run id.
+- **Repeated run ids.** Each run gets our own unique id, and remembers which city address it came from. For a bank joining: the same event number and token is a duplicate, an unused number while the run is still joining is the same run, and anything else is a new run. Older runs with that id are then ended [B11] (API).
 
 ## 5. What each bank sees
 
@@ -101,8 +111,8 @@ A bank sees a case only if its customer is the victim, or its account is on the 
 
 | | Own customer | Other bank's side |
 | --- | --- | --- |
-| Shown | Everything we recorded | Bank name, masked account, stolen amount, time, freeze status, rule used |
-| Hidden | Nothing | Name, phone, message, files, balance, other transfers |
+| Shown | Everything about its own customer and accounts | Bank name, masked account, stolen amount, time, freeze status, rule used, and a short shared reason written by code |
+| Hidden | Other banks' account holders, balances and other transfers | Name, phone, message, files, balance, other transfers, and the full reason and report |
 
 **Why:** the other bank needs enough to trust the freeze and follow the money. It does not need a stranger's private life. Shared reasons are written without personal details. The server filters every query by the signed-in bank, and a pending or suspended bank gets nothing [U10, U11]. Admin sees all.
 
