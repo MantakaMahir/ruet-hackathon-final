@@ -310,7 +310,7 @@ NEGATION = re.compile(clean(r"\b(?:never|not|don't|no one|nobody|na|nai|kokhono)
 
 def asks_for_secret(text: str) -> bool:
     """True if any part of the text names a secret without telling people NOT to share it."""
-    text = clean(text).lower().replace("’", "'")
+    text = CALM.sub("", clean(text).lower().replace("’", "'"))  # "don't worry and send your PIN" is no warning
     parts = re.split(r"[.!?।,;:\n]", text) + re.split(r"[.!?।\n]", text)  # "the code you got, send it" needs the whole sentence
     return any((SECRETS.search(part) or CODE.search(part) and ASKS.search(part)) and not NEGATION.search(part) for part in parts)
 
@@ -327,8 +327,11 @@ PHONE_LINE = re.compile(r"hot ?line|help ?line|call cent(?:er|re)|customer care|
 # A victim who was made to install an app or open a link is still at risk, so the closing text must say what to do.
 APP_OR_LINK = re.compile(clean(r"\b(?:apps?|apk|links?|install\w*|download\w*|anydesk|teamviewer)\b|অ্যাপ|লিংক|লিঙ্ক|ইনস্টল|ডাউনলোড"))
 # A closed case reads no answer, so its text must not ask for one.
-REQUESTS = re.compile(clean(r"\?|please (?:send|share|give|provide|upload|submit|show|tell)\b|\b(?:janan|pathan|pathiye din|joma din)\b"
-                        r"|(?:জানান|পাঠান|পাঠিয়ে দিন|জমা দিন)(?![\u0980-\u09FF])"))
+REQUESTS = re.compile(clean(r"\?|please (?:send|share|give|provide|upload|submit|show|tell)\b|\b(?:janan|pathan|dekhan|diben|(?<!\d )din)\b"
+                        r"|(?:জানান|পাঠান|দেখান|দিবেন|দেবেন|(?<!\d )দিন)(?![\u0980-\u09FF])"))
+# Frozen money is still in the account that received it. Nobody gets it back from us.
+BACK = re.compile(clean(r"\b(?:returned|refunded|is safe|are safe|nirapod|ferot)\b|ফেরত|নিরাপদ"))
+CALM = re.compile(clean(r"\b(?:don't|do not) (?:worry|panic)\b|\bchinta (?:korben na|koren na|nai)\b|চিন্তা (?:করবেন না|নেই)"))
 
 
 def next_step(outcome: str, caller_text: str) -> dict:
@@ -369,6 +372,9 @@ def reply_problems(text: str, language: str, facts, caller_text: str = "") -> li
         problems.append("The reply sends the caller to a phone line that is not in the facts")
     if isinstance(facts, dict) and facts.get("outcome") and REQUESTS.search(clean(text).lower()):
         problems.append("The case is closed, so the reply must not ask the caller for anything")
+    if isinstance(facts, dict) and facts.get("outcome") and any(
+            BACK.search(part) and not NEGATION.search(CALM.sub("", part)) for part in re.split(r"[.!?।\n]", clean(text).lower().replace("’", "'"))):
+        problems.append("The reply says that the money is back or safe, but it is only frozen")
     if isinstance(facts, dict) and facts.get("next_step") and not APP_OR_LINK.search(clean(text).lower()):
         problems.append("The reply leaves out the next_step about the app or link")
     return problems + invented_details(text, facts)
@@ -481,7 +487,8 @@ REPLIES = {
     "ENGLISH": {
         "received": "We have your message.",
         "checking": "We are checking it now.",
-        "frozen": "{amount} Tk is frozen.",
+        "frozen": "{amount} Tk is frozen in the account that received it. It is not back with you yet.",
+        "own_frozen": "{amount} Tk in your account is frozen.",
         "missing": "Please send the transaction number, the amount and the time.",
         "next_step": "If someone made you install an app, delete it. Do not open their link again.",
         "LOST": "We checked, but we could not hold the money.",
@@ -495,7 +502,8 @@ REPLIES = {
     "BANGLISH": {
         "received": "Apnar message peyechi.",
         "checking": "Amra ekhon eta dekhchi.",
-        "frozen": "{amount} Tk freeze kora hoyeche.",
+        "frozen": "{amount} Tk je account e giyeche, sekhane freeze kora hoyeche. Taka ekhono apnar kache asheni.",
+        "own_frozen": "Apnar account er {amount} Tk freeze kora ache.",
         "missing": "Transaction number, koto taka ar kokhon geche, doya kore janan.",
         "next_step": "Karo kothay kono app namiye thakle seta muche felun. Tar link ar khulben na.",
         "LOST": "Amra dekhechi, kintu taka ta atkano jay ni.",
@@ -509,7 +517,8 @@ REPLIES = {
     "BANGLA": {
         "received": "আপনার বার্তা পেয়েছি।",
         "checking": "আমরা এখন এটা দেখছি।",
-        "frozen": "{amount} টাকা ফ্রিজ করা হয়েছে।",
+        "frozen": "{amount} টাকা যে অ্যাকাউন্টে গেছে, সেখানে ফ্রিজ করা হয়েছে। টাকা এখনো আপনার কাছে আসেনি।",
+        "own_frozen": "আপনার অ্যাকাউন্টের {amount} টাকা ফ্রিজ করা আছে।",
         "missing": "লেনদেনের নম্বর, কত টাকা আর কখন গেছে, দয়া করে জানান।",
         "next_step": "কারও কথায় কোনো অ্যাপ নামিয়ে থাকলে সেটা মুছে ফেলুন। তার লিংক আর খুলবেন না।",
         "LOST": "আমরা দেখেছি, কিন্তু টাকাটা আটকানো যায়নি।",
@@ -538,7 +547,7 @@ def fixed_reply(language: str, facts: dict, caller_is_owner: bool, caller_text: 
         return f"{words['received']} {words['not_owner']}"
     parts = [words["received"]]
     if facts.get("frozen_amount"):
-        parts.append(words["frozen"].format(amount=f"{facts['frozen_amount']:,}"))
+        parts.append(words["own_frozen" if facts.get("outcome") == "RELEASE_REFUSED" else "frozen"].format(amount=f"{facts['frozen_amount']:,}"))
     if facts.get("outcome") in words:
         parts.append(words[facts["outcome"]])
     elif facts.get("missing"):

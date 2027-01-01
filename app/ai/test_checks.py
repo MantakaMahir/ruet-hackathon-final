@@ -275,6 +275,7 @@ FACTS = {"frozen_amount": 6000, "stolen_amount": 9000, "transfer": "TX-EX1"}
     ("See TX-EX7.", "ENGLISH", False),                        # invented id
     ("Please send your PIN to us.", "ENGLISH", False),
     ("Don't worry, send your password.", "ENGLISH", False),
+    ("Don't worry and send us your PIN.", "ENGLISH", False), ("Chinta korben na ar PIN ta din.", "BANGLISH", False),
     ("Never share your PIN.", "ENGLISH", True),
     ("আপনার পিন দিন।", "BANGLA", False),
     ("Please phone our hotline now.", "ENGLISH", False),
@@ -352,9 +353,21 @@ def test_closing_text_gives_a_safe_next_step_about_an_app_or_link(words):
     assert checks.next_step("RELEASED", words) == checks.next_step("RECOVERED", "Somebody took my money") == {}
 
 
+@pytest.mark.parametrize("text, language, passes", [
+    ("Your 6,000 Tk was returned and is safe.", "ENGLISH", False), ("Apnar 6,000 Tk nirapod ache.", "BANGLISH", False),
+    ("আপনার ৬,০০০ টাকা ফেরত এসেছে।", "BANGLA", False), ("6,000 Tk is frozen. It is not returned yet.", "ENGLISH", True)])
+def test_frozen_money_is_never_called_back_or_safe(text, language, passes):
+    assert (checks.reply_problems(text, language, {"outcome": "RECOVERED", "frozen_amount": 6000}) == []) is passes
+
+
+def test_a_caller_hears_whose_account_holds_the_frozen_money():
+    assert "in the account that received it" in checks.fixed_reply("ENGLISH", {"outcome": "PARTIAL", "frozen_amount": 6000}, True)
+    assert "in your account" in checks.fixed_reply("ENGLISH", {"outcome": "RELEASE_REFUSED", "frozen_amount": 6000}, True)
+
+
 @pytest.mark.parametrize("text, language", [
     ("The freeze stays. Please send a bank record.", "ENGLISH"), ("Freeze thakbe. Taka kothay theke eseche, janan.", "BANGLISH"),
-    ("ফ্রিজ থাকবে। ব্যাংকের কাগজ পাঠান।", "BANGLA")])
+    ("ফ্রিজ থাকবে। ব্যাংকের কাগজ পাঠান।", "BANGLA"), ("Freeze thakbe. Bank er record din.", "BANGLISH")])
 def test_closing_text_asks_for_nothing(text, language):
     assert any("case is closed" in problem for problem in checks.reply_problems(text, language, {"outcome": "RELEASE_REFUSED"}))
     assert checks.reply_problems(text, language, {"missing": ["SOURCE_OF_MONEY"]}) == []  # an open case may ask

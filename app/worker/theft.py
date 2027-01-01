@@ -409,7 +409,8 @@ async def close_when_ready(run: RunState, case_id: str, best: int, story: str, t
     confirming = any(action["status"] in OPEN_STATUSES for action in case_actions(run.key, case_id, "CONFIRM_FREEZE"))
 
     # Only a permanent freeze counts when the run ends.
-    facts = {"stolen_amount": stolen, "frozen_amount": kept, "not_frozen_amount": stolen - kept}
+    facts = {"stolen_amount": stolen, "frozen_amount": kept, "not_frozen_amount": stolen - kept} | (
+        {"frozen_where": "in the account that received the money. It is not back with the caller yet"} if kept else {})
     if story in WHY_NOT:
         outcome, facts["why"] = "REJECTED", WHY_NOT[story] + still_frozen(kept)
     elif kept >= stolen:

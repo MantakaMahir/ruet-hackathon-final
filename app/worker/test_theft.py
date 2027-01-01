@@ -317,4 +317,4 @@ def test_the_closing_text_of_a_loan_app_victim_gets_a_next_step(two_writers, mon
     monkeypatch.setattr(closing.ai, "write_texts", write_texts)
     asyncio.run(closing.prepare_texts(cast(RunState, SimpleNamespace(key=two_writers)), "K-1", "RECOVERED", {"frozen_amount": 9000}))
     saved = the_row("SELECT message_to_caller FROM cases WHERE run_key = %s", two_writers)["message_to_caller"]
-    assert "9,000 Tk freeze" in saved and "app namiye thakle seta muche felun" in saved
+    assert "9,000 Tk je account e giyeche, sekhane freeze" in saved and "app namiye thakle seta muche felun" in saved

@@ -27,6 +27,7 @@ from app.worker.theft import facts_on_the_trail
 
 RECENT_DAYS = 30  # "recent activity" that a caller should be able to describe
 SIM_HOURS = 72    # city notice: after a SIM change, a correct code proves nothing for this long
+OWN_ACCOUNT = "in the caller's own account"
 
 
 async def advance(run: RunState, case: dict) -> float | None:
@@ -97,7 +98,7 @@ async def advance(run: RunState, case: dict) -> float | None:
                 evidence=list(evidence.values()), unsure_about=rule.unsure_about, ok=decision["action"] == "RELEASE")
     if decision["action"] == "REFUSE":
         return await close_case(run, case_id, "RELEASE_REFUSED",
-                                {"frozen_amount": freeze["amount"], "why": decision["reason"] if source["proven"] else
+                                {"frozen_amount": freeze["amount"], "frozen_where": OWN_ACCOUNT, "why": decision["reason"] if source["proven"] else
                                  "The freeze stays. " + source["why"]}, None if identity[0] else [])
 
     sent = await ask_city(run, case_id, f"release {freeze['freeze_id']}", {
@@ -116,7 +117,7 @@ async def finish(run: RunState, case_id: str, sent: dict) -> float | None:
         return await close_case(run, case_id, "RELEASED",
                                 {"released_amount": freeze["amount"], "why": sent["body"]["reason"]})
     return await close_case(run, case_id, "RELEASE_REFUSED",
-                            {"frozen_amount": freeze["amount"], "why": "The bank did not accept the release."})
+                            {"frozen_amount": freeze["amount"], "frozen_where": OWN_ACCOUNT, "why": "The bank did not accept the release."})
 
 
 def check_identity(run: RunState, account: dict, rows: list[dict], code: dict | None, asked: list[dict]) -> tuple[bool, str]:
