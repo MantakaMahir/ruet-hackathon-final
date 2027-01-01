@@ -9,8 +9,18 @@ from psycopg.types.json import Jsonb
 from app.db.connection import Connection
 
 
+def storable(value):
+    """Without the few characters that PostgreSQL cannot store, or one strange message would block all later events."""
+    if isinstance(value, str):
+        return value.replace("\0", "").encode(errors="ignore").decode()
+    if isinstance(value, dict):
+        return {storable(name): storable(part) for name, part in value.items()}
+    return [storable(part) for part in value] if isinstance(value, list) else value
+
+
 def save_event(db: Connection, city_url: str, event: dict) -> bool:
     """Store the raw event under (run_key, n). False if we already had it."""
+    event = storable(event)
     city_run_id, n = event["run_id"], event["n"]
     # Two events of one run can arrive together. The lock lets only one of them create the run.
     db.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", [f"{city_url} {city_run_id}"])

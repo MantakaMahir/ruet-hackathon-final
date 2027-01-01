@@ -7,7 +7,7 @@ from psycopg import OperationalError
 
 from app.city.client import BankDown, CityClient
 from app.db.connection import connect, load_env
-from app.worker import database, handle, jobs, main
+from app.worker import database, handle, jobs, main, runs
 from app.worker.database import db, run_sql, the_row
 from app.worker.inbox import save_event
 
@@ -50,8 +50,16 @@ def test_a_long_city_outage_never_stops_a_job(job, monkeypatch):
 def test_a_restart_gives_failed_jobs_of_a_live_run_a_new_chance(job, run, status):
     run_sql("UPDATE jobs SET status = 'FAILED', attempts = 6 WHERE id = %s", job["id"])
     run_sql("UPDATE runs SET status = %s WHERE run_key = 'test-outage'", run)
-    jobs.restart_jobs()
+    runs.add_catch_up_jobs()  # every 20 seconds, so the case does not wait for the next event
     assert saved(job)["status"] == status
+
+
+def test_a_message_with_characters_that_we_cannot_store_is_saved_without_them(job):
+    event = {"run_id": "R-1", "n": 7, "kind": "MESSAGE", "at": "2027-01-01T23:00:00+06:00", "text": "help\0 \ud800me", "ids": ["A\0"]}
+    with db() as conn:
+        assert save_event(conn, URL, event)
+    saved_event = the_row("SELECT payload FROM events WHERE run_key = 'test-outage' AND n = 7")["payload"]
+    assert (saved_event["text"], saved_event["ids"]) == ("help me", ["A"])
 
 
 def test_jobs_of_another_city_wait(job, monkeypatch):
