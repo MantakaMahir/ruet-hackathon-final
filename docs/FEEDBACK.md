@@ -17,7 +17,7 @@ Updated at 09:58 on commit 05b607e.
 | --- | --- | --- |
 | 1 | The Documents page showed FC-02, from an issuer that may not make rules, as in force | FC-02 is now "not in force", and real rules such as BC-M04 still are. Checked in the code, not on the live page |
 | 2 | A caller who really paid an honest person could get that person's money frozen for good | The same two tries now end with a temporary freeze at NEON and no freeze at OHB. All 12 cases still pass |
-| 4 | After signing out, a copied old sign-in cookie still worked | Sessions now live in the database and end at sign-out. Automatic test, 10:15 |
+| 4 | After signing out, a copied old sign-in cookie still worked | Sessions now live in the database and end at sign-out. Automatic test, 10:10 |
 
 ## Checked and working
 
