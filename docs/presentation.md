@@ -195,7 +195,7 @@ flowchart LR
 
 > Every event is saved before we answer. So a crash does not lose it, and what we missed we fetch from the city later. A separate worker does the slow work. If one program stops, the other goes on.
 >
-> We tested it the hard way. In the middle of a live run with nine cases we switched both programs off for two minutes. No event was lost and no money was frozen twice. One case did not get its final answer in time. We found the reason, fixed it, and since then every case in our live runs was closed.
+> We tested it the hard way. In the middle of a live run with nine cases we switched both programs off for two minutes. No event was lost and no money was frozen twice. One case did not get its final answer in time. We found the reason, fixed it, and did the same test again on our own computer: all nine cases closed.
 
 ### Why these tools
 
@@ -216,7 +216,7 @@ flowchart LR
 | A bank is down (503) | It did not happen, so we send it again after 3 seconds | Seen in live runs |
 | A bank does not answer (504) | **It may have worked.** We look in the bank's own list first, and only then ask again. So we never freeze twice | Seen in live runs |
 | The AI is down | Code finds the numbers itself and uses fixed texts. No freeze for good from such a story | Automatic tests |
-| Our worker restarts | It takes up open jobs and asks the city for missed events | 2 minutes off, in a live run |
+| Our worker restarts | It takes up open jobs and asks the city for missed events | 2 minutes off, twice: in a live run, and again after the fix, when all 9 cases closed |
 | A new version is broken | The server goes back to the last version by itself | The script checks the health after each deployment |
 
 ### How fast

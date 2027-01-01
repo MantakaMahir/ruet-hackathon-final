@@ -21,6 +21,7 @@ Live runs, with the real AI, the Test Runner and the deployed app. 9 seconds per
 | 11:42 to 11:54 | test-8, after the security fixes | 9 s | All 9 cases closed in time, the same amounts. One freeze request was refused with 503 and sent again, one got no answer (504) and was found in the bank's own list. $0.034 for the AI |
 | 11:42 to 11:53 | test-4, after the security fixes | 9 s | All 3 cases closed in time, the same amounts. $0.004 for the AI |
 | 11:53 to 12:01 | test-3, test-5, test-6 | 3 s | All 7 cases closed in time. 120,000 of 140,000 Tk frozen. An honest student's 8,000 Tk was released after the identity check, 2 releases and 1 stranger refused. One freeze got no answer (504) and was found in the bank's own list |
+| 12:14 to 12:26 | test-8, **both services off for 2 minutes again**, on our own computer, with the newest code (c95b1c9) from the restart on | 9 s | **All 9 cases closed in time.** All 75 events handled, no money frozen twice. 333,688 of 355,000 Tk frozen, 927 Tk less than without the stop. One temporary freeze of 49,615 Tk ended while we were off. The worker asked again by itself, and 4.5 city minutes later the money was held again. $0.029 for the AI |
 
 ## All 12 practice problems, one by one
 
