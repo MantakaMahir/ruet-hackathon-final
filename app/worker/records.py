@@ -1,6 +1,7 @@
 """What we write down: AI cost and case steps."""
 import logging
 
+from app.fraud.score import NOT_CONNECTED
 from app.worker.clock import city_now
 from app.worker.database import as_json, db, one, run_sql, the_row
 
@@ -51,9 +52,10 @@ def record_step(run_key: str, case_id: str, type: str, title: str, *, reason: st
              as_json(evidence or []), confidence, as_json(points or []), "; ".join(unsure_about or []) or None,
              result, ok, as_json(about) if about else None],
         )
-        if unsure_about:
+        doubts = [doubt for doubt in unsure_about or [] if NOT_CONNECTED not in doubt]
+        if doubts:
             # The victim's bank reads this, so a doubt from another bank's records is named without its details.
             conn.execute("UPDATE cases SET unsure = true, unsure_reason = coalesce(unsure_reason,"
                          " CASE WHEN victim_bank <> %s THEN %s ELSE %s END) WHERE run_key = %s AND case_id = %s",
-                         [bank, doubt_at(bank), "; ".join(unsure_about), run_key, case_id])
+                         [bank, doubt_at(bank), "; ".join(doubts), run_key, case_id])
     log.info("case=%s step=%s ok=%s", case_id, type, ok)

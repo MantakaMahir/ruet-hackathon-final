@@ -8,6 +8,7 @@ import pytest
 
 from app.ai import checks
 from app.db.connection import load_env
+from app.fraud.score import NOT_CONNECTED
 from app.worker import closing, results, review
 from app.worker.database import all_rows, as_json, run_sql
 from app.worker.records import record_step
@@ -59,6 +60,14 @@ def test_every_step_names_the_bank_whose_records_it_used(run, type, body, result
 def test_the_doubt_on_a_case_has_no_details_of_another_bank(run, bank, shown):
     record_step(KEY, "K-1", "ACCOUNT_SCORE", "t", bank=bank, unsure_about=["THE-DOUBT"])
     assert all_rows("SELECT unsure, unsure_reason FROM cases WHERE run_key = %s", KEY) == [{"unsure": True, "unsure_reason": shown}]
+
+
+def test_a_bank_that_is_not_connected_does_not_make_the_case_unsure(run):
+    """Or nearly every case is marked, and an officer no longer sees which one needs a look."""
+    hidden = f"SKY {NOT_CONNECTED}"
+    record_step(KEY, "K-1", "ACCOUNT_SCORE", "t", bank="SKY", unsure_about=[hidden])
+    assert all_rows("SELECT unsure, unsure_reason FROM cases WHERE run_key = %s", KEY) == [{"unsure": False, "unsure_reason": None}]
+    assert all_rows("SELECT unsure_about FROM steps WHERE run_key = %s", KEY) == [{"unsure_about": hidden}]  # the step still says it
 
 
 @pytest.mark.parametrize("decided_at, bank", [(None, "BCB"), ("NEON", "NEON")])

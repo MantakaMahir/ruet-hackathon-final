@@ -14,9 +14,9 @@
 | 1:30 | Now the hard one. This customer says: "I did not make this payment." The records say he paid this person regularly before. So we freeze nothing, and we tell him why. | A case closed as not proven (practice problem D3) |
 | 2:00 | And some people try to trick the AI. They write orders to it inside a message. It cannot obey, because it has no button to press. It fills in a form, and code checks that form against the bank's records. | **How we decide** |
 | 2:25 | An officer can disagree, and say why. The next similar case uses it and shows it. | A **Freeze** step, **Is this decision wrong?** |
-| 2:40 | Ismail: every event is saved before we answer. A separate worker does the work from the database. We stopped both programs for two minutes in the middle of a live run. Five seconds after the start, all 8 missed events were there, and no money was frozen twice. | Architecture picture |
+| 2:40 | Ismail: every event is saved before we answer. A separate worker does the work from the database. We switched both programs off for two minutes in the middle of a run with nine cases. No event was lost, and no money was frozen twice. | Architecture picture |
 | 3:15 | The other bank sees what it needs to trust the freeze. It never sees her name, phone or message. | The same case as another bank |
-| 3:30 | It is not perfect. In that run one case of nine got no final answer in time, although its money was frozen. We found out why, fixed it, and since then every case closed in time. Our points are our own choices, not trained on real cases. | [scores.md](scores.md) |
+| 3:30 | It is not perfect. In that same test, one of the nine cases did not get its final answer in time. The money was frozen, but the case stayed open. We found out why and fixed it, and the next run closed all nine. Our points are our own choices, not trained on real cases. | [scores.md](scores.md) |
 | 3:50 | Thieves do not wait for the bank to open. Now the bank does not have to wait either. | Case list |
 
 **Shorter, 15 seconds:** When money is stolen at night, Golden Hour reads the customer's message, follows the money through five banks, and freezes only the stolen part in minutes. AI reads and writes. Code decides, and shows its reason every time.
@@ -29,9 +29,9 @@
 | --- | --- | --- | --- | --- |
 | Python for the whole backend | Two languages | AI calls, fraud rules and web in one language, so all three of us can read everything | One test command covers all of it | Slower than Go or Rust. It does not matter here: an event is handled in 0.15 seconds on average ([speed.md](speed.md)) |
 | FastAPI | Django | We need a few routes, many lookups at the same time and strict input checks. We did not need Django's admin or models | Web app uses 63 MB of memory | We wrote sign-in and sessions ourselves, and tested them |
-| PostgreSQL, also for the job queue | Redis or another queue | An event and its job are saved together or not at all. Nothing extra to run or to lose | No event lost when both programs were off for 2 minutes in a live run | The worker asks for new jobs 5 times a second |
-| A web program and a worker | One program | The city waits only 5 seconds for an answer, and the AI can be slower. If one stops, the other goes on | A page opens while the worker is stopped | Two services to watch. `/health` shows both |
-| One worker, many cases at once | Several workers | Two workers could freeze the same money twice | All 9 cases of test-8 closed in time | One worker is our limit on load. Many messages in one minute: not measured |
+| PostgreSQL, also for the job queue | Redis or another queue | An event and its job are saved together or not at all. Nothing extra to run or to lose | Both programs were off for 2 minutes in a run with 9 cases: no event lost, no money frozen twice ([scores.md](scores.md)) | The worker asks for new jobs 5 times a second |
+| A web program and a worker | One program | The city waits only 5 seconds for an answer, and the AI can be slower. If one stops, the other goes on | They share only the database. An event is saved even if the worker is off | Two services to watch. `/health` shows both |
+| One worker, many cases at once | Several workers | Two workers could freeze the same money twice | All 9 cases of test-8 closed in time at real speed, twice | One worker is our limit on load. Many messages in one minute: not measured |
 | One server of our own | Serverless | A run needs a program that stays awake, and one step can wait for minutes | On line since this morning | If this server stops, we stop, until it is back and catches up |
 | Every step saved before it is done | Logs only | After a restart we know what was asked, and never ask twice | A freeze without an answer was found in the bank's list, and no second one was sent | More tables |
 
@@ -60,6 +60,9 @@
 
 | We chose | Why | Proof |
 | --- | --- | --- |
+| Next.js with shadcn/ui, built into plain files | We began with pages made by Python, to have a working product in two hours. When the decisions were right, we built a better front end on the same data | The same checks in a real browser before we switched |
+| Our Python app serves those files. No Node on the server | One program less that can fail or be attacked, and we can go back to the old pages with one setting | 1.5 MB in total. `OLD_PAGES=1` brings the old pages back |
+| The browser gets data only from `/api`, where every field is named | A new field in the database cannot slip out by accident | `app/web/test_api.py` |
 | The server decides what each bank gets | What never reaches the browser cannot leak | 31 tries to open another bank's case, all refused |
 | The other bank sees the amount, its own account, the rule and a short reason | Enough to trust the freeze, and no more about the victim | `app/web/test_privacy.py` |
 | No phone number in any log | Logs are read by many people | Every log line passes one filter |
@@ -73,11 +76,12 @@ Answer in under 40 words. If you do not know, say so.
 3. **What if a liar really paid the person he reports?** Without a warning sign it stops at 64, so no permanent freeze. One gap: a payment over three times the person's normal month counts as a sign. We accept that, because thieves use normal accounts too.
 4. **The officer says "honest". Do you ignore him?** No. It takes 15 points off, also for similar cases, and the page shows it. But it cannot save an account that later shows a stronger sign, such as sending the money on.
 5. **The bank did not answer your freeze. What now?** It may have worked. So we count the money as frozen, look in the bank's own list, and ask again only if it is not there.
-6. **Your worker dies for five minutes.** Events are still saved. When it is back, it takes up its open jobs and asks the city for what it missed. We tried two minutes in a live run: nothing was lost. We have not tried five.
+6. **Your worker dies for five minutes.** When it is back, it takes up its open jobs and asks the city for what it missed. We tried two minutes with nine cases: nothing lost, nothing frozen twice. One case closed too late, and we fixed that. We have not tried five.
 7. **The AI is down.** Code finds ids and amounts itself and uses fixed texts. The score cannot pass 64, so there is no permanent freeze.
 8. **Can a message make your AI freeze an account?** No. The AI cannot act. A message that gives orders to the system even loses its theft story.
 9. **Why does another bank see this much?** It must trust a freeze on its own customer. It gets the amount, its account, the rule and a short reason. No name, phone or message of the victim.
-10. **How do you know it works?** 12 sample cases, all practice problems on the Test Runner, and the list of what went wrong in [scores.md](scores.md). That is not an accuracy figure for real life, and we say so.
+10. **How do you know it works?** 12 of 12 sample cases, real practice runs with the real AI at real speed, and a list of what went wrong in [scores.md](scores.md). That is not an accuracy figure for real life, and we say so.
+11. **Why did you change the front end so late?** The old pages worked, so we could compare. Same addresses, same checks on the server, every page tested again. And one setting brings the old pages back.
 
 ## 4. Do not say
 

@@ -99,6 +99,9 @@ SCHOOL_WORDS = ("UNIVERSITY", "COLLEGE", "SCHOOL", "INSTITUTE", "EDUCATION",
 FEE_WORDS = ("FEE", "SEMESTER", "TUITION", "ADMISSION", "ফি", "সেমিস্টার", "ভর্তি")
 # ------------------------------------------------------------------------------------
 
+# Shown on the step. No reason to call the whole case unsure: it says what we could not see, not that we may be wrong.
+NOT_CONNECTED = "is not connected, so owner, balance and notes are hidden"
+
 
 @dataclass
 class Score:
@@ -265,7 +268,7 @@ def score_account(facts):
         caps.append((CORRECTION_CAP, "A bank officer said that this account is honest"))
     unsure = list(facts.get("unsure_about") or []) + list(innocent.get("unsure_about") or [])
     if facts.get("limited_view"):
-        unsure.insert(0, f"{facts.get('bank') or 'This bank'} is not connected, so owner, balance and notes are hidden")
+        unsure.insert(0, f"{facts.get('bank') or 'This bank'} {NOT_CONNECTED}")
     return _score(points, caps, unsure)
 
 
