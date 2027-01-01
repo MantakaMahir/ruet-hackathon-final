@@ -13,9 +13,9 @@ Fill this in tonight. The prompts read it, so nobody types it again. Leave UNKNO
 | AI coding tool: Mantaka | UNKNOWN |
 | AI coding tool: Ismail | UNKNOWN |
 | AI coding tool: Mobin | UNKNOWN |
-| GitHub username: Mantaka | UNKNOWN |
-| GitHub username: Ismail | UNKNOWN |
-| GitHub username: Mobin | UNKNOWN |
+| GitHub username: Mantaka | MantakaMahir |
+| GitHub username: Ismail | ismailone23 |
+| GitHub username: Mobin | mobin14012 |
 | Who builds the screens | Mobin |
 | User language in the product | Bangla and English |
 
