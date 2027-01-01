@@ -13,9 +13,9 @@
   </div>
   {% if cases %}
   <p class="tags counts">
-    <span class="tag {{ 'urgent' if urgent else 'zero' }}">{{ urgent }} urgent</span>
-    <span class="tag {{ 'unsure' if unsure else 'zero' }}">{{ unsure }} unsure</span>
-    <span class="tag zero">{{ open | length }} open</span>
+    <span class="tag zero">{{ open | length }} open now</span>
+    {% if urgent %}<span class="tag urgent">{{ urgent }} urgent</span>{% endif %}
+    {% if unsure %}<span class="tag unsure">{{ unsure }} unsure</span>{% endif %}
   </p>
   {% endif %}
 </div>
@@ -30,7 +30,7 @@
         <a class="case-row{% if case.urgent and not case.outcome %} is-urgent{% endif %}" href="/cases/{{ case.run_key | urlencode }}/{{ case.case_id | urlencode }}">
           <span class="tags case-attention">{{ attention(case) }}</span>
           <span class="case-name">
-            <span><strong class="case-id">{{ case.case_id }}</strong> {{ sample_tag(case.run_key) }}</span>
+            <span><strong class="case-id">{% if case.run_id %}{{ case.run_id }}, {% endif %}{{ case.case_id }}</strong> {{ sample_tag(case.run_key) }}</span>
             <span class="muted">{{ case.victim_bank or 'Bank not known' }} customer, opened {{ case.opened_at or 'time not known' }}</span>
           </span>
           <span class="case-state">

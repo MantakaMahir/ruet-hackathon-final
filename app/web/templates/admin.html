@@ -120,7 +120,7 @@
       <thead><tr><th>Case</th><th>Result</th><th class="number">AI cost</th></tr></thead>
       <tbody>
       {% for case in cases %}
-        <tr><td class="nowrap"><a href="/cases/{{ case.run_key | urlencode }}/{{ case.case_id | urlencode }}">{{ case.case_id }}</a> {{ sample_tag(case.run_key) }}</td><td>{{ outcome_tag(case.outcome) }}</td><td class="number">{{ case.llm_cost_usd | usd }}</td></tr>
+        <tr><td class="nowrap"><a href="/cases/{{ case.run_key | urlencode }}/{{ case.case_id | urlencode }}">{% if case.run_id %}{{ case.run_id }}, {% endif %}{{ case.case_id }}</a> {{ sample_tag(case.run_key) }}</td><td>{{ outcome_tag(case.outcome) }}</td><td class="number">{{ case.llm_cost_usd | usd }}</td></tr>
       {% endfor %}
       </tbody>
     </table>

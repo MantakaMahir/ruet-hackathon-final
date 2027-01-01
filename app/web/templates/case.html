@@ -4,6 +4,7 @@
 {% block live %}data-live{% endblock %}
 {% block main %}
 {% set not_frozen = [(case.stolen_amount or 0) - case.frozen_amount, 0] | max %}
+{% set for_release = case.outcome in ('RELEASED', 'RELEASE_REFUSED') %}
 {% set first = case.hops[0] if case.hops else none %}
 {% set doubts = case.steps | map(attribute='unsure_about') | select | reject('equalto', case.unsure_reason) | unique | list %}
 <p class="back"><a href="/cases">All cases</a></p>
@@ -11,7 +12,7 @@
 <section class="summary" aria-label="Summary">
   <div class="summary-head">
     <div>
-      <p class="muted">Case {{ case.case_id }}, {{ case.victim_bank or 'bank not known' }} customer, opened {{ case.opened_at or 'time not known' }}</p>
+      <p class="muted">{% if case.run_id %}Run {{ case.run_id }}, {% endif %}case {{ case.case_id }}, {{ case.victim_bank or 'bank not known' }} customer, opened {{ case.opened_at or 'time not known' }}</p>
       <h1>{{ case.outcome | outcome if case.outcome else 'Open: we are still working on it' }}</h1>
       {% if first and first.stolen_amount == case.stolen_amount %}
       <p class="lead">{% if first.at %}At {{ first.at }}, {% endif %}{{ first.stolen_amount | taka }} went from {{ first.from_bank or 'a bank we do not know' }} to {{ 'cash' if first.to_bank == 'CASH' else first.to_bank or 'a bank we do not know' }}.</p>
@@ -20,14 +21,19 @@
     <p class="tags">{{ attention(case) }}{% if case.outcome %}{{ outcome_tag(case.outcome) }}{% endif %}{{ sample_tag(case.run_key) }}</p>
   </div>
   <dl class="figures">
+    {% if not for_release %}
     <div><dt>Stolen</dt><dd>{% if case.stolen_amount %}{{ case.stolen_amount | taka }}{% else %}{{ 'None found' if case.outcome else 'Not known yet' }}{% endif %}</dd></div>
     <div><dt>Frozen</dt><dd>{{ case.frozen_amount | taka }}</dd></div>
     {% if case.stolen_amount %}<div><dt>Not frozen</dt><dd{% if not_frozen %} class="at-risk"{% endif %}>{{ not_frozen | taka }}</dd></div>{% endif %}
-    <div>
+    {% else %}
+    <div><dt>The customer asked</dt><dd>Lift a freeze</dd></div>
+    <div><dt>The freeze</dt><dd>{{ 'Was lifted' if case.outcome == 'RELEASED' else 'Stays for now' }}</dd></div>
+    {% endif %}
+    {% if not for_release %}<div>
       <dt>How sure</dt>
       <dd>{% if case.confidence is not none %}{{ case.confidence }} <small>of 100</small>{% else %}-{% endif %}</dd>
       <dd class="note">{{ case.confidence | sureness }}</dd>
-    </div>
+    </div>{% endif %}
   </dl>
   {% if case.stolen_amount %}<p class="bar">{{ frozen_bar(case) }}</p>{% endif %}
   {% if case.unsure_reason or doubts %}
@@ -116,13 +122,13 @@
         </li>
         {% endfor %}
       </ul>
-      {% else %}<p class="empty">No money is frozen in this case.</p>{% endif %}
+      {% else %}<p class="empty">{% if for_release %}This case placed no freeze. It was about an earlier one, which {{ 'is now lifted' if case.outcome == 'RELEASED' else 'stays' }}.{% else %}No money is frozen in this case.{% endif %}</p>{% endif %}
     </section>
 
     {% if case.linked_cases %}
     <section aria-labelledby="linked-title">
       <h2 id="linked-title">Linked cases</h2>
-      <p>Stolen money from these cases reached the same account:
+      <p>Stolen money from these cases reached the same account{{ ', or this customer\'s account' if for_release }}:
         {% for other in case.linked_cases %}<a href="/cases/{{ case.run_key | urlencode }}/{{ other | urlencode }}">{{ other }}</a>{{ ', ' if not loop.last }}{% endfor %}</p>
     </section>
     {% endif %}

@@ -70,9 +70,12 @@ CASE_COST = """
                WHERE m.run_key = c.run_key AND m.case_id = c.case_id)))
 """
 
-CASES_ADMIN = f"SELECT c.*, 'ADMIN' AS role, {CASE_COST} AS cost FROM cases c WHERE true"
+# Every run starts again at K-1, so a case is only clear together with its run.
+RUN_ID = "(SELECT city_run_id FROM runs r WHERE r.run_key = c.run_key)"
+
+CASES_ADMIN = f"SELECT c.*, 'ADMIN' AS role, {CASE_COST} AS cost, {RUN_ID} AS run_id FROM cases c WHERE true"
 CASES_BANK = f"""
-    SELECT c.*, cb.role, {CASE_COST} AS cost FROM cases c
+    SELECT c.*, cb.role, {CASE_COST} AS cost, {RUN_ID} AS run_id FROM cases c
       JOIN case_banks cb ON cb.run_key = c.run_key AND cb.case_id = c.case_id
      WHERE cb.bank = %(bank)s
 """
@@ -86,6 +89,7 @@ def case_summary(row):
     on_path = row["role"] == "ON_PATH"
     return {
         "run_key": row["run_key"],
+        "run_id": row["run_id"],
         "case_id": row["case_id"],
         "opened_at": clock(row["opened_at"]),
         "status": row["status"],
@@ -235,10 +239,12 @@ def case_freezes(db, viewer, role, ids, hops):
 def linked_cases(db, viewer, ids):
     """Cases in this run whose stolen money reached the same account, if the viewer may open them."""
     rows = db.execute(
-        "SELECT DISTINCT other.case_id FROM hops mine"
-        "  JOIN hops other ON other.run_key = mine.run_key AND other.to_account = mine.to_account"
-        "       AND other.case_id <> mine.case_id"
-        " WHERE mine.run_key = %(run)s AND mine.case_id = %(case)s AND mine.to_account <> 'CASH'"
+        "SELECT DISTINCT other.case_id FROM hops other"
+        " WHERE other.run_key = %(run)s AND other.case_id <> %(case)s AND other.to_account <> 'CASH'"
+        "   AND other.to_account IN ("
+        "       SELECT to_account FROM hops WHERE run_key = %(run)s AND case_id = %(case)s"
+        "       UNION SELECT jsonb_array_elements_text(read_result->'accounts') FROM messages"
+        "              WHERE run_key = %(run)s AND case_id = %(case)s)"  # a request to lift a freeze has no hops
         + ("" if is_admin(viewer) else
            " AND EXISTS (SELECT 1 FROM case_banks cb WHERE cb.run_key = other.run_key"
            "             AND cb.case_id = other.case_id AND cb.bank = %(bank)s)")
