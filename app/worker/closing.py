@@ -39,6 +39,9 @@ async def prepare_texts(run: RunState, case_id: str, outcome: str, for_caller: d
     steps = all_rows("SELECT * FROM steps WHERE run_key = %s AND case_id = %s ORDER BY id", run.key, case_id)
     unsure = list(dict.fromkeys(step["unsure_about"] for step in steps if step["unsure_about"]
                                 and not (step["type"] == "MESSAGE" and case["stolen_amount"])))  # see theft.advance()
+    came = {name for row in all_rows(
+        "SELECT read_result->>'info' AS info, read_result->'read'->>'file_kind' AS kind FROM evidence"
+        " WHERE run_key = %s AND case_id = %s AND kind = 'FILE'", run.key, case_id) for name in row.values()}
     for_caller = {"outcome": outcome} | for_caller
     for_bank = for_caller | {
         "payments": case_refs(run.key, case_id),
@@ -48,8 +51,11 @@ async def prepare_texts(run: RunState, case_id: str, outcome: str, for_caller: d
                     for f in freezes],
         "checks": [f"{step['title']}: {step['reason']} ({', '.join(step['evidence'])})" for step in steps
                    if step["evidence"] and step["type"] != "MESSAGE"],
-        "not_done": [f"{step['title']}: {step['result'] or step['reason']}" for step in steps if not step["ok"]],
-        "confidence": case["confidence"], "unsure_about": unsure,
+        # "The police report comes later" is no longer true once it came.
+        "not_done": [f"{step['title']}: {step['result'] or step['reason']}" for step in steps if not step["ok"]
+                     and not (step["type"] == "CALLER" and step["title"].split(": ")[-1] in came)],
+        "confidence": case["confidence"],
+        "unsure_about": list(dict.fromkeys(unsure + [case["unsure_reason"]] * case["unsure"])),
     }
     try:  # a case must close before the run ends, so the AI gets only the time that is left
         async with asyncio.timeout((minutes_left(run.row()) - 1.5) * seconds_per_minute(run.row())):
