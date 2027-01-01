@@ -13,6 +13,7 @@ from zoneinfo import ZoneInfo
 
 from app.db.connection import connect
 from app.fraud.rules import TRUSTED_ISSUERS
+from app.private_logs import mask as hide_phones
 
 CITY_TIME = ZoneInfo("Asia/Dhaka")
 LIBRARY = Path(__file__).resolve().parents[1] / "fraud" / "data" / "library.json"
@@ -73,37 +74,59 @@ def mask(account):
     return prefix + dash + "***" + (rest[-2:] if len(rest) >= 5 else "")
 
 
+# An account, transfer or other id, also with a Bangla ending right behind it.
+ID = re.compile(r"(?<![A-Z0-9])([A-Z]{1,3})-\d{3,}", re.I)
+
+
 def hide_ids(text):
     """Hide account ids, transfer ids and phone numbers inside another bank's step."""
     if not text:
         return text
-    text = re.sub(r"\b[A-Z]{1,3}-\d{3,}\b", lambda found: mask(found.group()), text)
-    return re.sub(r"(?<!\d)(?:\+?88)?01\d{9}(?!\d)", "[phone hidden]", text)
+    return hide_phones(ID.sub(lambda found: mask(found.group()), text))
 
 
 def show_account(viewer, account, bank):
     return account if is_admin(viewer) or bank == viewer["bank"] else mask(account)
 
 
-def readable_ids(db, viewer):
-    """What an id may start with to be shown in full, learned from the records: the accounts of the viewer's
-    own bank, and ids that are no account, such as transfers. Anything we do not know stays hidden."""
-    return {row["prefix"] for row in db.execute(
-        """SELECT split_part(id, '-', 1) AS prefix FROM (
-               SELECT from_account AS id, from_bank AS bank FROM hops UNION SELECT to_account, to_bank FROM hops
-               UNION SELECT account_id, bank FROM freezes
-               UNION SELECT transfer_ref, %(bank)s FROM hops UNION SELECT freeze_id, %(bank)s FROM freezes
-               UNION SELECT case_id, %(bank)s FROM cases UNION SELECT city_run_id, %(bank)s FROM runs
-               UNION SELECT message_id, %(bank)s FROM messages UNION SELECT evidence_id, %(bank)s FROM evidence
-               UNION SELECT action_id, %(bank)s FROM actions) AS known
-            GROUP BY 1 HAVING bool_and(coalesce(bank, '?') = %(bank)s)""", {"bank": viewer["bank"]}).fetchall()}
+def known_ids(db, viewer):
+    """What the records say about ids, in capitals: (accounts to show in full, accounts to hide, prefixes of ids
+    that are no account, such as transfers). Two banks may use the same prefix, so a prefix alone shows no account."""
+    bank = {"bank": viewer["bank"]}
+    accounts = {}
+    for row in db.execute(
+            """SELECT upper(id) AS id, bank FROM (
+                   SELECT from_account AS id, from_bank AS bank FROM hops UNION SELECT to_account, to_bank FROM hops
+                   UNION SELECT account_id, bank FROM freezes
+                   UNION SELECT about->>'account_id', bank FROM steps WHERE about IS NOT NULL) AS known
+                WHERE id NOT IN ('', 'CASH')""").fetchall():
+        accounts.setdefault(row["id"], set()).add(row["bank"])
+    own = {account for account, banks in accounts.items() if banks - {None} == {viewer["bank"]}}
+    hidden = accounts.keys() - own
+    hidden_prefixes = {account.partition("-")[0] for account in hidden}
+    own_prefixes = {account.partition("-")[0] for account in own} - hidden_prefixes
+    # The login of the bank's own customers names their accounts, perhaps one at another bank too.
+    own |= {row["id"] for row in db.execute(
+        "SELECT DISTINCT upper(jsonb_path_query(read_result, '$.accounts[*]') #>> '{}') AS id FROM messages"
+        " WHERE bank = %(bank)s", bank).fetchall() if row["id"] and row["id"].partition("-")[0] in own_prefixes}
+    others = {row["prefix"] for row in db.execute(
+        """SELECT DISTINCT upper(split_part(id, '-', 1)) AS prefix FROM (
+               SELECT transfer_ref AS id FROM hops UNION ALL SELECT freeze_id FROM freezes
+               UNION ALL SELECT case_id FROM cases UNION ALL SELECT city_run_id FROM runs
+               UNION ALL SELECT message_id FROM messages UNION ALL SELECT evidence_id FROM evidence
+               UNION ALL SELECT action_id FROM actions) AS known""").fetchall()}
+    return own, hidden, others - hidden_prefixes - own_prefixes
 
 
 def hide_foreign_accounts(db, viewer, shown):
-    """The last step for everything an officer gets: no text may name another bank's account in full."""
+    """The last step for everything an officer gets: no text may name another bank's account in full.
+    An id that we know nothing about stays hidden too."""
     if is_admin(viewer):
         return shown
-    readable = readable_ids(db, viewer)
+    own, hidden, others = known_ids(db, viewer)
+    # Accounts that do not look like an ID, such as a short one. The longest comes first, so none is cut.
+    unusual = sorted((re.escape(account) for account in hidden if not ID.fullmatch(account)), key=len, reverse=True)
+    unusual_id = re.compile(rf"(?<![A-Z0-9])(?:{'|'.join(unusual)})(?![A-Z0-9])", re.I)
 
     def hide(value):
         if isinstance(value, dict):
@@ -111,8 +134,10 @@ def hide_foreign_accounts(db, viewer, shown):
         if isinstance(value, list):
             return [hide(part) for part in value]
         if isinstance(value, str):
-            return re.sub(r"\b([A-Z]{1,3})-\d{3,}\b", lambda found: found.group()
-                          if found[1].upper() in readable else mask(found.group()), value, flags=re.I)
+            if unusual:
+                value = unusual_id.sub(lambda found: mask(found.group()), value)
+            return ID.sub(lambda found: found.group() if found.group().upper() in own or found[1].upper() in others
+                          else mask(found.group()), value)
         return value
     return hide(shown)
 
