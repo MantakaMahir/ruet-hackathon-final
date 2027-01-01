@@ -222,7 +222,7 @@ flowchart LR
 | **FastAPI** | Small, strict about input, and good at many lookups at the same time | We wrote the sign-in ourselves and tested it |
 | **PostgreSQL**, also for the job list | An event and its job are saved together or not at all, with no extra system | The worker looks for jobs 5 times a second |
 | **Two programs on one server** | The city waits only 5 seconds for an answer, and AI can take longer | If the whole server stops, we stop until it is back |
-| **One worker, many cases at once** | Two workers could freeze the same money twice | One worker is our limit. We have not measured that limit |
+| **One worker, many cases at once** | Two workers could freeze the same money twice | One worker is our limit. We measured receiving events (about 100 a second), not the worker |
 | **Next.js and React, built into plain files** | Smooth pages, and no second server to run | A build step before each deployment |
 
 ### When things go wrong
@@ -347,8 +347,8 @@ Answer in one breath, under 40 words. First the answer, then the reason. Then st
 20. **Why no Kafka or Redis?** PostgreSQL saves the event and its job in one step. A second system is one more thing that can lose data.
 21. **The bank did not answer your freeze. Was the money frozen?** We don't know, so we count it as frozen, look in the bank's own list, and ask again only if it is not there.
 22. **Your worker dies right after sending a freeze?** We saved the request before sending it. After the restart it counts as "unknown" and we look it up first.
-23. **Your whole server burns down?** Then we are off until a new one is set up. Restoring a backup took 5 seconds in a test. The server makes one every hour. They still lie on the same server, so we copy one away by hand. That is a gap.
-24. **Can you handle 10,000 messages a minute?** We have not measured that. One worker is our limit. The next step is several workers, with each run given to only one of them.
+23. **Your whole server burns down?** Then we are off until a new one is set up. We tried it on an empty machine with our own instructions, and the last backup was back in under a second. The server makes one every hour, but on the same server. We copy it away by hand, and that is a gap.
+24. **Can you handle 10,000 messages a minute?** Receiving them: we measured about 100 a second, each saved once, on a copy as big as our server. Working on them: no, one worker is our limit, and we have not measured it. The next step is several workers, with each run given to only one of them.
 25. **What if the AI company is down all night?** Code goes on alone. It finds amounts and ids, traces the money and uses fixed replies. It does not freeze for good from a story that no AI has read.
 26. **Can one bank see another bank's customers?** No. The server removes it before it sends the page. A hidden case looks exactly like one that does not exist.
 27. **What is the weakest point of your security?** There is no second sign-in step, and nobody outside our team has tested it. We would do both before real use.

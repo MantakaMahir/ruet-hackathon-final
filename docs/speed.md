@@ -43,8 +43,22 @@ None of these is built.
 
 Number 2 is the best one to start with: some gain, and little that can go wrong.
 
+## Many events at once
+
+Measured on 1 January at 12:47, on an empty Ubuntu machine on our own computer with 3 processors and 5.7 GB, like our server, and with a copy of the live data (157 cases). Everything went through nginx, while 20 officers loaded the case list again and again. The worker was on, but the events were empty ones without a case.
+
+| Events at the same moment | Events | A second | Middle | 99% under | Slowest | Saved |
+| --- | --- | --- | --- | --- | --- | --- |
+| 5 | 500 | 90 | 41 ms | 426 ms | 495 ms | 500 of 500 |
+| 20 | 1,000 | 103 | 153 ms | 517 ms | 547 ms | 1,000 of 1,000 |
+| 100 | 3,000 | 66 | 1,004 ms | 6,006 ms | 6,612 ms | 3,000 of 3,000 |
+
+The city waits 5 seconds for an answer. So 20 at the same moment are easy. At 100 none is lost, but a few answers come too late, and the city would send those events again. A copy is ignored. A full practice problem sends about 75 events in 11 minutes.
+
+In the last row the officers were not signed in, so their pages were not measured there.
+
 ## Not measured
 
-- Many messages at the same time
+- How many cases the one worker can do at the same time
 - Time and cost on the Evaluator
 - Cases over many accounts, or with a rule change
