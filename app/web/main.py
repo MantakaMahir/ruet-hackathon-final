@@ -227,8 +227,10 @@ def sureness(confidence):
     """The bars in docs/decision.md, section 2, in plain words."""
     if confidence is None:
         return "Not scored yet"
-    if confidence >= 65:
+    if confidence >= 80:
         return "Strong signs of theft"
+    if confidence >= 65:
+        return "Enough signs to freeze, not certain"
     if confidence >= 50:
         return "Likely theft, not certain"
     if confidence >= 30:
