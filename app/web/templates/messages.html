@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "parts.html" import sample_tag %}
 {% block title %}Messages{% endblock %}
 {% block live %}data-live{% endblock %}
 {% block main %}
@@ -7,18 +8,23 @@
   <p class="lead">Every message from {{ viewer.bank + ' customers' if viewer.role == 'OFFICER' else 'customers of all banks' }} and our reply, also when no case was opened.</p>
 </div>
 {% for message in messages %}
-<article class="message card">
-  <p class="muted">{{ message.at or '--:--' }}, {{ message.bank or 'bank not known' }}
-    {% if message.run_key == 'SAMPLE' %}<span class="tag sample">SAMPLE DATA</span>{% endif %}</p>
-  <blockquote dir="auto">{{ message.text }}</blockquote>
-  {% if message.reply %}
-  <p class="reply-label">Our reply{% if message.reply_status %} ({{ message.reply_status | words | lower }}){% endif %}</p>
-  <p class="text" dir="auto">{{ message.reply }}</p>
-  {% else %}<p class="empty">{{ message.reply_status | words if message.reply_status else 'No reply yet' }}.</p>{% endif %}
+<article class="card">
+  <p class="muted"><strong class="step-time">{{ message.at or '--:--' }}</strong> {{ message.bank or 'Bank not known' }} customer {{ sample_tag(message.run_key) }}</p>
+  <div class="talk">
+    <div>
+      <h2>Customer</h2>
+      <blockquote dir="auto">{{ message.text }}</blockquote>
+    </div>
+    <div>
+      <h2>Our reply{% if message.reply and message.reply_status %} <span class="muted">({{ message.reply_status | words | lower }})</span>{% endif %}</h2>
+      {% if message.reply %}<p class="text" dir="auto">{{ message.reply }}</p>
+      {% else %}<p class="muted">{{ message.reply_status | words if message.reply_status else 'No reply yet' }}.</p>{% endif %}
+    </div>
+  </div>
   <dl class="facts">
+    <div><dt>Case</dt><dd>{% if message.case_id %}<a href="/cases/{{ message.run_key | urlencode }}/{{ message.case_id | urlencode }}">{{ message.case_id }}</a>{% else %}No case{% endif %}</dd></div>
     {% if message.reason %}<div><dt>Why</dt><dd>{{ message.reason }}</dd></div>{% endif %}
     {% if message.sources %}<div><dt>Sources</dt><dd>{{ message.sources | join(', ') }}</dd></div>{% endif %}
-    <div><dt>Case</dt><dd>{% if message.case_id %}<a href="/cases/{{ message.run_key | urlencode }}/{{ message.case_id | urlencode }}">{{ message.case_id }}</a>{% else %}No case{% endif %}</dd></div>
     <div><dt>AI cost</dt><dd>{{ message.llm_cost_usd | usd }}</dd></div>
   </dl>
 </article>
