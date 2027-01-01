@@ -53,10 +53,14 @@ async def read_new_message(run: RunState, job: dict) -> None:
 
 
 async def read_text(run: RunState, message: dict, accounts: list[str]) -> MessageRead:
-    """What the message says, in fixed fields. Read once: a restart uses the saved answer."""
-    if message["read_result"]:
-        return MessageRead.model_validate(message["read_result"]["read"])
+    """What the message says, in fixed fields. Read once: a restart uses the saved answer.
+    An answer we made without the AI, while it was down, is replaced as soon as the AI works again."""
+    saved = message["read_result"]
+    if saved and not saved["without_ai"]:
+        return MessageRead.model_validate(saved["read"])
     step = await ai.read_message(message["text"], message["transfer_ref"], accounts)
+    if saved and step.used_fallback:
+        return MessageRead.model_validate(saved["read"])
     save_usage(run.key, step.usage, message_id=message["message_id"])
     read = step.data
     saved = {"read": read.model_dump(), "problems": step.problems, "without_ai": step.used_fallback,

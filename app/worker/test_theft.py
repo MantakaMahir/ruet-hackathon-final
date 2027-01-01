@@ -114,7 +114,7 @@ def test_the_ai_reads_how_it_happened_together_with_the_first_message(two_writer
 
     async def read_message(text):
         seen.append(text)
-        return SimpleNamespace(data=SimpleNamespace(model_dump=lambda: {}), usage=[])
+        return SimpleNamespace(data=SimpleNamespace(model_dump=lambda: {}), usage=[], used_fallback=False)
 
     monkeypatch.setattr(caller.ai, "read_message", read_message)
     monkeypatch.setattr(caller, "save_usage", lambda *_: None)
