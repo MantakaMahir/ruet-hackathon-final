@@ -327,10 +327,12 @@ PHONE_LINE = re.compile(r"hot ?line|help ?line|call cent(?:er|re)|customer care|
 # A victim who was made to install an app or open a link is still at risk, so the closing text must say what to do.
 APP_OR_LINK = re.compile(clean(r"\b(?:apps?|apk|links?|install\w*|download\w*|anydesk|teamviewer)\b|অ্যাপ|লিংক|লিঙ্ক|ইনস্টল|ডাউনলোড"))
 # A closed case reads no answer, so its text must not ask for one.
-REQUESTS = re.compile(clean(r"\?|please (?:send|share|give|provide|upload|submit|show|tell)\b|\b(?:janan|pathan|dekhan|diben|(?<!\d )din)\b"
-                        r"|(?:জানান|পাঠান|দেখান|দিবেন|দেবেন|(?<!\d )দিন)(?![\u0980-\u09FF])"))
-# Frozen money is still in the account that received it. Nobody gets it back from us.
-BACK = re.compile(clean(r"\b(?:returned|refunded|is safe|are safe|nirapod|ferot)\b|ফেরত|নিরাপদ"))
+REQUESTS = re.compile(clean(r"\?|please (?:send|share|give|provide|upload|submit|show|tell)\b|\b(?:janan|pathan|dekhan|diben|(?<!\d )(?<!muche )din)\b"
+                        r"|(?:জানান|পাঠান|দেখান|দিবেন|দেবেন|(?<!\d )(?<!মুছে )দিন)(?![\u0980-\u09FF])"))
+# Frozen money is still in the account that received it. Nobody gets it back from us, and we promise nothing.
+BACK = re.compile(clean(r"\b(?:returned|refunded|is safe|are safe|will (?:get|receive)|nirapod|ferot|peye jaben|(?:fire|phire) paben)\b"
+                        r"|ফেরত|নিরাপদ|পেয়ে যাবেন|ফিরে পাবেন"))
+ACCOUNT = re.compile(clean(r"account|অ্যাকাউন্ট|একাউন্ট"))
 CALM = re.compile(clean(r"\b(?:don't|do not) (?:worry|panic)\b|\bchinta (?:korben na|koren na|nai)\b|চিন্তা (?:করবেন না|নেই)"))
 
 
@@ -374,7 +376,9 @@ def reply_problems(text: str, language: str, facts, caller_text: str = "") -> li
         problems.append("The case is closed, so the reply must not ask the caller for anything")
     if isinstance(facts, dict) and facts.get("outcome") and any(
             BACK.search(part) and not NEGATION.search(CALM.sub("", part)) for part in re.split(r"[.!?।\n]", clean(text).lower().replace("’", "'"))):
-        problems.append("The reply says that the money is back or safe, but it is only frozen")
+        problems.append("The reply says that the money is or will be back or safe, but it is only frozen")
+    if isinstance(facts, dict) and facts.get("frozen_where") and not ACCOUNT.search(clean(text).lower()):
+        problems.append("The reply does not say in which account the money is frozen (frozen_where)")
     if isinstance(facts, dict) and facts.get("next_step") and not APP_OR_LINK.search(clean(text).lower()):
         problems.append("The reply leaves out the next_step about the app or link")
     return problems + invented_details(text, facts)

@@ -355,12 +355,17 @@ def test_closing_text_gives_a_safe_next_step_about_an_app_or_link(words):
 
 @pytest.mark.parametrize("text, language, passes", [
     ("Your 6,000 Tk was returned and is safe.", "ENGLISH", False), ("Apnar 6,000 Tk nirapod ache.", "BANGLISH", False),
-    ("আপনার ৬,০০০ টাকা ফেরত এসেছে।", "BANGLA", False), ("6,000 Tk is frozen. It is not returned yet.", "ENGLISH", True)])
+    ("আপনার ৬,০০০ টাকা ফেরত এসেছে।", "BANGLA", False), ("You will get your 6,000 Tk back tomorrow.", "ENGLISH", False),
+    ("App ta muche din.", "BANGLISH", True), ("অ্যাপটি মুছে দিন।", "BANGLA", True), ("6,000 Tk is frozen. It is not returned yet.", "ENGLISH", True)])
 def test_frozen_money_is_never_called_back_or_safe(text, language, passes):
     assert (checks.reply_problems(text, language, {"outcome": "RECOVERED", "frozen_amount": 6000}) == []) is passes
 
 
 def test_a_caller_hears_whose_account_holds_the_frozen_money():
+    facts = {"outcome": "PARTIAL", "frozen_amount": 6000, "frozen_where": "in the account that received the money"}
+    assert any("which account" in problem for problem in checks.reply_problems("Apnar 6,000 Tk freeze kora hoyeche.", "BANGLISH", facts))
+    for language in ("ENGLISH", "BANGLISH", "BANGLA"):
+        assert checks.reply_problems(checks.fixed_reply(language, facts, True), language, facts) == []
     assert "in the account that received it" in checks.fixed_reply("ENGLISH", {"outcome": "PARTIAL", "frozen_amount": 6000}, True)
     assert "in your account" in checks.fixed_reply("ENGLISH", {"outcome": "RELEASE_REFUSED", "frozen_amount": 6000}, True)
 
