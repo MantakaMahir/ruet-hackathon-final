@@ -37,7 +37,7 @@ In those problems, every account we froze scored 65 to 90. The one receiver we b
 
 | Before | After | Result |
 | --- | --- | --- |
-| A real payment and a good lie could freeze an honest person's money for good | The bank's records must also show a warning sign on that account | The liar test now stops at 64, so no permanent freeze. Still 12 of 12 sample cases |
+| A real payment and a good lie could freeze an honest person's money for good | The bank's records must also show a warning sign on that account | The liar test now stops at 64, so no permanent freeze, unless the payment is over 3 times the receiver's normal month (see below). Still 12 of 12 sample cases |
 | Only money sent on within 10 minutes counted | Within an hour counts too | Automatic test |
 | A long history lowered the score of an account that sent stolen money on | It no longer does | Automatic test |
 
