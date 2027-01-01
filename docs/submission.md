@@ -28,7 +28,7 @@ Nothing else is needed. After a start, the worker continues its unfinished work 
 
 | Task | Status | How to check it |
 | --- | --- | --- |
-| Linked cases | Built and tested with our sample cases S-1 and S-3. In practice problems 1 to 8 no two victims' money reached the same account, so there it shows nothing | Open a case whose money reached the same account as another victim's. "Linked cases" names the other one |
+| Linked cases | Built and tested with our sample cases S-1 and S-3. In practice problems 1 to 8 no two victims' money reached the same account, so there it shows nothing. [This picture](images/linked-cases.png) shows sample data, not a real run: a NEON officer opens the case of a BCB customer and sees the link to the other victim, S-3 | Open a case whose money reached the same account as another victim's. "Linked cases" names the other one |
 | Money map | Built | Open a theft case and click **Money path**: each move, bank by bank. **Freezes**, next to it, shows what was frozen |
 | Officer corrections | Built. Only decisions made after 10:50 on 1 January have the form | As an officer of the bank that holds the account, open a case, go to a "Freeze" step and click **Is this decision wrong?** Choose, write why, save. Play the same problem again: the new decision shows who corrected it, when and why, and its points change by 15 |
 | Private logs | Built. An automatic test sends phone numbers through both programs and finds none in the log (`app/test_private_logs.py`) | Search the logs of both services for the victim's phone number: `sudo journalctl -u golden-hour-web -u golden-hour-worker \| grep "<number>"`. It should find nothing |
