@@ -6,6 +6,7 @@ import pytest
 
 from app.city.client import CityClient
 from app.db.connection import load_env
+from app.worker.actions import get_action, take_over
 from app.worker.database import run_sql, the_row
 from app.worker.results import save_freeze_result
 from app.worker.run_state import RunState
@@ -29,5 +30,18 @@ def test_a_freeze_found_in_the_banks_list_names_what_it_is(action_id, result, wo
                   "ready_at": now, "body": {"basis": "NB-M1", "evidence": []}}
         save_freeze_result(RunState(KEY, cast(CityClient, None)), "K-1", action, result)
         assert the_row("SELECT reason FROM steps WHERE run_key = %s", KEY)["reason"] == words
+    finally:
+        run_sql("DELETE FROM runs WHERE run_key = %s", KEY)
+
+
+def test_a_solved_failure_keeps_its_error_for_the_admin():
+    run_sql("DELETE FROM runs WHERE run_key = %s", KEY)
+    run_sql("INSERT INTO runs (run_key) VALUES (%s)", KEY)
+    try:
+        run_sql("INSERT INTO actions (key, run_key, case_id, type, status, error)"
+                " VALUES ('test-solved', %s, 'K-1', 'REQUEST_FREEZE', 'UNKNOWN', 'NO_ANSWER')", KEY)
+        take_over({"key": "test-solved"}, {"action_id": "A-1", "ready_at": datetime.now(UTC).isoformat(), "result": {"status": "ACCEPTED"}})
+        saved = get_action("test-solved")
+        assert (saved["status"], saved["error"]) == ("DONE", "NO_ANSWER")
     finally:
         run_sql("DELETE FROM runs WHERE run_key = %s", KEY)

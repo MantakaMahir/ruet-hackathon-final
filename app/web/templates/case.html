@@ -107,7 +107,7 @@
         <p class="step-time">{{ step.at or '--:--' }}</p>
         <div>
           <h3>{{ step.title }}</h3>
-          {% if step.result %}<p class="result"><strong>{{ 'Did not work' if step.ok is false else 'Result' if step.ok else 'Waiting' }}:</strong> {{ step.result }}</p>{% endif %}
+          {% if step.result %}<p class="result"><strong>{{ 'Refused or failed' if step.ok is false else 'Result' if step.ok else 'Waiting' }}:</strong> {{ step.result }}</p>{% endif %}
           {% if step.reason %}<p class="reason">{{ step.reason }}</p>{% endif %}
           {% if step.unsure_about %}<p class="step-unsure"><strong>Unsure about:</strong> {{ step.unsure_about }}</p>{% endif %}
           {% if step.document_id or step.evidence or step.confidence is not none %}

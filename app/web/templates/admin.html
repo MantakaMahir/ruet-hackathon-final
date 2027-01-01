@@ -19,7 +19,7 @@
 {% macro activity_rows(steps) %}
 <ul class="activity card">
   {% for step in steps %}
-  <li><span class="step-time">{{ step.at or '--:--' }}</span><span><strong>{{ step.title }}</strong> <span class="muted">{{ step.bank or 'No bank' }}, {{ step.case_id }}</span>{% if step.ok is false %} <span class="status suspended">Did not work</span>{% endif %}</span></li>
+  <li><span class="step-time">{{ step.at or '--:--' }}</span><span><strong>{{ step.title }}</strong> <span class="muted">{{ step.bank or 'No bank' }}, {{ step.case_id }}</span>{% if step.ok is false %} <span class="status suspended">Refused or failed</span>{% endif %}</span></li>
   {% endfor %}
 </ul>
 {% endmacro %}

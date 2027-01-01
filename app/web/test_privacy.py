@@ -215,6 +215,16 @@ def add_case(case_id, bank, *hops):
                                     stolen_amount=700))
 
 
+def test_the_admin_sees_a_solved_failure_and_words_instead_of_codes():
+    with connect() as db:
+        insert(db, "actions", dict(key="TEST-solved", run_key=RUN, case_id="K-1", type="REQUEST_FREEZE", status="DONE",
+                                   error="BANK_TIMEOUT"))
+        insert(db, "steps", dict(run_key=RUN, case_id="K-1", bank="TEST-A", title="Caller's answer: HOW_IT_HAPPENED"))
+    shown = page_data.admin_overview()
+    assert [f["next"] for f in shown["failures"] if "BANK_TIMEOUT" in f["what"]] == ["Solved on a later try"]
+    assert shown["activity"][0]["title"] == "Caller's answer: how it happened"
+
+
 def links(who):
     case = page_data.get_case(who, RUN, "K-1")
     marked = {row["case_id"] for row in page_data.list_cases(who) if row["run_key"] == RUN and row["linked"]}

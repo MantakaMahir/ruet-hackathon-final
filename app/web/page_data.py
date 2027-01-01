@@ -491,6 +491,7 @@ def list_messages(viewer):
 NEXT_STEP = {
     "UNKNOWN": "Checking before retry",
     "FAILED": "Stopped. The rest of the case continues",
+    "WAITING": "Solved: the bank has our request now",
     "DONE": "Solved on a later try",
 }
 
@@ -557,7 +558,7 @@ def admin_overview():
     return {
         "banks": banks,
         "users": users,
-        "activity": [{**step, "at": clock(step["at"])} for step in activity],
+        "activity": [{**step, "title": plain(step["title"]), "at": clock(step["at"])} for step in activity],
         "failures": failures,
         "llm_cost_usd_total": float(total["total"] if total else 0),
     }
