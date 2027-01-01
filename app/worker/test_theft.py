@@ -21,12 +21,13 @@ RULE = SimpleNamespace(ready=True, missing_evidence=[], needed_evidence=["TRACE"
 LAST = {"transfer_ref": "TX-1"}
 
 
-@pytest.mark.parametrize("last, certain, evidence, confirmed", [
-    (LAST, set(), {"TRACE": "TX-1"}, False),                            # only the caller's word: let it end
-    (LAST, {"NB-1"}, {"TRACE": "TX-1"}, True),                          # our own decision is FREEZE
-    (LAST, set(), {"TRACE": "TX-1", "POLICE_REPORT": "F-1"}, True),     # a police report fits the records
+@pytest.mark.parametrize("last, certain, backed, evidence, confirmed", [
+    (LAST, set(), {"NB-1"}, {"TRACE": "TX-1"}, False),                           # only the caller's word: let it end
+    (LAST, {"NB-1"}, set(), {"TRACE": "TX-1"}, True),                            # our own decision is FREEZE
+    (LAST, set(), {"NB-1"}, {"TRACE": "TX-1", "POLICE_REPORT": "F-1"}, True),    # a police report, and a warning sign
+    (LAST, set(), set(), {"TRACE": "TX-1", "POLICE_REPORT": "F-1"}, False),      # anybody can make such a file
 ])
-def test_a_temporary_freeze_is_only_confirmed_with_proof(monkeypatch, last, certain, evidence, confirmed):
+def test_a_temporary_freeze_is_only_confirmed_with_proof(monkeypatch, last, certain, backed, evidence, confirmed):
     sent, asked = [], []
 
     async def ask_city(run, case_id, intent, body):
@@ -41,7 +42,7 @@ def test_a_temporary_freeze_is_only_confirmed_with_proof(monkeypatch, last, cert
                        "ask_city": ask_city, "ask_caller": ask_caller}.items():
         monkeypatch.setattr(theft, name, fake)
     run = SimpleNamespace(key="r", cards=lambda: [], documents=[], row=lambda: {})
-    asyncio.run(theft.confirm_temporary(cast(RunState, run), "K-1", certain))
+    asyncio.run(theft.confirm_temporary(cast(RunState, run), "K-1", certain, backed))
     assert (sent == ["CONFIRM_FREEZE"]) == confirmed
     assert (asked == ["POLICE_REPORT"]) != confirmed
 
@@ -71,7 +72,7 @@ def test_a_file_that_cannot_be_downloaded_does_not_stop_the_case(monkeypatch):
 def test_a_frozen_account_outside_the_trail_does_not_stop_the_case(monkeypatch):
     monkeypatch.setattr(theft, "all_rows", lambda *_: [FREEZE])
     monkeypatch.setattr(theft, "one", lambda *_: None)
-    asyncio.run(theft.confirm_temporary(cast(RunState, SimpleNamespace(key="r")), "K-1", {"NB-1"}))
+    asyncio.run(theft.confirm_temporary(cast(RunState, SimpleNamespace(key="r")), "K-1", {"NB-1"}, set()))
 
 
 @pytest.fixture

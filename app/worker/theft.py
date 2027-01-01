@@ -95,6 +95,7 @@ async def advance(run: RunState, case: dict) -> float | None:
 
     best, unclear = 0, []
     certain: set[str] = set()
+    backed: set[str] = set()  # accounts where a police report may complete what the records already show
     for account_id, (facts, account_score) in facts_on_the_trail(run, case_id, trace, seen).items():
         account, rows = seen[account_id]
         arrived = [hop for hop in trace.hops if hop["to_account"] == account_id and hop["case_id"] == case_id]
@@ -106,6 +107,8 @@ async def advance(run: RunState, case: dict) -> float | None:
         record_account(run, case_id, account, facts, account_score, choice, here, small, [hop["transfer_ref"] for hop in arrived])
         if choice["action"] == "FREEZE":
             certain.add(account_id)
+        if score.warning_signs(facts) and not account_score.capped_by:
+            backed.add(account_id)
         if not small and score.ASK_BAR <= choice["confidence"] < score.FREEZE_BAR and review_can_change(theft, account_score):
             unclear.append((account, rows, account_score, facts, here, arrived))
         else:
@@ -131,7 +134,7 @@ async def advance(run: RunState, case: dict) -> float | None:
         return 0  # look again, now with what they say
     if story not in WHY_NOT:
         if not how or not still_waiting(run, how):  # the answer may show that this is no theft
-            await confirm_temporary(run, case_id, certain)
+            await confirm_temporary(run, case_id, certain, backed)
     elif frozen_total(run.key, case_id):
         record_step(run.key, case_id, "STORY", "The caller's own words are not about a theft", bank=case["victim_bank"],
                     reason=f"{WHY_NOT[story]} We freeze nothing more and confirm nothing. {FREEZE_STAYS}", ok=False,
@@ -321,11 +324,13 @@ async def freeze(run: RunState, case: dict, choice: dict, account: dict, here: i
             await ask_caller(run, case_id, "POLICE_REPORT")
 
 
-async def confirm_temporary(run: RunState, case_id: str, certain: set[str]) -> None:
+async def confirm_temporary(run: RunState, case_id: str, certain: set[str], backed: set[str]) -> None:
     """Make temporary freezes permanent, as soon as we hold what the bank's rule asks for.
 
-    Only if our own decision on the account is FREEZE now, or a police report fits the records. Else the
-    freeze ends by itself: a bank may accept less, but a liar must not lock an honest account for good."""
+    Only if our own decision on the account is FREEZE now, or a police report fits the records and the account is
+    in `backed`: the bank's records show a warning sign on it. Anybody can make a PDF, and it only repeats what the
+    customer knows, so it can clear up the story but never stand alone. Else the freeze ends by itself: a bank may
+    accept less, but a liar must not lock an honest account for good."""
     for frozen in all_rows("SELECT * FROM freezes WHERE run_key = %s AND case_id = %s AND status = ANY(%s)"
                            " AND (kind = 'TEMPORARY' OR status = 'UNDER_REVIEW')", run.key, case_id, list(HOLDING)):
         last = one("SELECT transfer_ref FROM hops WHERE run_key = %s AND case_id = %s AND to_account = %s"
@@ -335,12 +340,14 @@ async def confirm_temporary(run: RunState, case_id: str, certain: set[str]) -> N
         evidence = evidence_for(run.key, case_id, frozen["account_id"], last["transfer_ref"])
         rule = choose_rule(run.cards(), run.documents, city_now(run.row()), frozen["bank"], "CONFIRM",
                            frozen["amount"], evidence, freeze_kind=frozen["kind"])
+        report, sure = "POLICE_REPORT" in evidence, frozen["account_id"] in certain
+        proven = sure or report and frozen["account_id"] in backed
         record_step(run.key, case_id, "RULE", f"Chose the rule to confirm {frozen['freeze_id']}", bank=frozen["bank"],
                     document_id=rule.basis, reason=rule.reason, shared_text=rule.reason, result=rule.shape,
                     evidence=list(evidence.values()), ok=rule.shape != "NOT_ALLOWED",
-                    unsure_about=["Only the caller's police report supports this, and we cannot check that it is genuine"]
-                    if "POLICE_REPORT" in evidence and frozen["account_id"] not in certain else [])
-        proven = frozen["account_id"] in certain or "POLICE_REPORT" in evidence
+                    unsure_about=["We cannot check that the caller's police report is genuine" + (
+                        "" if proven else ", and the bank's records do not support it, so we do not confirm this freeze")]
+                    if report and not sure else [])
         if not proven or "POLICE_REPORT" in rule.missing_evidence:
             await ask_caller(run, case_id, "POLICE_REPORT")
         if not proven:
