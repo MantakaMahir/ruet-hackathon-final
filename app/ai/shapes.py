@@ -11,7 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field
 Language = Literal["BANGLA", "BANGLISH", "ENGLISH", "MIXED"]
 
 Intent = Literal[
-    "REPORT_THEFT", "ASK_RELEASE", "REQUEST_FREEZE_OTHER", "QUESTION", "DISPUTE", "SPAM", "UNCLEAR"
+    "REPORT_THEFT", "ASK_RELEASE", "REQUEST_FREEZE_OTHER", "QUESTION", "DISPUTE", "THANKS", "SPAM", "UNCLEAR"
 ]
 
 StoryType = Literal["UNAUTHORISED", "TRICKED", "GOODS_QUARREL", "WRONG_NUMBER", "NOT_A_LOSS", "UNKNOWN"]

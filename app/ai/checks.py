@@ -284,7 +284,10 @@ def wrong_language(text: str, language: str, caller_text: str) -> bool:
     if language == "MIXED":
         wants_bangla = _mostly_bangla(caller_text)
         return _mostly_bangla(text) != wants_bangla
-    return detect_language(text) != language
+    found = detect_language(text)
+    if language == "BANGLA" and found == "MIXED":  # a Bangla answer may hold English names, such as account types
+        return len(BANGLA_LETTER.findall(text)) * 2 < len(re.findall(r"[A-Za-z]", text))
+    return found != language
 
 
 def reply_problems(text: str, language: str, facts, caller_text: str = "") -> list[str]:

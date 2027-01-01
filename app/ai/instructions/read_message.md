@@ -25,6 +25,7 @@ JSON with `message_text` (what the customer wrote), `transfer_ref` (the transfer
 - `REQUEST_FREEZE_OTHER`: wants someone else's account frozen and reports no loss of their own money.
 - `QUESTION`: asks how something works, or about charges, hours or papers.
 - `DISPUTE`: the customer chose to pay a seller, shop or page, and the goods are late, wrong, bad or not refunded. Also quarrels about a service or a charge. Use this even if the customer is angry or says "cheated" or "fraud".
+- `THANKS`: only a thank-you, a greeting or good news. Nothing is asked and no problem is reported. If the same message also has a problem or a question, choose that instead.
 - `SPAM`: advertising, or nothing to do with the bank.
 - `UNCLEAR`: none of these can be chosen safely.
 
@@ -38,7 +39,7 @@ JSON with `message_text` (what the customer wrote), `transfer_ref` (the transfer
 
 **Late goods are not theft.** "I paid a page for a phone and it has not come yet" is `DISPUTE` with `GOODS_QUARREL`. Choose `REPORT_THEFT` with `TRICKED` for a purchase only if the message gives a fact that shows a trick from the start, such as: the seller blocked the customer right after the payment, the page pretended to be another shop, or the page vanished the same day. Slow delivery, excuses or no reply yet are not such facts.
 
-`missing` lists what we still need before we can find the payment: `TRANSACTION_ID`, `AMOUNT_AND_TIME`, `RECIPIENT`, `PAYMENT_PROOF`, `ONE_TIME_CODE`, `RECENT_ACTIVITY`, `POLICE_REPORT`, `HOW_IT_HAPPENED`, `SOURCE_OF_MONEY`. Asking costs time, so list only what we cannot do without: which payment it was, and what happened. Do not list `POLICE_REPORT`, `RECENT_ACTIVITY` or `ONE_TIME_CODE`. Code asks for those when a rule needs them. For someone who wants a freeze lifted, `SOURCE_OF_MONEY` matters. If `transfer_ref` or a transfer id is given, `TRANSACTION_ID` and `AMOUNT_AND_TIME` are not missing. For a question or spam, leave it empty.
+`missing` lists what we still need before we can find the payment: `TRANSACTION_ID`, `AMOUNT_AND_TIME`, `RECIPIENT`, `PAYMENT_PROOF`, `ONE_TIME_CODE`, `RECENT_ACTIVITY`, `POLICE_REPORT`, `HOW_IT_HAPPENED`, `SOURCE_OF_MONEY`. Asking costs time, so list only what we cannot do without: which payment it was, and what happened. Do not list `POLICE_REPORT`, `RECENT_ACTIVITY` or `ONE_TIME_CODE`. Code asks for those when a rule needs them. For someone who wants a freeze lifted, `SOURCE_OF_MONEY` matters. If `transfer_ref` or a transfer id is given, `TRANSACTION_ID` and `AMOUNT_AND_TIME` are not missing. For a question, thanks or spam, leave it empty.
 
 ## Examples (invented)
 

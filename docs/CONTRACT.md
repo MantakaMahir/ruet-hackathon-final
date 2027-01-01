@@ -126,7 +126,7 @@ Ids above are made-up examples. Sample data shows a "SAMPLE DATA" label.
 ```json
 {
   "language": "BANGLA | BANGLISH | ENGLISH | MIXED",
-  "intent": "REPORT_THEFT | ASK_RELEASE | REQUEST_FREEZE_OTHER | QUESTION | DISPUTE | SPAM | UNCLEAR",
+  "intent": "REPORT_THEFT | ASK_RELEASE | REQUEST_FREEZE_OTHER | QUESTION | DISPUTE | THANKS | SPAM | UNCLEAR",
   "claims": {"amount": 50000, "time_text": "11 tar dike", "transfer_ids": [], "account_ids": [], "receiver_text": null},
   "story_type": "UNAUTHORISED | TRICKED | GOODS_QUARREL | WRONG_NUMBER | NOT_A_LOSS | UNKNOWN",
   "claims_to_be_someone_else": false,

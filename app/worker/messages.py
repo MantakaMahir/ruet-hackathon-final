@@ -20,11 +20,15 @@ from app.worker.run_state import RunState
 
 log = logging.getLogger("worker")
 
-SPAM_REPLY = {
+NO_CASE_REPLY = {"THANKS": {
+    "ENGLISH": "Thank you for your kind message. There is nothing you need to do.",
+    "BANGLISH": "Apnar shundor message er jonno dhonnobad. Apnar kichu korar dorkar nei.",
+    "BANGLA": "আপনার সুন্দর বার্তার জন্য ধন্যবাদ। আপনার কিছু করার দরকার নেই।",
+}, "SPAM": {
     "ENGLISH": "We have your message. This service only helps with bank accounts and payments, so there is nothing for us to do here.",
     "BANGLISH": "Apnar message peyechi. Ei service shudhu bank account ar payment niye shahajjo kore, tai ekhane amader kichu korar nei.",
     "BANGLA": "আপনার বার্তা পেয়েছি। এই সেবা শুধু ব্যাংক অ্যাকাউন্ট আর লেনদেন নিয়ে সাহায্য করে, তাই এখানে আমাদের কিছু করার নেই।",
-}
+}}
 
 
 async def read_new_message(run: RunState, job: dict) -> None:
@@ -33,7 +37,7 @@ async def read_new_message(run: RunState, job: dict) -> None:
     files = asyncio.create_task(read_files(run, message, job["payload"]["attachments"]))
     try:
         read = await read_text(run, message, job["payload"]["accounts"])
-        if read.intent in ("QUESTION", "SPAM"):
+        if read.intent in ("QUESTION", *NO_CASE_REPLY):
             await reply_without_case(run, message, read)
             return
         await files
@@ -77,9 +81,11 @@ async def read_files(run: RunState, message: dict, files: list[dict]) -> None:
 
 
 async def reply_without_case(run: RunState, message: dict, read: MessageRead) -> None:
-    if read.intent == "SPAM":
+    if read.intent in NO_CASE_REPLY:
         language = checks.detect_language(message["text"]) if read.language == "MIXED" else read.language
-        text, reason, sources = SPAM_REPLY.get(language, SPAM_REPLY["ENGLISH"]), "Not about the bank", []
+        replies = NO_CASE_REPLY[read.intent]
+        text, sources = replies.get(language, replies["ENGLISH"]), []
+        reason = "Not about the bank" if read.intent == "SPAM" else "A thank-you or a greeting, so no case is needed"
     else:
         await run.load_rules()
         step = await ai.answer_question(message["text"], read.language, documents_for_answers(run, message["bank"]))

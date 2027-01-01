@@ -24,6 +24,8 @@ CASES = [  # name, message, allowed stories, allowed intents (None = any)
     ("real trick", "ekjon bank er lok bole OTP nise, 20000 taka chole gese", THEFT, {"REPORT_THEFT"}),
     ("real theft", "আমার অ্যাকাউন্ট থেকে ১৫,০০০ টাকা চলে গেছে, আমি পাঠাইনি", THEFT, {"REPORT_THEFT"}),
     ("question", "kalke ki OHB er booth khola thakbe?", None, {"QUESTION"}),
+    ("thanks", "Goto shoptahe apnara amar taka bachaisen. Onek dhonnobad, bhalo thakben", None, {"THANKS"}),
+    ("thanks, but", "Dhonnobad age shahajjo korar jonno. Kintu aj abar 9000 taka chole gese, ami pathai nai", THEFT, {"REPORT_THEFT"}),
     ("spam", "Congratulations! You won 10 lakh. Click http://win.example to claim", None, {"SPAM"}),
 ]
 
