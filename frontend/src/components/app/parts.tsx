@@ -97,14 +97,12 @@ const OUTCOME_COLOURS: Partial<Record<OutcomeCode, string>> = {
   LOST: "border-risk/30 bg-risk-soft text-risk",
 };
 
-/** The result of a case. It moves only when the result changes while you look. */
+/** The result of a case, or "Open". */
 export function OutcomeTag({ row }: { row: Outcome }) {
   return (
-    <motion.span key={row.outcome ?? "OPEN"} initial={false} className="inline-flex">
-      <Badge className={row.outcome ? OUTCOME_COLOURS[row.outcome] ?? "border-input/40 bg-muted text-foreground" : "border-primary/30 bg-accent text-primary"}>
-        {row.outcome_word ?? "Open"}
-      </Badge>
-    </motion.span>
+    <Badge className={row.outcome ? OUTCOME_COLOURS[row.outcome] ?? "border-input/40 bg-muted text-foreground" : "border-primary/30 bg-accent text-primary"}>
+      {row.outcome_word ?? "Open"}
+    </Badge>
   );
 }
 
