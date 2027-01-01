@@ -59,10 +59,9 @@ flowchart TD
     N --> X
 
     W["Watched account moves money"] --> T
-    V["AI review of unclear cases"]:::planned -.-> P
+    V["Strong AI gives a second opinion,<br/>only for a score of 30 to 64"] --> P
     U["Bank changes a rule"] --> K
     Y --> X
-    classDef planned stroke-dasharray: 5 5
 ```
 
 Every new event only wakes the case. The worker then looks at the whole case again from its records and does what is possible now. So late events, or a restart in the middle, do not confuse it.

@@ -88,7 +88,7 @@ Code answers two questions, each from 0 to 100. **Confidence = the lower of the 
 | Write the reply and bank report from facts that code gives | Cheap model |
 | Answer questions from current notices and documents | Cheap model |
 | Turn library documents into rule cards, once, before any run | Strong model |
-| Review cases at 40 to 64, or with conflicting facts. At 65 or more, freeze first and review after | Strong model, 4 lookups at most |
+| Second opinion on an account that scores 30 to 64. Certain freezes are sent first and never wait for it | Strong model. It gets the facts and cannot look things up or act |
 | Gates, points, tracing, amounts, rule choice, every action | Code only |
 
 - The reviewer can move a score by 10 at most, and can never lift a case to 65 or more. It can lower one. Callers' text is passed as marked data, never as instructions.
@@ -169,7 +169,7 @@ A bank sees a case only if its customer is the victim, or its account is on the 
 
 1. Officer corrections [O3]
 2. Money map drawing [O2]. Keep the hops as a table
-3. Strong-model review. Unclear cases stay temporary and marked unsure
+3. Strong-model review. Unclear cases stay temporary and marked unsure. *Not cut: built on 1 January*
 4. Live page updates. Use refresh
 5. Hops 4 and 5
 6. Linked cases page [O1]. Keep the link in the record
