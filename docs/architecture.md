@@ -70,7 +70,7 @@ Every new event only wakes the case. The worker then looks at the whole case aga
 
 | We chose | We rejected | Why | The price we pay |
 | --- | --- | --- | --- |
-| Code decides, AI only reads and writes | One AI that decides everything | From the same facts, code always decides the same, and a message cannot talk it into a freeze. The AI can still misread a message, so unclear stories stop at 64 | Points judge unusual stories less well |
+| Code decides, AI only reads and writes | One AI that decides everything | From the same facts, code always decides the same, and a message cannot talk it into a freeze. The AI can still misread a message, so unclear stories stop at 64. For an unclear account, an AI review may move the result by 10 points, but never up to a permanent freeze | Points judge unusual stories less well |
 | Save the event, work later | Do the work before answering | The city waits only 5 seconds, and AI can be slower | We need a separate worker |
 | Jobs in PostgreSQL | A separate queue, or memory | They survive a restart, with nothing extra to run | The worker checks for jobs 5 times a second |
 | One worker, many cases at once | Several workers | Two workers could freeze the same money twice | One worker is the limit on how much we can handle |
