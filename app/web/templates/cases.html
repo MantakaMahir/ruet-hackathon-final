@@ -38,9 +38,9 @@
             <span class="muted">{{ case.outcome | outcome if case.outcome else 'Still working on it' }}</span>
             {% if case.unsure_reason %}<span class="step-unsure">Unsure: {{ case.unsure_reason }}</span>{% endif %}
           </span>
-          <span class="case-stolen number"><span class="label">Stolen</span>{% if case.stolen_amount %}<strong>{{ case.stolen_amount | taka }}</strong>{% else %}<span class="muted">{{ 'None found' if case.outcome else 'Not known yet' }}</span>{% endif %}</span>
-          <span class="case-frozen number"><span class="label">Frozen</span>{% if case.stolen_amount or case.frozen_amount %}<strong>{{ case.frozen_amount | taka }}</strong>{% else %}<span class="muted">Nothing</span>{% endif %}
-            {% if case.stolen_amount %}{{ frozen_bar(case) }}{% endif %}</span>
+          <span class="case-stolen number"><span class="label">Stolen</span>{% if case.only_reported %}<span class="muted">{{ 'Reported ' ~ case.stolen_amount | taka if case.stolen_amount else 'No amount' }}</span>{% elif case.stolen_amount %}<strong>{{ case.stolen_amount | taka }}</strong>{% else %}<span class="muted">{{ 'None found' if case.outcome else 'Not known yet' }}</span>{% endif %}</span>
+          <span class="case-frozen number"><span class="label">Frozen</span>{% if case.frozen_amount or case.stolen_amount and not case.only_reported %}<strong>{{ case.frozen_amount | taka }}</strong>{% else %}<span class="muted">Nothing</span>{% endif %}
+            {% if case.stolen_amount and not case.only_reported %}{{ frozen_bar(case) }}{% endif %}</span>
           <span class="case-cost number muted"><span class="label">AI cost</span>{{ case.llm_cost_usd | usd }}</span>
         </a>
       </li>

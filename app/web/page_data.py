@@ -163,13 +163,16 @@ def closed(row, field):
 
 def case_summary(row):
     on_path = row["role"] == "ON_PATH"
+    outcome = closed(row, "outcome")
     return {
         "run_key": row["run_key"],
         "run_id": row["run_id"],
         "case_id": row["case_id"],
         "opened_at": clock(row["opened_at"]),
         "status": row["status"],
-        "outcome": closed(row, "outcome"),
+        "outcome": outcome,
+        # Not a theft, or a theft that another case already counts: the amount is what was reported, not a loss.
+        "only_reported": outcome in ("REJECTED", "DUPLICATE"),
         "victim_bank": row["victim_bank"],
         "stolen_amount": row["stolen_amount"],
         "frozen_amount": row["frozen_amount"],
@@ -222,7 +225,7 @@ def get_case(viewer, run_key, case_id):
             steps=case_steps(db, viewer, role, ids),
             hops=[show_hop(viewer, hop) for hop in hops],
             freezes=[show_freeze(viewer, freeze) for freeze in freezes],
-            money_map=money_map(viewer, role, hops, freezes),
+            money_map=None if case["only_reported"] else money_map(viewer, role, hops, freezes),
             linked_cases=linked_cases(db, viewer, ids),
         )
         # Another victim whose case this bank may not open. We say so only if a step above already told the bank.

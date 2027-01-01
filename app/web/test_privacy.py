@@ -257,6 +257,17 @@ def test_a_prepared_result_is_not_shown_before_the_case_closes():
     assert "could not be saved" in page and "PRIVATE-REPLY" in page and open_cases() == 0
 
 
+@pytest.mark.parametrize("outcome", ["REJECTED", "DUPLICATE"])
+def test_a_case_that_is_no_loss_of_its_own_says_reported(outcome):
+    with connect() as db:
+        db.execute("UPDATE cases SET outcome = %s, stolen_amount = 18500 WHERE run_key = %s", [outcome, RUN])
+    client = sign_in("A")
+    for page in (client.get(f"/cases/{RUN}/K-1").text, client.get("/cases").text):
+        assert "Reported" in page and "18,500 Tk" in page
+        assert "<dt>Stolen" not in page and "Not frozen" not in page and "% frozen" not in page
+        assert "at-risk" not in page and "Money map" not in page
+
+
 def test_unrelated_bank_gets_404():
     client = sign_in("D")
     assert client.get(f"/cases/{RUN}/K-1").status_code == 404
