@@ -57,7 +57,7 @@ async def advance(run: RunState, case: dict) -> float | None:
         if await read_answers(run, case_id):
             return 0
         if await same_theft_keys(run, claim["amount"], message["text"]):  # the victim wrote after this caller
-            return await close_case(run, case_id, "DUPLICATE", {"why": "We are already working on this theft."}, False)
+            return await close_case(run, case_id, "DUPLICATE", {"why": "We are already working on this theft."}, [])
         return await ask_for_payment(run, case, match, first["read"])
     with db() as conn:
         for ref in match["refs"]:
@@ -135,9 +135,8 @@ async def advance(run: RunState, case: dict) -> float | None:
     await confirm_temporary(run, case_id, certain)
     save_results(run, case_id)
     run_sql("UPDATE cases SET confidence = %s WHERE run_key = %s AND case_id = %s", best, run.key, case_id)
-    # The closing text may reach every caller of the case, so details are only for a case where all own the account.
-    may_know = all(match["payer"]["account_id"] in row["read_result"]["accounts"] for row in messages)
-    return await close_when_ready(run, case_id, best, story, may_know)
+    told = [row["message_id"] for row in messages if match["payer"]["account_id"] in row["read_result"]["accounts"]]
+    return await close_when_ready(run, case_id, best, story, told)
 
 
 # --- Facts from our own records ---
@@ -171,12 +170,12 @@ async def ask_for_payment(run: RunState, case: dict, match: dict, first: dict) -
                 shared_text="The sender's bank is looking for the payment.", unsure_about=[match["why"]])
     if first["intent"] not in ("REPORT_THEFT", "UNCLEAR"):
         return await close_case(run, case["case_id"], "REJECTED", {"why": WHY_NOT.get(first["story_type"], match["why"])},
-                                not first["claims_to_be_someone_else"])
+                                [] if first["claims_to_be_someone_else"] else None)
     asked = [await ask_caller(run, case["case_id"], info) for info in ("TRANSACTION_ID", "AMOUNT_AND_TIME")]
     if any([still_waiting(run, action) for action in asked]):
         return LOOK_AGAIN_MINUTES * seconds_per_minute(run.row())
     return await close_case(run, case["case_id"], "REJECTED", {"why": match["why"]},
-                            not first["claims_to_be_someone_else"])
+                            [] if first["claims_to_be_someone_else"] else None)
 
 
 # --- Watching ---
@@ -325,7 +324,7 @@ async def renew(run: RunState, case_id: str, frozen: dict, evidence: dict[str, s
 
 # --- Closing ---
 
-async def close_when_ready(run: RunState, case_id: str, best: int, story: str, may_know: bool) -> float | None:
+async def close_when_ready(run: RunState, case_id: str, best: int, story: str, told: list[str]) -> float | None:
     """A case that holds a freeze stays open until the end, because a rule change may need a new confirm."""
     left = minutes_left(run.row())
     # The AI and the city need real seconds, and on a fast clock those are many city minutes.
@@ -356,9 +355,9 @@ async def close_when_ready(run: RunState, case_id: str, best: int, story: str, m
     if confirming:
         close_at = LAST_MOMENT
     if done or left <= close_at:
-        return await close_case(run, case_id, outcome, facts, may_know)
+        return await close_case(run, case_id, outcome, facts, told)
     if left <= prepare_at:
-        await prepare_texts(run, case_id, outcome, facts, may_know)
+        await prepare_texts(run, case_id, outcome, facts, bool(told))
         wait_until = close_at
     else:
         wait_until = max(prepare_at, left - LOOK_AGAIN_MINUTES)

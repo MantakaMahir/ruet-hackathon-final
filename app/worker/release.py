@@ -50,7 +50,8 @@ async def advance(run: RunState, case: dict) -> float | None:
         record_step(run.key, case_id, "NO_FREEZE", "Found no freeze to lift", bank=case["victim_bank"], ok=False,
                     reason="The records show no active freeze on this account.", shared_text="No active freeze was found.",
                     evidence=[account["account_id"] for account, _ in found])
-        return await close_case(run, case_id, "REJECTED", {"why": "We found no active freeze on the account."}, owner)
+        return await close_case(run, case_id, "REJECTED", {"why": "We found no active freeze on the account."},
+                                None if owner else [])
 
     account, rows, freeze = max(frozen, key=lambda item: item[2]["amount"])
     owner = account["account_id"] in message["accounts"]
@@ -93,7 +94,7 @@ async def advance(run: RunState, case: dict) -> float | None:
                 evidence=list(evidence.values()), unsure_about=rule.unsure_about, ok=decision["action"] == "RELEASE")
     if decision["action"] == "REFUSE":
         return await close_case(run, case_id, "RELEASE_REFUSED",
-                                {"frozen_amount": freeze["amount"], "why": decision["reason"]}, identity[0])
+                                {"frozen_amount": freeze["amount"], "why": decision["reason"]}, None if identity[0] else [])
 
     sent = await ask_city(run, case_id, f"release {freeze['freeze_id']}", {
         "type": "RELEASE_FREEZE", "freeze_id": freeze["freeze_id"],

@@ -7,7 +7,7 @@ import pytest
 
 from app.city.client import BankDown
 from app.db.connection import load_env
-from app.worker import caller, files, theft
+from app.worker import caller, closing, files, theft
 from app.worker.database import as_json, run_sql
 from app.worker.run_state import RunState
 
@@ -114,3 +114,29 @@ def test_the_first_message_decides_when_no_owner_wrote(two_writers):
     ("FREEZE", {"is_new": True, "emptied": True}, False), ("ASK_AND_WATCH", {"is_new": True}, False)])
 def test_a_freeze_with_only_a_weak_sign_is_flagged(action, facts, flagged):
     assert bool(theft.weak_sign({"action": action}, facts)) is flagged
+
+
+@pytest.mark.parametrize("told, owner_hears, everybody_hears", [
+    (["VICTIM"], "85,000 Tk frozen", "separate reply"),           # a helper wrote too: the details are for the owner only
+    (["VICTIM", "HELPER"], None, "85,000 Tk frozen"),             # all own the account: one text is enough
+    ([], None, "85,000 Tk frozen")])                              # nobody does: prepare_texts() already left the details out
+def test_only_the_owner_hears_the_result(two_writers, monkeypatch, told, owner_hears, everybody_hears):
+    run_sql("INSERT INTO cases (run_key, case_id, status, message_to_caller) VALUES (%s, 'K-1', 'OPEN', '85,000 Tk frozen')",
+            two_writers)
+    run_sql("UPDATE messages SET read_result = jsonb_set(read_result, '{read,language}', '\"ENGLISH\"') WHERE run_key = %s", two_writers)
+    sent = {}
+
+    async def post(path, body):
+        sent[path] = body.get("message") or body["message_to_caller"]
+
+    async def prepare_texts(*_):
+        pass
+
+    monkeypatch.setattr(closing, "prepare_texts", prepare_texts)
+    monkeypatch.setattr(closing, "record_step", lambda *_, **__: None)
+    monkeypatch.setattr(closing, "city_now", lambda _: None)
+    run = SimpleNamespace(key=two_writers, post=post, row=lambda: {})
+    asyncio.run(closing.close_case(cast(RunState, run), "K-1", "RECOVERED", {"why": ""}, told))
+    assert sent.get("/messages/VICTIM/reply") == owner_hears
+    assert "/messages/HELPER/reply" not in sent
+    assert everybody_hears in sent["/cases/K-1/close"]

@@ -12,6 +12,16 @@ from app.worker.run_state import RunState
 
 log = logging.getLogger("worker")
 
+# For a case with more than one caller. True for all of them, and it gives nothing away.
+OWNER_HAS_THE_RESULT = {
+    "ENGLISH": "We have finished our work on this report. The owner of the account got the result in a separate reply."
+               " We may not give details of an account to anyone else.",
+    "BANGLISH": "Ei report niye amader kaj shesh. Account er malik ke alada reply te fol janano hoyeche."
+                " Onno kauke account er tothyo deya jay na.",
+    "BANGLA": "এই অভিযোগ নিয়ে আমাদের কাজ শেষ। অ্যাকাউন্টের মালিককে আলাদা উত্তরে ফল জানানো হয়েছে।"
+              " অন্য কাউকে অ্যাকাউন্টের তথ্য দেওয়া যায় না।",
+}
+
 
 async def prepare_texts(run: RunState, case_id: str, outcome: str, for_caller: dict, may_know: bool = True) -> None:
     """Write both texts once. write_texts() falls back to fixed texts if the AI is down.
@@ -56,24 +66,48 @@ def case_refs(run_key: str, case_id: str) -> list[str]:
                                            " AND key NOT LIKE '%% %%'", run_key, case_id)]
 
 
-async def close_case(run: RunState, case_id: str, outcome: str, for_caller: dict, may_know: bool = True) -> None:
-    await prepare_texts(run, case_id, outcome, for_caller, may_know)
+async def close_case(run: RunState, case_id: str, outcome: str, for_caller: dict, told: list[str] | None = None) -> None:
+    """told: ids of the messages whose writers may hear the result. None: the writer of the deciding message.
+    Empty: nobody proved that the account is theirs."""
+    if told is None:
+        told = [row["message_id"] for row in all_rows(
+            "SELECT message_id FROM messages WHERE run_key = %s AND case_id = %s AND customer_id = %s",
+            run.key, case_id, deciding_message(run.key, case_id)["customer_id"])]
+    await prepare_texts(run, case_id, outcome, for_caller, bool(told))
     case = the_row("SELECT * FROM cases WHERE run_key = %s AND case_id = %s", run.key, case_id)
+    text = await text_for_everybody(run, case_id, case["message_to_caller"], told)
     evidence = list(dict.fromkeys(item["id"] for item in all_rows(
         "SELECT jsonb_array_elements_text(evidence) AS id FROM steps WHERE run_key = %s AND case_id = %s"
         " AND type <> 'MESSAGE' ORDER BY steps.id", run.key, case_id)))
     try:
         await run.post(f"/cases/{case_id}/close", {
-            "outcome": outcome, "message_to_caller": case["message_to_caller"],
+            "outcome": outcome, "message_to_caller": text,
             "report_to_bank": case["report_to_bank"], "evidence": evidence})
     except CityError as problem:
         if problem.code != "CASE_CLOSED":  # an earlier try worked, but we did not hear the answer
             raise
     with db() as conn:
-        conn.execute("UPDATE cases SET status = 'CLOSED', closed_at = %s, urgent = false WHERE run_key = %s"
-                     " AND case_id = %s", [city_now(run.row()), run.key, case_id])
+        conn.execute("UPDATE cases SET status = 'CLOSED', closed_at = %s, urgent = false, message_to_caller = %s"
+                     " WHERE run_key = %s AND case_id = %s", [city_now(run.row()), text, run.key, case_id])
     record_step(run.key, case_id, "CLOSED", f"Closed as {outcome}", bank=case["victim_bank"], evidence=evidence,
                 confidence=case["confidence"], result=outcome, document_id=None,
                 reason=for_caller["why"],
                 shared_text=f"The case was closed as {outcome}.")
     log.info("case=%s closed outcome=%s", case_id, outcome)
+
+
+async def text_for_everybody(run: RunState, case_id: str, result: str, told: list[str]) -> str:
+    """The closing text. The city does not say if every caller of a case gets it. So if somebody else wrote too,
+    the result goes only to the owner's own messages, and the closing text gives no details."""
+    from app.worker.messages import send_reply  # here, because messages.py needs this file first
+
+    rows = all_rows("SELECT * FROM messages WHERE run_key = %s AND case_id = %s", run.key, case_id)
+    if not told or len(told) == len(rows):
+        return result
+    for row in rows:
+        sent = row["reply_text"] == result and row["reply_status"] in ("SENT", "UNKNOWN")  # before a restart
+        if row["message_id"] in told and not sent:
+            await send_reply(run, row["message_id"], result, "The result, only for the owner of the account", [])
+    message = deciding_message(run.key, case_id)
+    language = message["read_result"]["read"]["language"]
+    return OWNER_HAS_THE_RESULT[checks.detect_language(message["text"]) if language == "MIXED" else language]
