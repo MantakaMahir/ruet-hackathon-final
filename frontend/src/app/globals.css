@@ -1,0 +1,112 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@fontsource-variable/anek-bangla/index.css";
+
+@theme inline {
+  --font-sans: "Anek Bangla Variable", "Noto Sans Bengali", system-ui, sans-serif;
+  --font-heading: var(--font-sans);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  /* What happened to the money. The same four colours on every page, always next to words. */
+  --color-bar: var(--bar);
+  --color-frozen: var(--frozen);
+  --color-frozen-soft: var(--frozen-soft);
+  --color-risk: var(--risk);
+  --color-risk-soft: var(--risk-soft);
+  --color-risk-track: var(--risk-track);
+  --color-unsure: var(--unsure);
+  --color-unsure-soft: var(--unsure-soft);
+  --color-unsure-strong: var(--unsure-strong);
+  --color-good: var(--good);
+  --color-good-soft: var(--good-soft);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
+  --animate-open: open 0.22s var(--ease-out-quint);
+}
+
+:root {
+  --radius: 0.625rem;
+  --background: #f3f6f7;
+  --foreground: #10212a;
+  --card: #ffffff;
+  --card-foreground: #10212a;
+  --popover: #ffffff;
+  --popover-foreground: #10212a;
+  --primary: #0b4a5a;
+  --primary-foreground: #ffffff;
+  --secondary: #e6eff1;
+  --secondary-foreground: #0b4a5a;
+  --muted: #eaeff1;
+  --muted-foreground: #465a64;
+  --accent: #e6eff1;
+  --accent-foreground: #0b4a5a;
+  --destructive: #a11d12;
+  --border: #d5dfe3;
+  --input: #80939c;
+  --ring: #c47f00;
+  --bar: #06303c;
+  --frozen: #0b5f78;
+  --frozen-soft: #e0eff4;
+  --risk: #a11d12;
+  --risk-soft: #fdf0ee;
+  --risk-track: #efbdb7;
+  --unsure: #6d4600;
+  --unsure-soft: #fdf3da;
+  --unsure-strong: #ffd76b;
+  --good: #17633a;
+  --good-soft: #e4f3ea;
+}
+
+@keyframes open {
+  from { opacity: 0; translate: 0 6px; }
+}
+
+@layer base {
+  * { @apply border-border; }
+  html { @apply font-sans; scroll-padding-top: 1rem; accent-color: var(--primary); }
+  body { @apply bg-background text-foreground text-[1.0625rem] leading-relaxed antialiased; }
+  h1 { @apply text-[1.75rem] leading-tight font-semibold tracking-[-0.01em] text-balance max-sm:text-2xl; }
+  h2 { @apply text-xl leading-snug font-semibold; }
+  h3 { @apply text-[1.0625rem] leading-snug font-semibold; }
+  ::selection { background: #bfdde3; color: var(--foreground); }
+  :focus-visible { @apply outline-3 outline-offset-2 outline-ring; }
+  summary { @apply w-fit cursor-pointer font-medium text-primary underline-offset-4 hover:underline; }
+  details::details-content { block-size: 0; overflow: clip; transition: block-size 0.2s var(--ease-out-quint), content-visibility 0.2s allow-discrete; }
+  details[open]::details-content { block-size: auto; }
+  :root { interpolate-size: allow-keywords; }
+}
+
+@utility link {
+  @apply text-primary underline decoration-primary/40 underline-offset-4 hover:decoration-primary hover:decoration-2;
+}
+@utility number {
+  @apply text-right tabular-nums;
+}
+/* Text that people or the AI wrote: keeps its lines, breaks long ids, and gives Bangla room. */
+@utility prose-text {
+  @apply max-w-[75ch] whitespace-pre-wrap leading-[1.7] wrap-anywhere;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after, ::details-content { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
