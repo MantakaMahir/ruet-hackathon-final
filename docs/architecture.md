@@ -105,7 +105,7 @@ A bank sees a case only if its customer was robbed, or the money passed through 
 ## 6. Known limits
 
 - The scores and bars are our own choices. We still have to tune them on the Test Runner.
-- A real payment plus a theft story can reach 65 on the caller's word, so a clever liar could cause a wrong freeze. We release it when the account's owner asks and the records prove the money is honest.
+- A theft story alone can never cause a permanent freeze: the bank's records must show a warning sign on the account. A liar who names a really new account can still pass, so we release a freeze when the owner asks and the records prove the money is honest.
 - A bank that is not connected shows less, so the trail there is marked unsure.
 - Everything runs on one server. If it stops, so do we, until it is back and catches up.
 
