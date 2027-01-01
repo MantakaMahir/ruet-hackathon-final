@@ -6,7 +6,7 @@ Fill this in tonight. The prompts read it, so nobody types it again. Leave UNKNO
 | --- | --- |
 | Team name | UNKNOWN |
 | Stack we already know | UNKNOWN |
-| Hosting | UNKNOWN |
+| Hosting | Our own VPS (Ubuntu 24.04, nginx), always on |
 | Database | UNKNOWN |
 | AI provider and model inside the product | UNKNOWN |
 | Backup AI provider and model | UNKNOWN |
