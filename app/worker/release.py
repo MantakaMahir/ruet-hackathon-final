@@ -148,8 +148,11 @@ async def check_source(run: RunState, account: dict, rows: list[dict], freeze: d
     if reported:
         trace, seen = await follow_money(run)
         refs = {hop["transfer_ref"] for hop in trace.hops if hop["to_account"] == mine}
-        questioned = [row for row in paid_in if row["ref"] in refs]
-        payment = result["payment"] = max(questioned, key=lambda row: row["amount"], default=None)
+        if refs and mine in seen:
+            questioned = [row for row in paid_in if row["ref"] in refs]
+            payment = result["payment"] = max(questioned, key=lambda row: row["amount"], default=None)
+        else:
+            reported = None  # that report was rejected meanwhile, so it says nothing about this account
     if not payment:
         return {**result, "why": "We could not find the payment that was frozen.",
                 "unsure_about": ["Which payment the freeze is about"]}
@@ -164,8 +167,7 @@ async def check_source(run: RunState, account: dict, rows: list[dict], freeze: d
     receivers = dict(zip(paid, await asyncio.gather(*[run.get(f"/accounts/{account_id}") for account_id in paid])))
     innocent = innocent_check(account, add_receiver_details(near, receivers))
     # Regular payments only prove the money of that same sender.
-    paid_by = {row["ref"]: row["from_account"] for row in rows}
-    regular = innocent["regular_sender"] and {paid_by[ref] for ref in innocent["evidence"]} == \
+    regular = innocent["regular_sender"] and {row["from_account"] for row in rows if row["ref"] in innocent["evidence"]} == \
         {row["from_account"] for row in questioned}
     proven = innocent["proven"] or regular
     why, unsure = innocent["explanation"] + ".", innocent["unsure_about"]

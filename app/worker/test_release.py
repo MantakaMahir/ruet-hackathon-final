@@ -90,3 +90,17 @@ def test_only_the_records_can_free_reported_money(monkeypatch, rows, stolen, sig
     source = asyncio.run(release.check_source(Mock(key="k"), account, rows, {"amount": amount}, {"amount": amount}))
     assert source["proven"] is proven
     assert source["payment"]["ref"] == stolen[0]
+
+
+def test_a_report_that_was_rejected_does_not_stop_a_release(monkeypatch):
+    rows = RENT + [payment("T1", 0, 20000, "TENANT")]
+    account = {"account_id": "MINE", "type": "PERSONAL", "opened": "2022-01-01", "view": "FULL", "balance": 20000,
+               "monthly": [{"month": f"2026-{m}", "in": 30000, "out": 29000, "count": 6} for m in (10, 11, 12)]}
+
+    async def follow_money(_):
+        return Mock(hops=[]), {}  # the trace leaves out rejected cases
+
+    monkeypatch.setattr(release, "one", lambda *_: {"case_id": "K-1"})
+    monkeypatch.setattr(release, "follow_money", follow_money)
+    source = asyncio.run(release.check_source(Mock(key="k"), account, rows, {"amount": 20000}, {"amount": None}))
+    assert source["proven"] and source["payment"]["ref"] == "T1"
