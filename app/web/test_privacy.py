@@ -271,6 +271,18 @@ def test_a_bank_on_the_path_is_not_told_about_an_account_it_cannot_see():
     assert page_data.get_case(viewer("TEST-B"), RUN, "K-2")
 
 
+def test_a_failure_is_short_and_has_no_phone_number():
+    error = f"DataError: bad value 01711-111111 {'x' * 200}\nDETAIL: Failing row contains (PRIVATE-MESSAGE)"
+    with connect() as db:
+        insert(db, "jobs", dict(run_key=RUN, case_id="K-1", kind="READ_MESSAGE", last_error=error, due_at_real="2100-01-01"))
+        insert(db, "actions", dict(key=f"{RUN}-1", run_key=RUN, type="ASK_CALLER", status="FAILED", error=error, sent_at="2100-01-01"))
+        insert(db, "events", dict(run_key=RUN, n=1, kind="MESSAGE", error=error, received_at_real="2100-01-01"))
+    found = [failure["what"] for failure in page_data.admin_overview()["failures"] if "bad value" in failure["what"]]
+    assert len(found) == 3
+    for what in found:
+        assert "[phone hidden]" in what and "01711" not in what and "PRIVATE" not in what and len(what) < 150
+
+
 def test_a_prepared_result_is_not_shown_before_the_case_closes():
     def open_cases():
         return next(bank["open_cases"] for bank in page_data.admin_overview()["banks"] if bank["bank"] == "TEST-A")

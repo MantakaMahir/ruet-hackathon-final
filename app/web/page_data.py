@@ -509,6 +509,12 @@ NEXT_STEP = {
 }
 
 
+def short_error(text):
+    """The first line, without phone numbers. A database error quotes the whole row in its other lines."""
+    line = hide_phones(text).partition("\n")[0]
+    return line if len(line) <= 120 else line[:119] + "…"
+
+
 def admin_overview():
     """Activity across all banks. The route lets only the admin call this."""
     with connect() as db:
@@ -545,16 +551,16 @@ def admin_overview():
 
     failures = [{
         "at": clock(a["at"]), "bank": a["bank"], "case_id": a["case_id"],
-        "what": f"{words(a['type'])}: {a['error'] or 'no answer from the bank'}",
+        "what": f"{words(a['type'])}: {short_error(a['error'] or 'no answer from the bank')}",
         "next": NEXT_STEP.get(a["status"], "Trying again"),
     } for a in actions]
     failures += [{
         "at": f"{clock(j['due_at_real'])} real time", "bank": j["bank"], "case_id": j["case_id"],
-        "what": f"{words(j['kind'])}: {j['last_error']}",
+        "what": f"{words(j['kind'])}: {short_error(j['last_error'])}",
         "next": NEXT_STEP.get(j["status"], "Trying again"),
     } for j in jobs]
     failures += [{
-        "at": clock(e["at"]), "bank": None, "case_id": None, "what": f"{words(e['kind'])} event: {e['error']}",
+        "at": clock(e["at"]), "bank": None, "case_id": None, "what": f"{words(e['kind'])} event: {short_error(e['error'])}",
         "next": NEXT_STEP["FAILED"] if e["processed_at_real"] else "Trying again",
     } for e in events]
 
