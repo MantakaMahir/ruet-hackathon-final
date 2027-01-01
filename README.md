@@ -75,6 +75,12 @@ Fill in `.env`. The database address is `postgresql://golden:choose-one@127.0.0.
 .venv/bin/python -m uvicorn app.web.main:app --port 8100
 ```
 
+The pages come from `frontend/`. Build them once with Node.js 22 or newer, before you start the web app. Without this step you see the older, simpler pages:
+
+```bash
+cd frontend && npm ci && npm run build && cd ..          # writes app/web/site/
+```
+
 Open http://localhost:8100 and sign in with the admin from `.env`. To handle real events, also set the `CITY_` and `LLM_` values and start the worker in a second terminal:
 
 ```bash
@@ -91,7 +97,7 @@ They need the database, but not the city or the AI.
 
 ## Built with
 
-Python, FastAPI, Jinja, PostgreSQL 16, httpx, PyMuPDF, nginx, systemd and GitHub Actions.
+Python, FastAPI, PostgreSQL 16, httpx, PyMuPDF, nginx, systemd and GitHub Actions. The pages: Next.js, React, TypeScript, Tailwind CSS, shadcn/ui and Motion. Jinja makes the older pages that we keep as a way back.
 
 **AI coding assistant:** Claude Code.
 

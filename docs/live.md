@@ -35,7 +35,9 @@ sudo journalctl -u golden-hour-worker --since today | grep -E "ERROR|Traceback"
 
 ## Deploy and roll back
 
-Never deploy by hand. A push to `main` that changes `app/`, `tests/` or `requirements.txt` is tested by GitHub and then put on the server.
+Never deploy by hand. A push to `main` that changes `app/`, `frontend/`, `tests/` or `requirements.txt` is tested by GitHub and then put on the server.
+
+GitHub first turns the pages in `frontend/` into plain files in `app/web/site/`. They travel to the server with the rest of the app, so the server needs no Node.js. If they are missing, the deployment stops and the running version stays.
 
 - **The new version does not start:** `deploy/deploy.sh` checks `/health` and goes back to the last version by itself.
 - **It starts, but works badly:** undo the commit and push. The same tests and deploy run again.
@@ -44,6 +46,17 @@ Never deploy by hand. A push to `main` that changes `app/`, `tests/` or `require
 git revert <commit>
 git push
 ```
+
+### Go back to the old pages
+
+The older server-made pages are still in the app. Use them if the new pages have a serious fault. Nothing in the database changes:
+
+```bash
+echo 'OLD_PAGES=1' | sudo tee -a /opt/golden-hour/.env
+sudo systemctl restart golden-hour-web
+```
+
+To show the new pages again, delete that line and restart `golden-hour-web` again. Pages that are open in a browser keep working in both directions.
 
 The deploy script refuses every deploy after 4:00 PM on 1 January. After that we may only restart.
 
@@ -145,6 +158,7 @@ Do this once, when the organisers email the address and key, and only when no te
 | `deploy.sh` on the server is the same as in the repo | Yes |
 | Restart in the middle of a run | A deploy restarted both services during R-4 and R-5. Both runs ended with every event saved and handled |
 | Both services stopped for 2 minutes during a run | Done at 11:02, while R-36 and R-37 were playing. After the start, 8 missed events were fetched within 5 seconds. Both runs ended with every event handled and no account frozen twice |
+| Open browser tabs during a deployment | Tried on our own computer: old pages to new ones, new ones to a next version, and back. Each tab went on, and a half-written form kept its text |
 | Automatic rollback | Done at 10:39 with a version that crashes on purpose. The old version was back after 25 seconds |
 | Backup and restore | The same two commands worked on a local copy, also over existing data. Not tried on the server |
 | Setup of a new server | Written down from the running server. Not tried on an empty one |
