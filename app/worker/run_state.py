@@ -13,6 +13,7 @@ from app.ai import steps as ai
 from app.city.client import CityClient, CityError
 from app.db.connection import Connection
 from app.fraud.trace import TraceResult
+from app.types import Row
 from app.worker.database import all_rows, as_json, db, the_row
 from app.worker.records import save_usage
 
@@ -27,23 +28,23 @@ class RunState:
         self.key = run_key
         self.city = city
         self.city_id = self.row()["city_run_id"]
-        self.documents: list[dict] = []          # this run's documents, with withdrawn_at
-        self.transfers: dict[str, dict] = {}     # ref -> transfer, both sides filled in
+        self.documents: list[Row] = []          # this run's documents, with withdrawn_at
+        self.transfers: dict[str, Row] = {}     # ref -> transfer, both sides filled in
         self.opening = asyncio.Lock()            # one message at a time may open or join a case
         self._loading = asyncio.Lock()
         self.tracing = asyncio.Lock()
-        self.last_trace: tuple[datetime, list[dict], tuple[TraceResult, dict[str, tuple[dict, list[dict]]]]] | None = None
+        self.last_trace: tuple[datetime, list[Row], tuple[TraceResult, dict[str, tuple[Row, list[Row]]]]] | None = None
         # last_trace: when it started, its thefts, the answer of follow_money
-        self.ready: dict[str, tuple[str, dict, list[str]]] = {}  # case -> what close_case() needs, once its texts are written
+        self.ready: dict[str, tuple[str, Row, list[str]]] = {}  # case -> what close_case() needs, once its texts are written
 
-    def row(self) -> dict:
+    def row(self) -> Row:
         """The run as it is in the database now."""
         return the_row("SELECT * FROM runs WHERE run_key = %s", self.key)
 
-    async def get(self, path: str, params: dict | None = None) -> dict:
+    async def get(self, path: str, params: Row | None = None) -> Row:
         return await self.city.get(self.city_id, path, params)
 
-    async def post(self, path: str, body: dict, key: str | None = None) -> dict:
+    async def post(self, path: str, body: Row, key: str | None = None) -> Row:
         return await self.city.post(self.city_id, path, body, key)
 
     async def load_rules(self) -> None:
@@ -68,7 +69,7 @@ class RunState:
                     await self.read_new_document(doc, in_run)
             self.documents = documents
 
-    async def read_new_document(self, doc: dict, known_ids: Iterable[str]) -> int:
+    async def read_new_document(self, doc: Row, known_ids: Iterable[str]) -> int:
         """Turn a document we have never seen into rule cards, for this run only. Returns how many."""
         pdf = None
         if not doc.get("body") and doc.get("attachment"):
@@ -89,11 +90,11 @@ class RunState:
                 save_card(conn, self.key, card)
         return len(rules)
 
-    def cards(self) -> list[dict]:
+    def cards(self) -> list[Row]:
         return [row["card"] for row in all_rows("SELECT card FROM rule_cards WHERE run_key = %s", self.key)]
 
 
-def save_card(conn: Connection, run_key: str, card: dict) -> None:
+def save_card(conn: Connection, run_key: str, card: Row) -> None:
     conn.execute(
         "INSERT INTO rule_cards (run_key, document_id, section, action, issuer, effective, card)"
         " VALUES (%s, %s, %s, %s, %s, %s, %s) ON CONFLICT DO NOTHING",

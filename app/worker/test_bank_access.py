@@ -11,7 +11,7 @@ load_env()
 KEY = "test-bank-access"
 
 
-def look(*banks):
+def look(*banks: str) -> dict[str, str]:
     """One look at the money: it went from the victim's bank A to each of these banks."""
     save_trace(KEY, TraceResult(hops=[{
         "case_id": "K-1", "transfer_ref": f"TX-{bank}", "from_account": "A-1", "from_bank": "A", "to_account": f"{bank}-1",
@@ -19,7 +19,7 @@ def look(*banks):
     return {row["bank"]: row["role"] for row in all_rows("SELECT bank, role FROM case_banks WHERE run_key = %s", KEY)}
 
 
-def test_a_bank_that_is_no_longer_on_the_path_loses_access():
+def test_a_bank_that_is_no_longer_on_the_path_loses_access() -> None:
     run_sql("DELETE FROM runs WHERE run_key = %s", KEY)
     run_sql("INSERT INTO runs (run_key) VALUES (%s)", KEY)
     try:

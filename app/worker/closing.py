@@ -6,6 +6,7 @@ from app.ai import checks
 from app.ai import steps as ai
 from app.city.client import CityError
 from app.fraud.trace import CASH
+from app.types import Row
 from app.web.page_data import mask
 from app.worker.caller import deciding_message
 from app.worker.clock import city_now, minutes_left
@@ -26,7 +27,7 @@ OWNER_HAS_THE_RESULT = {
 }
 
 
-async def prepare_texts(run: RunState, case_id: str, outcome: str, for_caller: dict, may_know: bool = True) -> None:
+async def prepare_texts(run: RunState, case_id: str, outcome: str, for_caller: Row, may_know: bool = True) -> None:
     """Write both texts once. write_texts() falls back to fixed texts if the AI is down.
 
     for_caller   facts worked out by code: amounts, and "why"
@@ -66,7 +67,7 @@ async def prepare_texts(run: RunState, case_id: str, outcome: str, for_caller: d
             "; ".join(texts.problems) or None, run.key, case_id)
 
 
-def report_steps(steps: list[dict], case: dict, came: set[str]) -> dict:
+def report_steps(steps: list[Row], case: Row, came: set[str]) -> Row:
     """What the report may say about the steps. The report goes to the victim's bank, so a step that used another bank's
     records gives only its shared_text. The portal follows the same rule (docs/decision.md, section 5).
 
@@ -95,7 +96,7 @@ def case_refs(run_key: str, case_id: str) -> list[str]:
                                            " AND key NOT LIKE '%% %%'", run_key, case_id)]
 
 
-async def close_case(run: RunState, case_id: str, outcome: str, for_caller: dict, told: list[str] | None = None) -> None:
+async def close_case(run: RunState, case_id: str, outcome: str, for_caller: Row, told: list[str] | None = None) -> None:
     """told: ids of the messages whose writers may hear the result. None: the writer of the deciding message.
     Empty: nobody proved that the account is theirs."""
     if told is None:

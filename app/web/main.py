@@ -9,22 +9,25 @@ import logging
 import os
 import secrets
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 from urllib.parse import quote
 
 import psycopg
 from fastapi import Depends, FastAPI, Form, HTTPException, Request
 from fastapi.exception_handlers import http_exception_handler
-from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.exceptions import HTTPException as AnyHTTPException
+from starlette.middleware.base import RequestResponseEndpoint
 from starlette.middleware.sessions import SessionMiddleware
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from app.db.connection import connect, load_env
+from app.db.connection import Connection, connect, load_env
 from app.db.passwords import check_password, hash_password
 from app.fraud import score
 from app.private_logs import start_logs
+from app.types import Row
 from app.web import corrections, method, page_data, site
 from app.web.events import router as events_router
 
@@ -51,13 +54,13 @@ app = FastAPI(title="Golden Hour", docs_url=None, redoc_url=None, openapi_url=No
 class BodyLimit:
     """Stops reading a request that is too big. FastAPI reads all of it before our code checks a key or a form."""
 
-    def __init__(self, app):
+    def __init__(self, app: ASGIApp) -> None:
         self.app = app
 
-    async def __call__(self, scope, receive, send):
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         size = 0
 
-        async def receive_some():
+        async def receive_some() -> Message:
             nonlocal size
             message = await receive()
             size += len(message.get("body", b""))
@@ -78,7 +81,7 @@ app.include_router(events_router)
 
 
 @app.middleware("http")
-async def safety_headers(request, call_next):
+async def safety_headers(request: Request, call_next: RequestResponseEndpoint) -> Response:
     response = await call_next(request)
     response.headers.setdefault("Content-Security-Policy", site.POLICY)  # a built page brings its own, with script hashes
     response.headers["X-Content-Type-Options"] = "nosniff"
@@ -103,11 +106,11 @@ class NotSignedIn(Exception):
 class NotAllowed(Exception):
     """Signed in, but waiting for approval, or suspended."""
 
-    def __init__(self, viewer):
+    def __init__(self, viewer: Row) -> None:
         self.viewer = viewer
 
 
-def read_viewer(request: Request):
+def read_viewer(request: Request) -> Row | None:
     """The signed-in user, read from the database on every request, or None."""
     token = request.session.get("token")
     if not token:
@@ -125,7 +128,7 @@ def token_hash(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-def start_session(db, request: Request, user_id: int) -> None:
+def start_session(db: Connection, request: Request, user_id: int) -> None:
     request.session.clear()
     request.session["token"] = secrets.token_urlsafe(32)
     db.execute("DELETE FROM sessions WHERE created_at_real < now() - make_interval(hours => %s)", [SESSION_HOURS])
@@ -150,26 +153,26 @@ def is_known(request: Request, email: str) -> bool:
     return hmac.compare_digest(request.cookies.get(f"known_{mark[:12]}", "").encode(), mark.encode())
 
 
-def remember_browser(response, email: str):
+def remember_browser(response: RedirectResponse, email: str) -> RedirectResponse:
     mark = browser_mark(email)
     response.set_cookie(f"known_{mark[:12]}", mark, max_age=KNOWN_DAYS * 24 * 60 * 60, httponly=True, samesite="lax", secure=SECURE)
     return response
 
 
-def too_many_tries(db, ip: str, what: str, limit: int, known: bool = False) -> bool:
+def too_many_tries(db: Connection, ip: str, what: str, limit: int, known: bool = False) -> bool:
     """`what` is an email, 'sign-up', or the mark of a known browser. Nobody else has that mark, so a stranger
     who uses up the tries of an email or of a shared address does not lock out its owner."""
     db.execute("DELETE FROM door_tries WHERE at_real < now() - %s::interval", [WINDOW])
     tries = db.execute("SELECT count(*) FILTER (WHERE ip = %(ip)s) AS from_ip, count(*) FILTER (WHERE what = %(what)s) AS anywhere,"
                        "       count(*) FILTER (WHERE ip = %(ip)s AND what = %(what)s) AS same FROM door_tries",
-                       {"ip": ip, "what": what}).fetchone()
+                       {"ip": ip, "what": what}).fetchone() or {}  # count(*) always gives a row
     if known:
         return tries["anywhere"] >= limit
     return (tries["same"] >= limit or tries["from_ip"] >= TRIES_PER_IP
             or what != "sign-up" and tries["anywhere"] >= TRIES_PER_EMAIL)
 
 
-def signed_in(request: Request):
+def signed_in(request: Request) -> Row:
     viewer = read_viewer(request)
     if viewer is None:
         raise NotSignedIn()
@@ -179,29 +182,29 @@ def signed_in(request: Request):
     return viewer
 
 
-def admin_only(viewer: Annotated[dict, Depends(signed_in)]):
+def admin_only(viewer: Annotated[Row, Depends(signed_in)]) -> Row:
     if not page_data.is_admin(viewer):
         raise HTTPException(404)
     return viewer
 
 
-def officer_only(viewer: Annotated[dict, Depends(signed_in)]):
+def officer_only(viewer: Annotated[Row, Depends(signed_in)]) -> Row:
     if page_data.is_admin(viewer):
         raise HTTPException(404)
     return viewer
 
 
-Viewer = Annotated[dict, Depends(signed_in)]
-Admin = Annotated[dict, Depends(admin_only)]
-Officer = Annotated[dict, Depends(officer_only)]
+Viewer = Annotated[Row, Depends(signed_in)]
+Admin = Annotated[Row, Depends(admin_only)]
+Officer = Annotated[Row, Depends(officer_only)]
 
 
-def csrf_token(request):
+def csrf_token(request: Request) -> str:
     """A random value kept in the signed cookie and repeated in every form."""
     return request.session.setdefault("csrf", secrets.token_urlsafe(24))
 
 
-def check_csrf(request: Request, csrf: Annotated[str, Form()] = ""):
+def check_csrf(request: Request, csrf: Annotated[str, Form()] = "") -> None:
     expected = request.session.get("csrf", "")
     if not expected or not hmac.compare_digest(expected.encode(), csrf.encode()):
         raise HTTPException(403, "This form is out of date. Go back, reload the page and try again.")
@@ -223,7 +226,7 @@ OUTCOMES = {
 }
 
 
-def sureness(confidence):
+def sureness(confidence: int | None) -> str:
     """The bars in docs/decision.md, section 2, in plain words."""
     if confidence is None:
         return "Not scored yet"
@@ -246,7 +249,7 @@ templates.env.filters["outcome"] = lambda code: OUTCOMES.get(code, page_data.wor
 templates.env.filters["sureness"] = sureness
 
 
-def page(request, name, status_code=200, **data):
+def page(request: Request, name: str, status_code: int = 200, **data: Any) -> Response:
     data["viewer"] = getattr(request.state, "viewer", None)
     data["csrf"] = csrf_token(request)
     built = site.page(request, name, status_code, data)  # the new front end, if it was built
@@ -255,23 +258,23 @@ def page(request, name, status_code=200, **data):
     return templates.TemplateResponse(request, name, data, status_code=status_code)
 
 
-def go(path):
+def go(path: str) -> RedirectResponse:
     return RedirectResponse(path, status_code=303)
 
 
 @app.exception_handler(NotSignedIn)
-def ask_to_sign_in(request, error):
+def ask_to_sign_in(request: Request, error: NotSignedIn) -> RedirectResponse:
     return go("/login")
 
 
 @app.exception_handler(NotAllowed)
-def show_waiting(request, error):
+def show_waiting(request: Request, error: NotAllowed) -> Response:
     suspended = error.viewer["bank_status"] == "SUSPENDED"
     return page(request, "waiting.html", 403, user=error.viewer, suspended=suspended)
 
 
 @app.exception_handler(AnyHTTPException)
-async def show_error(request, error):
+async def show_error(request: Request, error: AnyHTTPException) -> Response:
     if request.url.path in MACHINE_PATHS:
         return await http_exception_handler(request, error)
     title, text = {
@@ -283,13 +286,13 @@ async def show_error(request, error):
 
 
 @app.exception_handler(psycopg.DataError)
-def show_bad_input(request, error):
+def show_bad_input(request: Request, error: psycopg.DataError) -> Response:
     """Text that PostgreSQL cannot store, such as a zero byte, or a number that is far too big."""
     return page(request, "error.html", 422, title="That did not work", text="The form or the address has text we cannot use.")
 
 
 @app.exception_handler(psycopg.OperationalError)
-def show_database_down(request, error):
+def show_database_down(request: Request, error: psycopg.OperationalError) -> Response:
     if request.url.path in MACHINE_PATHS:
         return JSONResponse({"ok": False, "database": False}, status_code=503)
     return page(request, "error.html", 503, title="We cannot reach the records right now",
@@ -299,17 +302,17 @@ def show_database_down(request, error):
 # --- Sign-in and sign-up -------------------------------------------------------------------
 
 @app.get("/")
-def home(viewer: Viewer):
+def home(viewer: Viewer) -> Response:
     return go("/admin" if page_data.is_admin(viewer) else "/cases")
 
 
 @app.get("/login")
-def login_form(request: Request):
+def login_form(request: Request) -> Response:
     return page(request, "login.html", errors={}, email="")
 
 
 @app.post("/login", dependencies=CSRF)
-def login(request: Request, email: Annotated[str, Form()] = "", password: Annotated[str, Form()] = ""):
+def login(request: Request, email: Annotated[str, Form()] = "", password: Annotated[str, Form()] = "") -> Response:
     email = email.strip().lower()
     ip, known = caller_ip(request), is_known(request, email)
     what = browser_mark(email) if known else email[:200]
@@ -331,7 +334,7 @@ def login(request: Request, email: Annotated[str, Form()] = "", password: Annota
 
 
 @app.post("/logout", dependencies=CSRF)
-def logout(request: Request):
+def logout(request: Request) -> RedirectResponse:
     """Ends the session on the server too, so a copied cookie is worth nothing."""
     with connect() as db:
         db.execute("DELETE FROM sessions WHERE token_hash = %s", [token_hash(request.session.get("token", ""))])
@@ -339,19 +342,19 @@ def logout(request: Request):
     return go("/login")
 
 
-def bank_codes():
+def bank_codes() -> list[str]:
     with connect() as db:
         return [row["bank"] for row in db.execute("SELECT bank FROM banks ORDER BY bank").fetchall()]
 
 
 @app.get("/signup")
-def signup_form(request: Request):
+def signup_form(request: Request) -> Response:
     return page(request, "signup.html", errors={}, email="", bank="", banks=bank_codes())
 
 
 @app.post("/signup", dependencies=CSRF)
 def signup(request: Request, email: Annotated[str, Form()] = "", password: Annotated[str, Form()] = "",
-           bank: Annotated[str, Form()] = ""):
+           bank: Annotated[str, Form()] = "") -> Response:
     email = email.strip().lower()
     banks = bank_codes()
     errors, user = {}, None
@@ -384,7 +387,7 @@ def signup(request: Request, email: Annotated[str, Form()] = "", password: Annot
 # --- Admin ---------------------------------------------------------------------------------
 
 @app.get("/admin")
-def admin(request: Request, viewer: Admin):
+def admin(request: Request, viewer: Admin) -> Response:
     overview = page_data.admin_overview()
     for bank in overview["banks"]:
         bank["waiting"] = [u for u in overview["users"] if u["bank"] == bank["bank"] and not u["approved"]]
@@ -392,7 +395,7 @@ def admin(request: Request, viewer: Admin):
 
 
 @app.post("/admin/banks/{bank}/approve", dependencies=CSRF)
-def approve_bank(bank: str, viewer: Admin):
+def approve_bank(bank: str, viewer: Admin) -> RedirectResponse:
     """Opens the portal for the bank, and lets nobody new in. The admin approves each officer by name."""
     with connect() as db:
         if db.execute("UPDATE banks SET status = 'APPROVED' WHERE bank = %s", [bank]).rowcount == 0:
@@ -402,7 +405,7 @@ def approve_bank(bank: str, viewer: Admin):
 
 
 @app.post("/admin/banks/{bank}/suspend", dependencies=CSRF)
-def suspend_bank(bank: str, viewer: Admin):
+def suspend_bank(bank: str, viewer: Admin) -> RedirectResponse:
     with connect() as db:
         if db.execute("UPDATE banks SET status = 'SUSPENDED' WHERE bank = %s", [bank]).rowcount == 0:
             raise HTTPException(404)
@@ -411,7 +414,7 @@ def suspend_bank(bank: str, viewer: Admin):
 
 
 @app.post("/admin/users/{user_id}/approve", dependencies=CSRF)
-def approve_user(user_id: int, viewer: Admin):
+def approve_user(user_id: int, viewer: Admin) -> RedirectResponse:
     """Lets in this one person. If their bank is waiting too, the same click approves the bank."""
     with connect() as db:
         officer = db.execute("UPDATE users SET approved = true WHERE id = %s AND role = 'OFFICER' RETURNING bank",
@@ -426,11 +429,12 @@ def approve_user(user_id: int, viewer: Admin):
 # --- Cases, messages and documents ---------------------------------------------------------
 
 @app.get("/cases")
-def cases(request: Request, viewer: Viewer):
+def cases(request: Request, viewer: Viewer) -> Response:
     return page(request, "cases.html", cases=page_data.list_cases(viewer))
 
 
-def case_page(request, viewer, run_key, case_id, status_code=200, **form):
+def case_page(request: Request, viewer: Row, run_key: str, case_id: str, status_code: int = 200,
+              **form: Any) -> Response:
     found = page_data.get_case(viewer, run_key, case_id)
     if found is None:
         raise HTTPException(404)
@@ -439,13 +443,13 @@ def case_page(request, viewer, run_key, case_id, status_code=200, **form):
 
 
 @app.get("/cases/{run_key}/{case_id}")
-def case(request: Request, viewer: Viewer, run_key: str, case_id: str):
+def case(request: Request, viewer: Viewer, run_key: str, case_id: str) -> Response:
     return case_page(request, viewer, run_key, case_id)
 
 
 @app.post("/cases/{run_key}/{case_id}/corrections", dependencies=CSRF)
 def correct(request: Request, viewer: Viewer, run_key: str, case_id: str, account_id: Annotated[str, Form()] = "",
-            verdict: Annotated[str, Form()] = "", why: Annotated[str, Form()] = ""):
+            verdict: Annotated[str, Form()] = "", why: Annotated[str, Form()] = "") -> Response:
     """An officer marks the decision on an account of their own bank as wrong. No case waits for this."""
     why = why.strip()
     if not corrections.may_correct(viewer, run_key, case_id, account_id):
@@ -459,7 +463,7 @@ def correct(request: Request, viewer: Viewer, run_key: str, case_id: str, accoun
 
 
 @app.post("/cases/{run_key}/{case_id}/corrections/{correction_id}/take-back", dependencies=CSRF)
-def take_back_correction(viewer: Viewer, run_key: str, case_id: str, correction_id: int):
+def take_back_correction(viewer: Viewer, run_key: str, case_id: str, correction_id: int) -> RedirectResponse:
     if not corrections.take_back(viewer, run_key, case_id, correction_id):
         raise HTTPException(404)
     log.warning("correction taken back: case=%s correction=%s by user=%s", case_id, correction_id, viewer["id"])
@@ -467,12 +471,12 @@ def take_back_correction(viewer: Viewer, run_key: str, case_id: str, correction_
 
 
 @app.get("/messages")
-def messages(request: Request, viewer: Viewer):
+def messages(request: Request, viewer: Viewer) -> Response:
     return page(request, "messages.html", messages=page_data.list_messages(viewer))
 
 
 @app.get("/documents")
-def documents(request: Request, viewer: Viewer, read: str = ""):
+def documents(request: Request, viewer: Viewer, read: str = "") -> Response:
     """The list, or the text of one document with ?read=ID."""
     document = page_data.get_document(viewer, read) if read else None
     if read and document is None:
@@ -482,7 +486,7 @@ def documents(request: Request, viewer: Viewer, read: str = ""):
 
 
 @app.get("/method")
-def how_we_decide(request: Request, viewer: Viewer):
+def how_we_decide(request: Request, viewer: Viewer) -> Response:
     bars = {"freeze": score.FREEZE_BAR, "temporary": score.TEMPORARY_BAR, "ask": score.ASK_BAR, "no_sign": score.NO_SIGN_CAP,
             "review": score.REVIEW_LIMIT}
     return page(request, "method.html", bars=bars, theft=method.THEFT, account=method.ACCOUNT, design=method.DESIGN,
@@ -491,8 +495,8 @@ def how_we_decide(request: Request, viewer: Viewer):
 
 # --- Notices. Every query names the officer's own bank. ------------------------------------
 
-def notice_errors(title, body):
-    errors = {}
+def notice_errors(title: str, body: str) -> dict[str, str]:
+    errors: dict[str, str] = {}
     if not 1 <= len(title) <= 200:
         errors["title"] = "Write a title of 1 to 200 characters."
     if not 1 <= len(body) <= 5000:
@@ -500,19 +504,19 @@ def notice_errors(title, body):
     return errors
 
 
-def notices_page(request, viewer, status_code=200, **form):
+def notices_page(request: Request, viewer: Row, status_code: int = 200, **form: Any) -> Response:
     shown = {"edit_id": None, "title": "", "body": "", "errors": {}, **form}
     return page(request, "notices.html", status_code, notices=page_data.list_notices(viewer), form=shown)
 
 
 @app.get("/notices")
-def notices(request: Request, viewer: Officer):
+def notices(request: Request, viewer: Officer) -> Response:
     return notices_page(request, viewer)
 
 
 @app.post("/notices", dependencies=CSRF)
 def add_notice(request: Request, viewer: Officer, title: Annotated[str, Form()] = "",
-               body: Annotated[str, Form()] = ""):
+               body: Annotated[str, Form()] = "") -> Response:
     title, body = title.strip(), body.strip()
     errors = notice_errors(title, body)
     if errors:
@@ -524,7 +528,7 @@ def add_notice(request: Request, viewer: Officer, title: Annotated[str, Form()] 
 
 @app.post("/notices/{notice_id}", dependencies=CSRF)
 def change_notice(request: Request, viewer: Officer, notice_id: int, title: Annotated[str, Form()] = "",
-                  body: Annotated[str, Form()] = ""):
+                  body: Annotated[str, Form()] = "") -> Response:
     title, body = title.strip(), body.strip()
     errors = notice_errors(title, body)
     if errors:
@@ -539,7 +543,7 @@ def change_notice(request: Request, viewer: Officer, notice_id: int, title: Anno
 
 
 @app.post("/notices/{notice_id}/delete", dependencies=CSRF)
-def delete_notice(viewer: Officer, notice_id: int):
+def delete_notice(viewer: Officer, notice_id: int) -> RedirectResponse:
     with connect() as db:
         if db.execute("DELETE FROM notices WHERE id = %s AND bank = %s",
                       [notice_id, viewer["bank"]]).rowcount == 0:

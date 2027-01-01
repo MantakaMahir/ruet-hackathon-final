@@ -2,6 +2,7 @@
 from app.ai import checks
 from app.ai import steps as ai
 from app.ai.shapes import FileRead
+from app.types import Row
 from app.worker.actions import ask_city, get_action
 from app.worker.clock import city_now, minutes_left
 from app.worker.database import all_rows, as_json, one, run_sql, the_row
@@ -12,7 +13,7 @@ from app.worker.run_state import RunState
 LATE_ANSWER_MINUTES = 15  # after this we decide without the answer
 
 
-def deciding_message(run_key: str, case_id: str) -> dict:
+def deciding_message(run_key: str, case_id: str) -> Row:
     """The message we believe about what happened: from the owner of the account that lost the money, else the first.
     Without this, a thief's helper who writes first could call the theft a quarrel. Adds "first_id"."""
     rows = all_rows("SELECT * FROM messages WHERE run_key = %s AND case_id = %s ORDER BY at, message_id", run_key, case_id)
@@ -22,7 +23,7 @@ def deciding_message(run_key: str, case_id: str) -> dict:
     return {**chosen, "first_id": rows[0]["message_id"]}
 
 
-async def ask_caller(run: RunState, case_id: str, info: str) -> dict:
+async def ask_caller(run: RunState, case_id: str, info: str) -> Row:
     """Ask the caller whose message decides. The city asks the first caller unless we name another one."""
     message = deciding_message(run.key, case_id)
     if message["message_id"] == message["first_id"]:
@@ -31,7 +32,7 @@ async def ask_caller(run: RunState, case_id: str, info: str) -> dict:
                           {"type": "ASK_CALLER", "info": info, "message_id": message["message_id"]})
 
 
-def still_waiting(run: RunState, asked: dict) -> bool:
+def still_waiting(run: RunState, asked: Row) -> bool:
     """True while the caller's answer may still come. LATER may never come, so it has a time limit."""
     asked = get_action(asked["key"])
     if asked["status"] == "FAILED":
@@ -44,7 +45,7 @@ def still_waiting(run: RunState, asked: dict) -> bool:
     return waited < LATE_ANSWER_MINUTES and minutes_left(run.row()) > 6
 
 
-def answer(run_key: str, asked: dict) -> dict:
+def answer(run_key: str, asked: Row) -> Row:
     """The answer to one question: {"evidence_id", "text"}, or {} if there is none.
 
     Read from the raw event, because a one-time code is never copied anywhere else."""
@@ -58,12 +59,12 @@ def answer(run_key: str, asked: dict) -> dict:
     return late["payload"] if late else {}
 
 
-def story_in(read: dict) -> str:
+def story_in(read: Row) -> str:
     """A quarrel, or a wish to have someone else frozen, is never a theft by itself."""
-    return {"DISPUTE": "GOODS_QUARREL", "REQUEST_FREEZE_OTHER": "NOT_A_LOSS"}.get(read["intent"], read["story_type"])
+    return {"DISPUTE": "GOODS_QUARREL", "REQUEST_FREEZE_OTHER": "NOT_A_LOSS"}.get(read["intent"]) or read["story_type"]
 
 
-def claim_and_story(run_key: str, case_id: str, read: dict) -> tuple[dict, str]:
+def claim_and_story(run_key: str, case_id: str, read: Row) -> tuple[Row, str]:
     """What the deciding message says, with the later answers of the same caller added. A later answer that calls it
     a quarrel or a wrong number beats the first story: nobody says that about a real theft of their own money."""
     claim = dict(read["claims"]) | {"for_somebody_else": read.get("claims_to_be_someone_else", False)}
@@ -113,14 +114,14 @@ async def read_answers(run: RunState, case_id: str) -> bool:
     return something_new
 
 
-def files(run_key: str, case_id: str) -> list[dict]:
+def files(run_key: str, case_id: str) -> list[Row]:
     """What each file of this case says, with its id and if that fits our records (None: not compared yet)."""
     rows = all_rows("SELECT * FROM evidence WHERE run_key = %s AND case_id = %s AND kind = 'FILE'", run_key, case_id)
     return [{**row["read_result"]["read"], "id": row["evidence_id"], "message_id": row["message_id"],
              "matches_records": row["read_result"].get("matches_records")} for row in rows if "read" in row["read_result"]]
 
 
-def compare_files(run_key: str, case_id: str, payments: list[dict]) -> None:
+def compare_files(run_key: str, case_id: str, payments: list[Row]) -> None:
     """Save for each file if it says the same as our records about the payments it names."""
     amounts = {row["ref"]: row["amount"] for row in payments}
     for file in files(run_key, case_id):

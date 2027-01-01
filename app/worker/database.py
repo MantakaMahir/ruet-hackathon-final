@@ -10,6 +10,7 @@ from typing import Any, LiteralString
 from psycopg.types.json import Jsonb
 
 from app.db.connection import Connection, connect
+from app.types import Row
 
 _conn: Connection | None = None
 
@@ -27,12 +28,12 @@ def db() -> Iterator[Connection]:
         yield _conn
 
 
-def one(sql: LiteralString, *values: Any) -> dict | None:
+def one(sql: LiteralString, *values: Any) -> Row | None:
     with db() as conn:
         return conn.execute(sql, values).fetchone()
 
 
-def the_row(sql: LiteralString, *values: Any) -> dict:
+def the_row(sql: LiteralString, *values: Any) -> Row:
     """Like one(), for a row that must be there."""
     row = one(sql, *values)
     if row is None:
@@ -40,7 +41,7 @@ def the_row(sql: LiteralString, *values: Any) -> dict:
     return row
 
 
-def all_rows(sql: LiteralString, *values: Any) -> list[dict]:
+def all_rows(sql: LiteralString, *values: Any) -> list[Row]:
     with db() as conn:
         return conn.execute(sql, values).fetchall()
 

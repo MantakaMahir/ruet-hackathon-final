@@ -7,8 +7,11 @@ A "rule card" is one section of a bank document in JSON (see data/rule_cards.jso
     choice.basis, choice.missing_evidence, choice.channel, choice.shape, choice.requests
 """
 
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass, field
-from datetime import timedelta, timezone
+from datetime import datetime, time, timedelta, timezone
+
+from app.types import Row
 
 CITY = "CITY"
 TRUSTED_ISSUERS = {"BCB", "DOEL", "NEON", "OHB", "SKY", CITY}
@@ -32,26 +35,27 @@ CHANGEABLE = ("bands", "max_per_request", "over_max", "one_request_per_account",
 class RuleChoice:
     shape: str                  # ONE_REQUEST, SPLIT, APPROVAL_FIRST or NOT_ALLOWED
     reason: str                 # one plain sentence for the case page
-    rule: dict | None = None           # the chosen card, with later changes applied
+    rule: Row | None = None           # the chosen card, with later changes applied
     basis: str | None = None           # document id to send as "basis"
     kind: str | None = None            # PERMANENT or TEMPORARY (what we hold afterwards)
-    requests: list = field(default_factory=list)          # amount of each request, in Taka
-    needed_evidence: list = field(default_factory=list)
-    missing_evidence: list = field(default_factory=list)
+    requests: list[int] = field(default_factory=list)          # amount of each request, in Taka
+    needed_evidence: list[str] = field(default_factory=list)
+    missing_evidence: list[str] = field(default_factory=list)
     channel: str | None = None         # value for "channel", or None to leave it out
-    changed_by: list = field(default_factory=list)        # documents that changed the rule
-    conditions: list = field(default_factory=list)        # checks the score or a person must do
-    unsure_about: list = field(default_factory=list)
-    rejected: list = field(default_factory=list)          # [{"document", "section", "reason"}]
+    changed_by: list[str] = field(default_factory=list)        # documents that changed the rule
+    conditions: list[str] = field(default_factory=list)        # checks the score or a person must do
+    unsure_about: list[str] = field(default_factory=list)
+    rejected: list[Row] = field(default_factory=list)          # [{"document", "section", "reason"}]
 
     @property
-    def ready(self):
+    def ready(self) -> bool:
         """True when the request can be sent now."""
         return self.shape in ("ONE_REQUEST", "SPLIT") and not self.missing_evidence
 
 
-def choose_rule(cards, documents, now, bank, action, amount, evidence=(),
-                earlier_amounts=(), freeze_kind="TEMPORARY"):
+def choose_rule(cards: list[Row], documents: list[Row], now: datetime, bank: str, action: str, amount: int,
+                evidence: Collection[str] = (), earlier_amounts: Sequence[int] = (),
+                freeze_kind: str = "TEMPORARY") -> RuleChoice:
     """Pick one rule and say how to use it.
 
     cards            rule cards: the library, plus cards made from rule changes in this run
@@ -87,7 +91,7 @@ def choose_rule(cards, documents, now, bank, action, amount, evidence=(),
             reject(rejected, card, problem)
 
     # 2. Apply circulars that change a rule, then fit each rule to the amount.
-    plans = []
+    plans: list[Row] = []
     for card in rules_for(action, freeze_kind, valid):
         rule, changed_by = apply_changes(card, valid, docs, now)
         plan = plan_amount(rule, amount, set(evidence), earlier_amounts, action)
@@ -128,7 +132,7 @@ def choose_rule(cards, documents, now, bank, action, amount, evidence=(),
 
 # --- Is this card in force? ---------------------------------------------------------------
 
-def card_problem(card, cards, docs, today):
+def card_problem(card: Row, cards: list[Row], docs: dict[str, Row], today: str) -> str | None:
     """Why this card can't be used today, or None if it can."""
     problem = document_problem(docs.get(card["source_id"]), today)
     if problem:
@@ -145,7 +149,7 @@ def card_problem(card, cards, docs, today):
     return None
 
 
-def document_problem(doc, today):
+def document_problem(doc: Row | None, today: str) -> str | None:
     if doc is None:
         return "It is not in this run's document list"
     if doc["issuer"] not in TRUSTED_ISSUERS:
@@ -157,15 +161,15 @@ def document_problem(doc, today):
     return None
 
 
-def replaced_by(card, cards, docs, today):
+def replaced_by(card: Row, cards: list[Row], docs: dict[str, Row], today: str) -> str | None:
     """Id of the document that replaced this section, or None.
 
     A replacement stays even if the newer document is withdrawn later: the old text never comes back.
     """
     old = docs[card["source_id"]]
 
-    def took_over(doc):
-        return doc and doc["id"] != old["id"] and doc["issuer"] == old["issuer"] and doc["effective"] <= today
+    def took_over(doc: Row | None) -> bool:
+        return bool(doc) and doc["id"] != old["id"] and doc["issuer"] == old["issuer"] and doc["effective"] <= today
 
     for doc in docs.values():  # the whole document, from the city's own data
         if doc.get("replaces") == old["id"] and took_over(doc):
@@ -180,7 +184,7 @@ def replaced_by(card, cards, docs, today):
     return None
 
 
-def covers_section(target, section):
+def covers_section(target: str | None, section: str) -> bool:
     """Section 1 covers 1 and 1.2. None covers the whole document. Bangla digits count too."""
     if target is None:
         return True
@@ -190,7 +194,7 @@ def covers_section(target, section):
 
 # --- Which cards answer this action? --------------------------------------------------------
 
-def is_about(card, action):
+def is_about(card: Row, action: str) -> bool:
     if action == "FREEZE":
         return card["action"] in (None, *FREEZE_ACTIONS)
     if action == "CONFIRM":
@@ -198,7 +202,7 @@ def is_about(card, action):
     return card["action"] in (None, action)
 
 
-def rules_for(action, freeze_kind, valid):
+def rules_for(action: str, freeze_kind: str, valid: list[Row]) -> list[Row]:
     allows = [card for card in valid if card["effect"] == "ALLOWS"]
     if action == "FREEZE":
         return [card for card in allows if card["action"] in FREEZE_ACTIONS]
@@ -214,10 +218,10 @@ def rules_for(action, freeze_kind, valid):
     return confirms or [card for card in allows if card["action"] == "FREEZE"]
 
 
-def apply_changes(card, valid, docs, now):
+def apply_changes(card: Row, valid: list[Row], docs: dict[str, Row], now: datetime) -> tuple[Row, list[str]]:
     """Return a copy of the card with later changes in it, and the documents that changed it."""
     rule = {**card, "conditions": list(card["conditions"]), "basis_to_cite": card["basis_to_cite"] or card["source_id"]}
-    changed_by = []
+    changed_by: list[str] = []
     is_freeze = card["action"] in FREEZE_ACTIONS
     for change in sorted(valid, key=lambda c: strength(c, docs)):  # the strongest is applied last
         if change["effect"] != "MODIFIES":
@@ -253,7 +257,7 @@ def apply_changes(card, valid, docs, now):
     return rule, list(dict.fromkeys(changed_by))
 
 
-def in_window(time, channel):
+def in_window(time: time, channel: dict[str, str]) -> bool:
     """Is this time inside the channel's hours? The window may cross midnight (23:30 to 06:00)."""
     start, end, clock = channel.get("from"), channel.get("to"), time.strftime("%H:%M")
     if not start or not end:
@@ -265,7 +269,7 @@ def in_window(time, channel):
 
 # --- Amount and evidence ----------------------------------------------------------------------
 
-def plan_amount(rule, amount, evidence, earlier_amounts, action):
+def plan_amount(rule: Row, amount: int, evidence: set[str], earlier_amounts: Sequence[int], action: str) -> Row | None:
     """How to ask for this amount under this rule. None if the rule does not cover the amount."""
     limit, over_max = rule["max_per_request"], rule["over_max"]
     over = limit is not None and amount > limit
@@ -292,7 +296,7 @@ def plan_amount(rule, amount, evidence, earlier_amounts, action):
             plan["unsure"].append(f"The freeze is above {limit:,} Tk, the limit for one request")
         else:
             plan["shape"] = "SPLIT"
-            plan["requests"] = split_amount(amount, limit)
+            plan["requests"] = split_amount(amount, rule["max_per_request"])
 
     plan["needed"] = list(band["evidence"])
     if (band["approval"] or (over and over_max == "ESCALATE")) and "APPROVAL" not in plan["needed"]:
@@ -303,7 +307,7 @@ def plan_amount(rule, amount, evidence, earlier_amounts, action):
     return plan
 
 
-def find_band(bands, amount):
+def find_band(bands: list[Row], amount: int) -> Row | None:
     """"above" is not included, "up_to" is included."""
     for band in bands:
         if amount > band["above"] and (band["up_to"] is None or amount <= band["up_to"]):
@@ -311,22 +315,22 @@ def find_band(bands, amount):
     return None
 
 
-def split_amount(amount, limit):
+def split_amount(amount: int, limit: int) -> list[int]:
     parts = [limit] * (amount // limit)
     return parts + [amount % limit] if amount % limit else parts
 
 
-def minutes_to_wait(missing):
+def minutes_to_wait(missing: list[str]) -> int:
     return max((EVIDENCE_MINUTES.get(name, 99) for name in missing), default=0)
 
 
 # --- Order and explanations -------------------------------------------------------------------
 
-def strength(card, docs):
+def strength(card: Row, docs: dict[str, Row]) -> tuple[int, str]:
     return KIND_RANK.get(card["doc_kind"], 0), docs[card["source_id"]]["effective"]
 
 
-def explain_loss(loser, winner, docs, rejected, unsure):
+def explain_loss(loser: Row, winner: Row, docs: dict[str, Row], rejected: list[Row], unsure: list[str]) -> None:
     (loser_kind, loser_date), (winner_kind, winner_date) = strength(loser, docs), strength(winner, docs)
     if winner_kind > loser_kind:
         reject(rejected, loser, f"{winner['source_id']} wins: a circular wins over a manual")
@@ -339,17 +343,17 @@ def explain_loss(loser, winner, docs, rejected, unsure):
         unsure.append(f"{loser['source_id']} and {winner['source_id']} have equal rank")
 
 
-def no_permission_reason(card):
+def no_permission_reason(card: Row) -> str:
     if card["effect"] == "INFORMS":
         return "It only gives information and allows nothing"
     return f"It only changes the {card['modifies']['field']} of another rule. It does not apply here and allows nothing by itself"
 
 
-def reject(rejected, card, reason):
+def reject(rejected: list[Row], card: Row, reason: str) -> None:
     rejected.append({"document": card["source_id"], "section": card["section"], "reason": reason})
 
 
-def build_choice(plan, action, now, unsure, rejected):
+def build_choice(plan: Row, action: str, now: datetime, unsure: list[str], rejected: list[Row]) -> RuleChoice:
     rule = plan["rule"]
     channel = None
     if action in FREEZE_ACTIONS and rule["channel"] and in_window(now.time(), rule["channel"]):
@@ -373,7 +377,7 @@ def build_choice(plan, action, now, unsure, rejected):
 
 # --- Rule changes ---------------------------------------------------------------------------------
 
-def apply_rule_change(documents, event):
+def apply_rule_change(documents: list[Row], event: Row) -> list[Row]:
     """This run's documents after a RULE_CHANGE event. The list passed in is not changed.
 
     The new document also needs a rule card. Add it to the cards of this run only.

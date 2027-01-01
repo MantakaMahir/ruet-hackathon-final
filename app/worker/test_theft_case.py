@@ -11,6 +11,7 @@ import pytest
 
 from app.city.client import CityClient, CityError
 from app.db.connection import load_env
+from app.types import Row
 from app.worker.cases import advance_case
 from app.worker.database import all_rows, as_json, run_sql
 from app.worker.run_state import RunState
@@ -22,7 +23,7 @@ KEY = "test-theft-case"
 
 
 class City(PretendCity):
-    async def get(self, run_id, path, params=None):
+    async def get(self, run_id: str, path: str, params: None = None) -> Row:
         if not path.startswith("/transfers/"):
             return await super().get(run_id, path, params)
         found = next((t for t in self.case["transfers"] if path.endswith(f"/{t['ref']}")), None)
@@ -30,7 +31,7 @@ class City(PretendCity):
             raise CityError(404, "TRANSFER_NOT_FOUND")
         return found
 
-    async def post(self, run_id, path, body, key=None):
+    async def post(self, run_id: str, path: str, body: Row, key: str | None = None) -> Row:
         self.sent.append(body)
         return {"action_id": f"A-{len(self.sent)}", "type": body["type"], "ready_at": self.case["event"]["at"], "result": None}
 
@@ -42,7 +43,7 @@ class City(PretendCity):
     (False, False, 45000, False),   # a stranger who calls the money their own
     (False, True, None, False),     # a helper who knows nothing about the payment: we ask first
 ])
-def test_a_stranger_gets_nobody_frozen(own, for_other, amount, freezes):
+def test_a_stranger_gets_nobody_frozen(own: bool, for_other: bool, amount: int | None, freezes: bool) -> None:
     event, city = CASE["event"], City(CASE)
     stranger = {**CASE["accounts"][0], "account_id": "BC-0001", "owner": "Somebody Else"}
     city.case = {**CASE, "accounts": [*CASE["accounts"], stranger]}

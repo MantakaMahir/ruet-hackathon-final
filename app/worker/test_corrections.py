@@ -4,19 +4,22 @@ They need the local database: python -m pytest app/worker
 """
 import asyncio
 import json
-from typing import cast
+from collections.abc import Callable, Iterator
+from typing import Any, cast
 
 import pytest
 
 from app.ai import checks
 from app.ai import steps as ai
+from app.ai.shapes import Texts
 from app.ai.steps import StepResult
 from app.city.client import CityClient
-from app.web import corrections, page_data
 from app.fraud import score
+from app.types import Row
+from app.web import corrections, page_data
 from app.worker import theft
 from app.worker.cases import advance_case
-from app.worker.database import all_rows, as_json, one, run_sql
+from app.worker.database import all_rows, as_json, one, run_sql, the_row
 from app.worker.run_state import RunState
 from app.worker.test_release_case import ROOT, PretendCity
 
@@ -27,12 +30,12 @@ CLAIM = {"amount": 60000, "transfer_ids": [], "account_ids": []}
 class City(PretendCity):
     """Also freezes what we ask for."""
 
-    async def get(self, run_id, path, params=None):
+    async def get(self, run_id: str, path: str, params: None = None) -> Row:
         if path.startswith("/transfers/"):
             return next(t for t in self.case["transfers"] if path.endswith(t["ref"]))
         return await super().get(run_id, path, params)
 
-    async def post(self, run_id, path, body, key=None):
+    async def post(self, run_id: str, path: str, body: Row, key: str | None = None) -> Row:
         if body.get("type") not in ("REQUEST_FREEZE", "WATCH_ACCOUNT"):
             return await super().post(run_id, path, body, key)
         self.sent.append(body)
@@ -41,26 +44,27 @@ class City(PretendCity):
                 "result": {"status": "ACCEPTED", "kind": "PERMANENT", "freeze_id": f"FZ-{number}", "ends_at": "2027-01-02T12:00:00+06:00"}}
 
 
-def viewer(bank, role="OFFICER"):
+def viewer(bank: str, role: str = "OFFICER") -> Row:
     return {"id": None, "role": role, "bank": bank, "approved": True, "bank_status": "APPROVED"}
 
 
 @pytest.fixture
-def look(monkeypatch):
+def look(monkeypatch: pytest.MonkeyPatch) -> Iterator[Callable[..., Any]]:
     """Play case 8, a theft to a new account, in a run of its own. Returns the freezes we asked for."""
-    async def fixed_texts(language, for_caller, for_bank, caller_is_owner, caller_text=""):
+    async def fixed_texts(language: str, for_caller: Row, for_bank: Row, caller_is_owner: bool,
+                          caller_text: str = "") -> StepResult[Texts]:
         return StepResult(checks.fixed_texts(language, for_caller, for_bank, caller_is_owner, caller_text), [])
 
-    async def no_opinion(*_):
+    async def no_opinion(*_: Row | RunState | str) -> int:
         return 0
     monkeypatch.setattr(ai, "write_texts", fixed_texts)
     monkeypatch.setattr(theft, "second_opinion", no_opinion)
 
-    def clean():
+    def clean() -> None:
         run_sql("DELETE FROM runs WHERE run_key IN (%s, %s)", OLD, NEW)
     clean()
 
-    def play(key, change=lambda case: None):
+    def play(key: str, change: Callable[..., Any] = lambda case: None) -> list[int]:
         case = json.loads((ROOT / "tests/cases/case-08.json").read_text(encoding="utf8"))
         change(case)
         event, city = case["event"], City(case)
@@ -81,17 +85,17 @@ def look(monkeypatch):
     clean()
 
 
-def decision(key):
+def decision(key: str) -> Row:
     return all_rows("SELECT * FROM steps WHERE run_key = %s AND type = 'ACCOUNT_SCORE' ORDER BY id DESC", key)[0]
 
 
-def correct(verdict):
+def correct(verdict: str) -> str:
     found = decision(OLD)
     corrections.save(viewer(found["bank"]), OLD, "K-1", found["about"]["account_id"], verdict, "PRIVATE-WHY he sells phones")
     return found["bank"]
 
 
-def sends_it_on(case):
+def sends_it_on(case: Row) -> None:
     """The receiver takes 50,000 of the 60,000 Tk as cash, four minutes later."""
     stolen = case["transfers"][-1]
     minute = int(stolen["at"][14:16]) + 4
@@ -100,7 +104,7 @@ def sends_it_on(case):
                               "to_account": "CASH", "to_bank": "CASH"})
 
 
-def test_a_new_run_uses_the_correction_and_shows_it(look):
+def test_a_new_run_uses_the_correction_and_shows_it(look: Callable[..., Any]) -> None:
     assert look(OLD) == [60000] and "correction" not in decision(OLD)["reason"]
     bank = correct("HONEST")
     assert look(NEW) == [60000]  # still clear enough, but less sure than before
@@ -110,13 +114,13 @@ def test_a_new_run_uses_the_correction_and_shows_it(look):
 
     used = corrections.for_case(viewer(bank), NEW, "K-1")["used"][step["id"]]
     assert used["why"] == "PRIVATE-WHY he sells phones" and used["may_open"] and (used["run_key"], used["case_id"]) == (OLD, "K-1")
-    other = viewer(one("SELECT victim_bank FROM cases WHERE run_key = %s", NEW)["victim_bank"])
+    other = viewer(the_row("SELECT victim_bank FROM cases WHERE run_key = %s", NEW)["victim_bank"])
     assert corrections.for_case(other, NEW, "K-1") == {"doubts": [], "open": {}, "used": {}}
     assert "PRIVATE-WHY" not in str(page_data.get_case(other, NEW, "K-1"))
     assert "PRIVATE-WHY" not in str(all_rows("SELECT * FROM steps WHERE run_key = %s", NEW))  # so no report and no AI gets it
 
 
-def test_stronger_signs_win_and_end_the_correction(look, monkeypatch):
+def test_stronger_signs_win_and_end_the_correction(look: Callable[..., Any], monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(score, "OFFICER_SIGN", 30)  # so that the correction decides this case
     look(OLD)
     correct("HONEST")
@@ -128,7 +132,7 @@ def test_stronger_signs_win_and_end_the_correction(look, monkeypatch):
     assert one("SELECT 1 AS yes FROM corrections WHERE run_key = %s AND taken_back_at_real IS NULL", OLD) is None
 
 
-def test_an_account_that_sends_money_on_is_frozen_at_once(look):
+def test_an_account_that_sends_money_on_is_frozen_at_once(look: Callable[..., Any]) -> None:
     look(OLD)
     correct("HONEST")
     assert look(NEW, sends_it_on) == [10000]
@@ -136,7 +140,7 @@ def test_an_account_that_sends_money_on_is_frozen_at_once(look):
 
 
 @pytest.mark.parametrize("verdict, says", [("HONEST", "is honest"), ("FREEZE", "should have been frozen")])
-def test_an_objection_makes_its_own_case_unsure(look, verdict, says):
+def test_an_objection_makes_its_own_case_unsure(look: Callable[..., Any], verdict: str, says: str) -> None:
     look(OLD)
     correct(verdict)
     look(OLD)
@@ -147,7 +151,7 @@ def test_an_objection_makes_its_own_case_unsure(look, verdict, says):
     assert "A bank officer says" not in (decision(NEW)["unsure_about"] or "")
 
 
-def test_honest_counts_when_the_officer_saw_the_stronger_signs(look):
+def test_honest_counts_when_the_officer_saw_the_stronger_signs(look: Callable[..., Any]) -> None:
     """One officer, one thief: the mark takes 15 points and shows on the page, but the freeze stays."""
     look(OLD, sends_it_on)
     bank = correct("HONEST")
@@ -158,16 +162,16 @@ def test_honest_counts_when_the_officer_saw_the_stronger_signs(look):
     assert one("SELECT 1 AS yes FROM corrections WHERE run_key = %s AND taken_back_at_real IS NULL", OLD)
 
 
-def test_a_correction_that_was_taken_back_is_not_used(look):
+def test_a_correction_that_was_taken_back_is_not_used(look: Callable[..., Any]) -> None:
     look(OLD)
     bank = correct("HONEST")
-    made = one("SELECT id FROM corrections WHERE run_key = %s", OLD)["id"]
+    made = the_row("SELECT id FROM corrections WHERE run_key = %s", OLD)["id"]
     assert not corrections.take_back(viewer("SOME-OTHER-BANK"), OLD, "K-1", made)
     assert corrections.take_back(viewer(bank), OLD, "K-1", made)
     assert look(NEW) == [60000] and "correction" not in decision(NEW)["reason"]
 
 
-def test_a_wrong_freeze_is_no_sign_against_the_account(look):
+def test_a_wrong_freeze_is_no_sign_against_the_account(look: Callable[..., Any]) -> None:
     look(OLD)
     account_id = decision(OLD)["about"]["account_id"]
     run_sql("INSERT INTO freezes (run_key, freeze_id, case_id, bank, account_id, status) VALUES (%s, 'F-X', 'K-1', 'X', %s, 'ACTIVE')",

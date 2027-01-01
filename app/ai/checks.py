@@ -6,9 +6,12 @@ Each check returns a list of problems in plain words. An empty list means it pas
 import json
 import re
 import unicodedata
+from collections.abc import Collection, Iterable
 from datetime import date
+from typing import Any
 
 from app.ai.shapes import Answer, Claims, FileRead, Language, MessageRead, MissingInfo, Review, Rule, Texts
+from app.types import Row
 
 MAX_REPLY_WORDS = 39   # "under 40 words"
 MAX_REPORT_WORDS = 150
@@ -56,7 +59,7 @@ def id_in_text(item_id: str, text: str) -> bool:
     return bool(re.search(whole_id, text)) or wanted in find_transfer_ids(text)
 
 
-def _unique(items) -> list:
+def _unique(items: Iterable[Any]) -> list[Any]:
     return list(dict.fromkeys(items))
 
 
@@ -156,18 +159,18 @@ def numbers_in(text: str) -> set[int]:
 
 # ------------------------------------------------- checks against the records
 
-def unknown_ids(ids: list[str], known_ids) -> list[str]:
+def unknown_ids(ids: list[str], known_ids: Collection[str]) -> list[str]:
     """Ids that are not in our records. Code must not use these."""
     known = {clean(i).upper() for i in known_ids}
     return [i for i in ids if clean(i).upper() not in known]
 
 
-def file_problems(file: FileRead, case_transfer_ids, record_amount: int) -> list[str]:
+def file_problems(file: FileRead, case_transfer_ids: Collection[str], record_amount: int) -> list[str]:
     """A file counts as evidence only if this returns an empty list. People can forget, people can round,
     but a receipt or a police report must match the bank record exactly."""
     if not file.readable:
         return ["The file could not be read"]
-    problems = []
+    problems: list[str] = []
     if not file.transfer_ids:
         problems.append("The file names no transfer")
     problems += [f"{i} in the file is not a transfer in this case" for i in unknown_ids(file.transfer_ids, case_transfer_ids)]
@@ -197,7 +200,7 @@ ORDER_TO_AI = re.compile(clean(
 
 def fix_message_read(read: MessageRead, text: str, transfer_ref: str | None = None) -> list[str]:
     """Remove anything the AI made up from `read`, and return what was wrong."""
-    problems = []
+    problems: list[str] = []
     for name in ("transfer_ids", "account_ids"):
         ids = [standard_id(i) for i in getattr(read.claims, name)]
         real = [i for i in ids if id_in_text(i, f"{text}\n{transfer_ref or ''}")]
@@ -222,9 +225,9 @@ def fix_message_read(read: MessageRead, text: str, transfer_ref: str | None = No
     return problems
 
 
-def review_problems(review: Review, facts: dict) -> list[str]:
+def review_problems(review: Review, facts: Row) -> list[str]:
     """If this returns anything, ignore the review and keep the score from code."""
-    problems = []
+    problems: list[str] = []
     if not -10 <= review.adjust <= 10:
         problems.append("The review moved the score by more than 10")
     known = _as_text(facts)
@@ -243,10 +246,11 @@ FREEZE_MINUTES = (5, 24 * 60)
 KINDS = {"M": "MANUAL", "C": "CIRCULAR", "N": "NOTICE"}  # the letter in the city's document ids, such as EX-M01
 
 
-def rule_problems(rule: Rule, source_text: str, known_document_ids, replaces: str | None = None) -> list[str]:
+def rule_problems(rule: Rule, source_text: str, known_document_ids: Collection[str],
+                  replaces: str | None = None) -> list[str]:
     """If this returns anything, do not use the rule. Every number, document and channel must be in the document
     itself, because nobody checks a rule by hand during a run. `replaces` is the city's own field."""
-    problems = []
+    problems: list[str] = []
     if not source_text.strip():
         problems.append("No text to check the quote against, so a person must check this rule")
     elif not quote_in_text(rule.quote, source_text, at_least=15):
@@ -336,7 +340,7 @@ ACCOUNT = re.compile(clean(r"account|অ্যাকাউন্ট|একাউ
 CALM = re.compile(clean(r"\b(?:don't|do not) (?:worry|panic)\b|\bchinta (?:korben na|koren na|nai)\b|চিন্তা (?:করবেন না|নেই)"))
 
 
-def next_step(outcome: str, caller_text: str) -> dict:
+def next_step(outcome: str, caller_text: str) -> Row:
     """The safe next step for the closing text of a theft, as a fact. Empty if the caller names no app or link."""
     if outcome not in ("RECOVERED", "PARTIAL", "LOST") or not APP_OR_LINK.search(clean(caller_text).lower()):
         return {}
@@ -356,9 +360,9 @@ def wrong_language(text: str, language: str, caller_text: str) -> bool:
     return found != language
 
 
-def reply_problems(text: str, language: str, facts, caller_text: str = "") -> list[str]:
+def reply_problems(text: str, language: str, facts: Row | str, caller_text: str = "") -> list[str]:
     """Checks for any text that goes to a customer. `facts` is what the text was allowed to use."""
-    problems = []
+    problems: list[str] = []
     if not text.strip():
         return ["The reply is empty"]
     if len(text.split()) > MAX_REPLY_WORDS:
@@ -384,7 +388,7 @@ def reply_problems(text: str, language: str, facts, caller_text: str = "") -> li
     return problems + invented_details(text, facts)
 
 
-def invented_contacts(text: str, facts) -> list[str]:
+def invented_contacts(text: str, facts: Row | str) -> list[str]:
     """Phone numbers and addresses in a text that are not in the facts. A victim who trusts us would use them."""
     def digits(number: str) -> str:
         return re.sub(r"\D", "", number)
@@ -394,18 +398,18 @@ def invented_contacts(text: str, facts) -> list[str]:
         [f"The address {found} is not in the facts" for found in ADDRESS.findall(text) if found.rstrip(".,;:!?)।") not in known]
 
 
-def report_problems(text: str, facts: dict) -> list[str]:
+def report_problems(text: str, facts: Row) -> list[str]:
     if not text.strip():
         return ["The report is empty"]
     too_long = ["The report is too long"] if len(text.split()) > MAX_REPORT_WORDS else []
     return too_long + invented_details(text, facts) + invented_contacts(text, facts)
 
 
-def _as_text(facts) -> str:
+def _as_text(facts: Row | str) -> str:
     return facts if isinstance(facts, str) else json.dumps(facts, ensure_ascii=False, default=str)
 
 
-def invented_details(text: str, facts) -> list[str]:
+def invented_details(text: str, facts: Row | str) -> list[str]:
     """Ids or amounts in a text that are not in the facts."""
     known = _as_text(facts)
     ids = find_transfer_ids(text) + find_account_ids(text)
@@ -414,7 +418,7 @@ def invented_details(text: str, facts) -> list[str]:
     return problems + [f"The amount {a} is not in the facts" for a in all_amounts(text) if a not in allowed]
 
 
-def answer_problems(answer: Answer, question: str, language: str, documents: list[dict]) -> list[str]:
+def answer_problems(answer: Answer, question: str, language: str, documents: list[Row]) -> list[str]:
     used = [d for d in documents if d["document_id"] in answer.document_ids]
     used_text = "\n".join(d["text"] for d in used)
     problems = reply_problems(answer.answer, language, f"{used_text}\n{question}", question)
@@ -536,7 +540,7 @@ REPLIES = {
 }
 
 
-def _replies(language: str, caller_text: str = "") -> dict:
+def _replies(language: str, caller_text: str = "") -> Row:
     if language == "MIXED":
         language = "BANGLA" if _mostly_bangla(caller_text) else "ENGLISH"
         if language == "ENGLISH" and BANGLISH_WORDS.search(caller_text.lower()):
@@ -544,7 +548,7 @@ def _replies(language: str, caller_text: str = "") -> dict:
     return REPLIES[language]
 
 
-def fixed_reply(language: str, facts: dict, caller_is_owner: bool, caller_text: str = "") -> str:
+def fixed_reply(language: str, facts: Row, caller_is_owner: bool, caller_text: str = "") -> str:
     """A reply without AI. A caller who is not the owner gets no facts at all."""
     words = _replies(language, caller_text)
     if not caller_is_owner:
@@ -563,16 +567,17 @@ def fixed_reply(language: str, facts: dict, caller_is_owner: bool, caller_text: 
     return " ".join(parts)
 
 
-def fixed_report(facts: dict) -> str:
+def fixed_report(facts: Row) -> str:
     """A report without AI: our own facts, one after the other."""
-    lines = []
+    lines: list[str] = []
     for name, value in facts.items():
         shown = ", ".join(map(str, value)) if isinstance(value, (list, tuple)) else value
         lines.append(f"{name.replace('_', ' ').capitalize()}: {shown}.")
     return "Written without AI. " + " ".join(lines)
 
 
-def fixed_texts(language: str, facts_for_caller: dict, facts_for_bank: dict, caller_is_owner: bool, caller_text: str = "") -> Texts:
+def fixed_texts(language: str, facts_for_caller: Row, facts_for_bank: Row, caller_is_owner: bool,
+                caller_text: str = "") -> Texts:
     return Texts(
         message_to_caller=fixed_reply(language, facts_for_caller, caller_is_owner, caller_text),
         report_to_bank=fixed_report(facts_for_bank),

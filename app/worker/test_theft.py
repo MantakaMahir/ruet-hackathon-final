@@ -1,14 +1,17 @@
 """Tests for the confirm gate and for comparing a caller's file with our records."""
 import asyncio
+from collections.abc import Iterator, Sequence
 from datetime import datetime, timezone
 from types import SimpleNamespace
-from typing import cast
+from typing import Any, cast
 
 import pytest
 
+from app.ai.steps import StepResult
 from app.city.client import BankDown, CityError
 from app.db.connection import load_env
 from app.fraud.score import ASK_BAR, FREEZE_BAR, RECORD_SIGNS, score_theft
+from app.types import Row
 from app.worker import caller, closing, files, money, theft
 from app.worker.database import as_json, run_sql, the_row
 from app.worker.run_state import RunState
@@ -27,13 +30,15 @@ LAST = {"transfer_ref": "TX-1"}
     (LAST, set(), {"NB-1"}, {"TRACE": "TX-1", "POLICE_REPORT": "F-1"}, True),    # a police report, and a warning sign
     (LAST, set(), set(), {"TRACE": "TX-1", "POLICE_REPORT": "F-1"}, False),      # anybody can make such a file
 ])
-def test_a_temporary_freeze_is_only_confirmed_with_proof(monkeypatch, last, certain, backed, evidence, confirmed):
+def test_a_temporary_freeze_is_only_confirmed_with_proof(monkeypatch: pytest.MonkeyPatch, last: dict[str, str],
+                                                         certain: set[str], backed: set[str], evidence: dict[str, str],
+                                                         confirmed: bool) -> None:
     sent, asked = [], []
 
-    async def ask_city(run, case_id, intent, body):
+    async def ask_city(run: SimpleNamespace, case_id: str, intent: str, body: Row) -> None:
         sent.append(body["type"])
 
-    async def ask_caller(run, case_id, info):
+    async def ask_caller(run: SimpleNamespace, case_id: str, info: str) -> None:
         asked.append(info)
 
     for name, fake in {"all_rows": lambda *_: [FREEZE], "one": lambda *_: last,
@@ -49,8 +54,9 @@ def test_a_temporary_freeze_is_only_confirmed_with_proof(monkeypatch, last, cert
 
 @pytest.mark.parametrize("amount, transfers, fits", [(25000, ["TX-1111"], True), (50000, ["TX-1111", "TX-2222"], True),
                                                      (50000, ["TX-1111"], False), (25000, ["TX-9999"], False), (25000, [], False)])
-def test_a_file_must_say_the_same_as_our_records(monkeypatch, amount, transfers, fits):
-    saved = []
+def test_a_file_must_say_the_same_as_our_records(monkeypatch: pytest.MonkeyPatch, amount: int, transfers: list[str],
+                                                 fits: bool) -> None:
+    saved: list[Row] = []
     read = {"file_kind": "POLICE_REPORT", "amount": amount, "date_text": None, "transfer_ids": transfers, "account_ids": [],
             "names": [], "readable": True, "unsure_about": [], "id": "F-1", "matches_records": None}
     monkeypatch.setattr(caller, "files", lambda *_: [read])
@@ -60,8 +66,8 @@ def test_a_file_must_say_the_same_as_our_records(monkeypatch, amount, transfers,
     assert saved == [{"matches_records": fits}]
 
 
-def test_a_file_that_cannot_be_downloaded_does_not_stop_the_case(monkeypatch):
-    async def download(run_id, url):
+def test_a_file_that_cannot_be_downloaded_does_not_stop_the_case(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def download(run_id: str, url: str) -> None:
         raise BankDown(503, "BANK_UNAVAILABLE")
 
     monkeypatch.setattr(files, "the_row", lambda *_: {"read_result": {"url": "/v1/x"}})
@@ -70,12 +76,12 @@ def test_a_file_that_cannot_be_downloaded_does_not_stop_the_case(monkeypatch):
 
 
 @pytest.mark.parametrize("code", ["TOO_BIG", "BAD_FILE_URL"])
-def test_a_file_that_is_too_big_counts_as_unreadable(monkeypatch, code):
+def test_a_file_that_is_too_big_counts_as_unreadable(monkeypatch: pytest.MonkeyPatch, code: str) -> None:
     """So the case goes on, and does not download it again at every look."""
-    async def download(run_id, url):
+    async def download(run_id: str, url: str) -> None:
         raise CityError(413, code)
 
-    saved = []
+    saved: list[Row] = []
     monkeypatch.setattr(files, "the_row", lambda *_: {"read_result": {"url": "/v1/x"}, "case_id": "K-1", "message_id": "M-1"})
     monkeypatch.setattr(files, "save_usage", lambda *_: None)
     monkeypatch.setattr(files, "as_json", lambda value: value)
@@ -85,14 +91,14 @@ def test_a_file_that_is_too_big_counts_as_unreadable(monkeypatch, code):
     assert saved[0]["read"]["readable"] is False and saved[0]["without_ai"] is False
 
 
-def test_a_frozen_account_outside_the_trail_does_not_stop_the_case(monkeypatch):
+def test_a_frozen_account_outside_the_trail_does_not_stop_the_case(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(theft, "all_rows", lambda *_: [FREEZE])
     monkeypatch.setattr(theft, "one", lambda *_: None)
     asyncio.run(theft.confirm_temporary(cast(RunState, SimpleNamespace(key="r")), "K-1", {"NB-1"}, set()))
 
 
 @pytest.fixture
-def two_writers():
+def two_writers() -> Iterator[str]:
     """A helper of the thief calls the victim's payment a quarrel, before the victim writes. Both are in one case."""
     key = "test-two-writers"
     run_sql("DELETE FROM runs WHERE run_key = %s", key)
@@ -110,12 +116,12 @@ def two_writers():
     run_sql("DELETE FROM runs WHERE run_key = %s", key)
 
 
-def test_the_owner_of_the_account_decides_the_story(two_writers, monkeypatch):
+def test_the_owner_of_the_account_decides_the_story(two_writers: str, monkeypatch: pytest.MonkeyPatch) -> None:
     message, asked = caller.deciding_message(two_writers, "K-1"), []
     assert (message["message_id"], message["first_id"]) == ("VICTIM", "HELPER")
     assert caller.claim_and_story(two_writers, "K-1", message["read_result"]["read"])[1] == "UNAUTHORISED"
 
-    async def ask_city(run, case_id, intent, body):
+    async def ask_city(run: SimpleNamespace, case_id: str, intent: str, body: dict[str, str]) -> None:
         asked.append(body)
 
     monkeypatch.setattr(caller, "ask_city", ask_city)
@@ -123,14 +129,15 @@ def test_the_owner_of_the_account_decides_the_story(two_writers, monkeypatch):
     assert asked == [{"type": "ASK_CALLER", "info": "HOW_IT_HAPPENED", "message_id": "VICTIM"}]
 
 
-def test_the_ai_reads_how_it_happened_together_with_the_first_message(two_writers, monkeypatch):
+def test_the_ai_reads_how_it_happened_together_with_the_first_message(two_writers: str,
+                                                                      monkeypatch: pytest.MonkeyPatch) -> None:
     """"They asked for my PIN and I gave it" says nothing alone. With the first message it is clearly a trick."""
     run_sql("UPDATE messages SET text = 'taka chole gese' WHERE run_key = %s AND message_id = 'VICTIM'", two_writers)
     run_sql("UPDATE evidence SET read_result = %s WHERE run_key = %s AND evidence_id = 'ST-2'",
             as_json({"info": "HOW_IT_HAPPENED", "text": "PIN chaise, disi"}), two_writers)
-    seen = []
+    seen: list[str] = []
 
-    async def read_message(text):
+    async def read_message(text: str) -> SimpleNamespace:
         seen.append(text)
         return SimpleNamespace(data=SimpleNamespace(model_dump=lambda: {}), usage=[], used_fallback=False)
 
@@ -140,7 +147,7 @@ def test_the_ai_reads_how_it_happened_together_with_the_first_message(two_writer
     assert len(seen) == 1 and seen[0].startswith("taka chole gese") and seen[0].endswith("PIN chaise, disi")
 
 
-def test_the_first_message_decides_when_no_owner_wrote(two_writers):
+def test_the_first_message_decides_when_no_owner_wrote(two_writers: str) -> None:
     run_sql("DELETE FROM case_keys WHERE run_key = %s AND key LIKE 'account %%'", two_writers)
     assert caller.deciding_message(two_writers, "K-1")["message_id"] == "HELPER"
 
@@ -150,7 +157,7 @@ def test_the_first_message_decides_when_no_owner_wrote(two_writers):
     ("FREEZE", {"far_above_usual": True}, True), ("FREEZE", {"sim_changed": True}, True),
     ("FREEZE", {"split_at_start": True, "emptied": True}, False), ("FREEZE", {"is_new": True, "sent_on_fast": True}, False),
     ("ASK_AND_WATCH", {"is_new": True}, False)])
-def test_a_freeze_with_only_a_weak_sign_is_flagged_and_names_it(action, facts, flagged):
+def test_a_freeze_with_only_a_weak_sign_is_flagged_and_names_it(action: str, facts: Row, flagged: bool) -> None:
     found = theft.weak_sign({"action": action}, facts)
     assert bool(found) is flagged
     assert not flagged or RECORD_SIGNS[next(iter(facts))] in found[0]
@@ -160,16 +167,17 @@ def test_a_freeze_with_only_a_weak_sign_is_flagged_and_names_it(action, facts, f
     (["VICTIM"], "85,000 Tk frozen", "separate reply"),           # a helper wrote too: the details are for the owner only
     (["VICTIM", "HELPER"], None, "85,000 Tk frozen"),             # all own the account: one text is enough
     ([], None, "85,000 Tk frozen")])                              # nobody does: prepare_texts() already left the details out
-def test_only_the_owner_hears_the_result(two_writers, monkeypatch, told, owner_hears, everybody_hears):
+def test_only_the_owner_hears_the_result(two_writers: str, monkeypatch: pytest.MonkeyPatch, told: list[str] | None,
+                                         owner_hears: str | None, everybody_hears: str) -> None:
     run_sql("INSERT INTO cases (run_key, case_id, status, message_to_caller) VALUES (%s, 'K-1', 'OPEN', '85,000 Tk frozen')",
             two_writers)
     run_sql("UPDATE messages SET read_result = jsonb_set(read_result, '{read,language}', '\"ENGLISH\"') WHERE run_key = %s", two_writers)
-    sent = {}
+    sent: dict[str, str] = {}
 
-    async def post(path, body):
+    async def post(path: str, body: Row) -> None:
         sent[path] = body.get("message") or body["message_to_caller"]
 
-    async def prepare_texts(*_):
+    async def prepare_texts(*_: SimpleNamespace | bool | dict[str, str] | str) -> None:
         pass
 
     monkeypatch.setattr(closing, "prepare_texts", prepare_texts)
@@ -187,7 +195,8 @@ def test_only_the_owner_hears_the_result(two_writers, monkeypatch, told, owner_h
     ({"intent": "DISPUTE", "story_type": "UNKNOWN"}, "GOODS_QUARREL", False),
     ({"intent": "UNCLEAR", "story_type": "WRONG_NUMBER"}, "WRONG_NUMBER", False),
     ({"intent": "UNCLEAR", "story_type": "UNKNOWN"}, "TRICKED", True)])                    # an unclear answer changes nothing
-def test_the_callers_own_answer_can_end_the_theft_story(two_writers, answer, story, freezes):
+def test_the_callers_own_answer_can_end_the_theft_story(two_writers: str, answer: dict[str, str], story: str,
+                                                        freezes: bool) -> None:
     claims = {"amount": None, "transfer_ids": []}
     run_sql("UPDATE evidence SET read_result = %s WHERE run_key = %s AND message_id = 'VICTIM'",
             as_json({"read": {**answer, "claims": claims}}), two_writers)
@@ -198,7 +207,7 @@ def test_the_callers_own_answer_can_end_the_theft_story(two_writers, answer, sto
 
 
 @pytest.mark.parametrize("status, action", [("RELEASED", "REFUSE"), ("LAPSED", "FREEZE")])
-def test_a_released_account_is_not_frozen_again_for_the_same_report(two_writers, status, action):
+def test_a_released_account_is_not_frozen_again_for_the_same_report(two_writers: str, status: str, action: str) -> None:
     run_sql("INSERT INTO freezes (run_key, freeze_id, case_id, account_id, amount, kind, status)"
             " VALUES (%s, 'FZ-1', 'K-1', 'NB-1', 20000, 'PERMANENT', %s)", two_writers, status)
     choice = {"action": "FREEZE", "confidence": 65, "reason": ""}
@@ -207,13 +216,14 @@ def test_a_released_account_is_not_frozen_again_for_the_same_report(two_writers,
 
 
 @pytest.mark.parametrize("left, closes", [(10, False), (0.5, True)])
-def test_a_case_in_any_language_closes_even_if_the_reply_fails(two_writers, monkeypatch, left, closes):
+def test_a_case_in_any_language_closes_even_if_the_reply_fails(two_writers: str, monkeypatch: pytest.MonkeyPatch,
+                                                               left: float, closes: bool) -> None:
     run_sql("UPDATE messages SET text = 'amar টাকা gese', read_result = jsonb_set(read_result, '{read,language}', '\"MIXED\"')"
             " WHERE run_key = %s", two_writers)
     monkeypatch.setattr(closing.checks, "detect_language", lambda _: "MIXED")
     monkeypatch.setattr(closing, "minutes_left", lambda _: left)
 
-    async def post(path, body):
+    async def post(path: str, body: dict[str, str]) -> None:
         raise BankDown(503, "BANK_UNAVAILABLE")
 
     run = cast(RunState, SimpleNamespace(key=two_writers, post=post, row=lambda: {}))
@@ -225,13 +235,14 @@ def test_a_case_in_any_language_closes_even_if_the_reply_fails(two_writers, monk
             asyncio.run(work)  # the job tries again
 
 
-def test_a_quarrel_with_a_freeze_tells_that_the_money_is_still_frozen(two_writers, monkeypatch):
+def test_a_quarrel_with_a_freeze_tells_that_the_money_is_still_frozen(two_writers: str,
+                                                                      monkeypatch: pytest.MonkeyPatch) -> None:
     run_sql("INSERT INTO freezes (run_key, freeze_id, case_id, account_id, amount, kind, status)"
             " VALUES (%s, 'FZ-1', 'K-1', 'NB-1', 35000, 'PERMANENT', 'ACTIVE')", two_writers)
     monkeypatch.setattr(theft, "the_row", lambda sql, *args: {"stolen_amount": 85000} if "stolen_amount" in sql else the_row(sql, *args))
-    closed = []
+    closed: list[tuple[Any, ...]] = []
 
-    async def close_case(run, case_id, outcome, facts, told):
+    async def close_case(run: SimpleNamespace, case_id: str, outcome: str, facts: Row, told: list[str] | None) -> None:
         closed.append((outcome, facts["why"]))
 
     monkeypatch.setattr(theft, "close_case", close_case)
@@ -242,7 +253,7 @@ def test_a_quarrel_with_a_freeze_tells_that_the_money_is_still_frozen(two_writer
     assert closed[0][0] == "REJECTED" and "35,000 Tk" in closed[0][1] and "stays frozen" in closed[0][1]
 
 
-def named(ref, amount=None, accounts=(), other=False):
+def named(ref: list[str] | str, amount: int | None = None, accounts: Sequence[str] = (), other: bool = False) -> Row:
     return {"transfer_ids": [ref] if isinstance(ref, str) else ref, "amount": amount, "account_ids": list(accounts),
             "for_somebody_else": other}
 
@@ -259,18 +270,19 @@ def named(ref, amount=None, accounts=(), other=False):
     (named("TX-SKY", 7000), "my 7,000 is gone", ["TX-SKY"]),                               # the login leaves out banks that are not connected
     (named("TX-SKY"), "my money is gone", None),
 ])
-def test_a_stranger_cannot_report_a_transfer_by_its_number_alone(monkeypatch, claim, words, refs):
+def test_a_stranger_cannot_report_a_transfer_by_its_number_alone(monkeypatch: pytest.MonkeyPatch, claim: Row,
+                                                                 words: str, refs: list[str] | None) -> None:
     at = datetime(2027, 1, 1, 23, tzinfo=timezone.utc)
     people = {"BC-1": ("TX-MINE", 9000, {"owner": "Karim Uddin", "view": "FULL"}),
               "NB-2": ("TX-WIFE", 50000, {"owner": "Rahima Khatun", "view": "FULL"}),
               "SK-3": ("TX-SKY", 7000, {"view": "LIMITED"})}
 
-    async def look_up(run, account_id):
+    async def look_up(run: SimpleNamespace, account_id: str) -> tuple[Row, list[Row]]:
         ref, amount, account = people[account_id]
         return {**account, "account_id": account_id}, [{"ref": ref, "at": at, "amount": amount, "from_account": account_id,
                                                         "to_account": "DW-9", "dir": "OUT"}]
 
-    async def get(path):
+    async def get(path: str) -> dict[str, str]:
         return {"from_account": next(a for a, (ref, *_) in people.items() if path == f"/transfers/{ref}")}
 
     monkeypatch.setattr(money, "look_up", look_up)
@@ -282,10 +294,12 @@ def test_a_stranger_cannot_report_a_transfer_by_its_number_alone(monkeypatch, cl
 
 
 @pytest.mark.parametrize("stranger, told", [(True, []), (False, None)])
-def test_who_names_a_strangers_payment_hears_nothing_about_it(monkeypatch, stranger, told):
-    closed = []
+def test_who_names_a_strangers_payment_hears_nothing_about_it(monkeypatch: pytest.MonkeyPatch, stranger: bool,
+                                                              told: list[str] | None) -> None:
+    closed: list[tuple[Any, ...]] = []
 
-    async def close_case(run, case_id, outcome, facts, told):
+    async def close_case(run: SimpleNamespace, case_id: str, outcome: str, facts: dict[str, str],
+                         told: list[str] | None) -> None:
         closed.append((outcome, told))
 
     monkeypatch.setattr(theft, "close_case", close_case)
@@ -296,7 +310,7 @@ def test_who_names_a_strangers_payment_hears_nothing_about_it(monkeypatch, stran
     assert closed == [("REJECTED", told)]
 
 
-def test_a_later_answer_can_show_that_the_report_is_for_somebody_else(two_writers):
+def test_a_later_answer_can_show_that_the_report_is_for_somebody_else(two_writers: str) -> None:
     run_sql("UPDATE evidence SET read_result = %s WHERE run_key = %s AND evidence_id = 'ST-2'", as_json({
         "text": "It is my mother's account", "read": {"intent": "REPORT_THEFT", "story_type": "UNAUTHORISED", "claims_to_be_someone_else": True,
                                                      "claims": {"amount": 9000, "transfer_ids": []}}}), two_writers)
@@ -306,12 +320,14 @@ def test_a_later_answer_can_show_that_the_report_is_for_somebody_else(two_writer
     assert "my mother's account" in caller.caller_words(two_writers, "K-1")
 
 
-def test_the_closing_text_of_a_loan_app_victim_gets_a_next_step(two_writers, monkeypatch):
+def test_the_closing_text_of_a_loan_app_victim_gets_a_next_step(two_writers: str,
+                                                                monkeypatch: pytest.MonkeyPatch) -> None:
     run_sql("INSERT INTO cases (run_key, case_id, status, stolen_amount) VALUES (%s, 'K-1', 'OPEN', 9000)", two_writers)
     run_sql("UPDATE messages SET text = 'ekta loan app install korechi', read_result = jsonb_set(read_result, '{read,language}',"
             " '\"BANGLISH\"') WHERE run_key = %s AND message_id = 'VICTIM'", two_writers)
 
-    async def write_texts(language, for_caller, for_bank, caller_is_owner, caller_text=""):
+    async def write_texts(language: str, for_caller: Row, for_bank: Row, caller_is_owner: bool,
+                          caller_text: str = "") -> StepResult[Any]:
         return closing.ai.StepResult(closing.checks.fixed_texts(language, for_caller, for_bank, caller_is_owner, caller_text), [])
 
     monkeypatch.setattr(closing.ai, "write_texts", write_texts)

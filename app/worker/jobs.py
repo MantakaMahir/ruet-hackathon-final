@@ -7,6 +7,7 @@ import os
 from datetime import datetime, timedelta, timezone
 
 from app.db.connection import Connection
+from app.types import Row
 from app.worker.database import all_rows, as_json, run_sql, the_row
 
 MAX_ATTEMPTS = 6
@@ -18,7 +19,7 @@ def real_now() -> datetime:
 
 
 def add_job(db: Connection, run_key: str, kind: str, *, name: str, case_id: str | None = None,
-            message_id: str | None = None, payload: dict | None = None, in_seconds: float = 0) -> None:
+            message_id: str | None = None, payload: Row | None = None, in_seconds: float = 0) -> None:
     """`name` makes the job unique inside its run."""
     db.execute(
         "INSERT INTO jobs (run_key, case_id, message_id, kind, payload, unique_key, due_at_real)"
@@ -36,7 +37,7 @@ def wake_case(db: Connection, run_key: str, case_id: str, in_seconds: float = 0)
     add_job(db, run_key, "ADVANCE_CASE", name=f"case:{case_id}", case_id=case_id, in_seconds=in_seconds)
 
 
-def due_jobs() -> list[dict]:
+def due_jobs() -> list[Row]:
     """Only for runs of the city we talk to now: another city may use the same run ids."""
     return all_rows(
         "SELECT jobs.* FROM jobs JOIN runs USING (run_key) WHERE jobs.status = 'READY' AND due_at_real <= now()"
@@ -44,11 +45,11 @@ def due_jobs() -> list[dict]:
         os.environ["CITY_URL"].rstrip("/"))
 
 
-def start_job(job: dict) -> None:
+def start_job(job: Row) -> None:
     run_sql("UPDATE jobs SET status = 'RUNNING', attempts = attempts + 1 WHERE id = %s", job["id"])
 
 
-def finish_job(job: dict, again_in: float | None) -> None:
+def finish_job(job: Row, again_in: float | None) -> None:
     """Done, or look again in some seconds. If an event woke the job meanwhile, it stays awake."""
     if again_in is None:
         run_sql("UPDATE jobs SET status = 'DONE', last_error = NULL WHERE id = %s AND status = 'RUNNING'", job["id"])
@@ -60,7 +61,7 @@ def finish_job(job: dict, again_in: float | None) -> None:
     )
 
 
-def fail_job(job: dict, error: str) -> None:
+def fail_job(job: Row, error: str) -> None:
     """Try again, a little later each time. After MAX_ATTEMPTS the job is marked FAILED for the admin page."""
     attempts = the_row("SELECT attempts FROM jobs WHERE id = %s", job["id"])["attempts"]
     status = "FAILED" if attempts >= MAX_ATTEMPTS else "READY"
@@ -70,7 +71,7 @@ def fail_job(job: dict, error: str) -> None:
     )
 
 
-def wait_for_city(job: dict, error: str) -> None:
+def wait_for_city(job: Row, error: str) -> None:
     """The city was not reached. That says nothing about the job, so it does not use up a try."""
     run_sql("UPDATE jobs SET status = 'READY', attempts = GREATEST(attempts - 1, 0), last_error = %s, due_at_real = %s"
             " WHERE id = %s", error[:300], real_now() + timedelta(seconds=CITY_AGAIN_S), job["id"])

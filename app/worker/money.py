@@ -4,23 +4,21 @@ from datetime import timedelta
 from urllib.parse import quote
 
 from app.city.client import CityError
-from app.fraud.facts import (
-    add_receiver_details, caller_fits, stop_at_innocent, transfer_from_lookup, transfers_from_list)
-from app.fraud.score import (
-    AMOUNT_TOLERANCE, MAX_HOPS, SMALL_SHARE_OF_MONTH, average_month_in, innocent_check, match_claim)
+from app.fraud.facts import add_receiver_details, caller_fits, stop_at_innocent, transfer_from_lookup, transfers_from_list
+from app.fraud.score import AMOUNT_TOLERANCE, MAX_HOPS, SMALL_SHARE_OF_MONTH, average_month_in, innocent_check, match_claim
 from app.fraud.trace import CASH, TraceResult, one_per_ref, trace_run
+from app.types import Row
 from app.worker.clock import city_now
 from app.worker.database import all_rows, db, the_row
 from app.worker.jobs import real_now
 from app.worker.run_state import RunState
-
 
 HOLDING = ("STARTING", "ACTIVE", "UNDER_REVIEW")  # freeze states that (may) hold money
 TRACE_AGE = timedelta(seconds=3)
 SECOND_PAYMENT_WITHIN = timedelta(minutes=10)
 
 
-async def look_up(run: RunState, account_id: str) -> tuple[dict, list[dict]]:
+async def look_up(run: RunState, account_id: str) -> tuple[Row, list[Row]]:
     """The account and its transfers, with hidden receivers filled in where the city tells us."""
     safe_id = quote(account_id, safe="")  # a caller may have written it, so it must not change the address
     account, listing = await asyncio.gather(
@@ -33,18 +31,18 @@ async def look_up(run: RunState, account_id: str) -> tuple[dict, list[dict]]:
     return account, one_per_ref(rows + [run.transfers[ref] for ref in hidden])
 
 
-def live_freezes(account: dict) -> list[dict]:
+def live_freezes(account: Row) -> list[Row]:
     """Freezes that hold money. A bank that is not connected shows only the ones we asked for."""
     return [f for f in account.get("freezes", account.get("own_freezes", [])) if f["status"] in HOLDING]
 
 
-def holding_since(run_key: str) -> list[dict]:
+def holding_since(run_key: str) -> list[Row]:
     """Our freezes that hold money now, and since when. What an account spends after that is its own money."""
     return all_rows("SELECT account_id, amount, since FROM freezes WHERE run_key = %s AND since IS NOT NULL"
                     " AND status IN ('ACTIVE', 'UNDER_REVIEW')", run_key)
 
 
-async def find_payment(run: RunState, claim: dict, accounts: list[str], words: str) -> dict:
+async def find_payment(run: RunState, claim: Row, accounts: list[str], words: str) -> Row:
     """match_claim() over the caller's own accounts, and the payer's account if they name a transfer.
 
     words   everything the caller wrote, for caller_fits(). Without that check, anybody could name a stranger's
@@ -75,7 +73,7 @@ async def find_payment(run: RunState, claim: dict, accounts: list[str], words: s
             "payer": found[payer][0] if payer else None, "rows": found[payer][1] if payer else []}
 
 
-def add_second_payments(match: dict, sent: list[dict]) -> dict:
+def add_second_payments(match: Row, sent: list[Row]) -> Row:
     """A caller who names one payment and no amount may have lost more. Thieves often pay twice, so a payment
     of similar size within minutes of the named one, to somebody new, belongs to the same theft."""
     named = [row for row in sent if row["ref"] in match["refs"]]
@@ -94,7 +92,7 @@ def add_second_payments(match: dict, sent: list[dict]) -> dict:
 async def same_theft_keys(run: RunState, amount: int | None, text: str) -> list[str]:
     """Someone reports for another person, often without ids. It is the same theft as an open case if the
     amount fits and the message names the owner of the account that lost the money."""
-    found = []
+    found: list[str] = []
     for row in all_rows("SELECT key FROM case_keys JOIN cases USING (run_key, case_id) WHERE run_key = %s AND status = 'OPEN'"
                         " AND key LIKE 'account %%' AND stolen_amount > 0 AND abs(stolen_amount - %s) <= %s",
                         run.key, amount or 0, (amount or 0) * AMOUNT_TOLERANCE):
@@ -104,7 +102,7 @@ async def same_theft_keys(run: RunState, amount: int | None, text: str) -> list[
     return found
 
 
-async def follow_money(run: RunState) -> tuple[TraceResult, dict[str, tuple[dict, list[dict]]]]:
+async def follow_money(run: RunState) -> tuple[TraceResult, dict[str, tuple[Row, list[Row]]]]:
     """Trace every theft of the run. Returns the trace and {account_id: (account, its transfers)}.
 
     Cases that ask within a few seconds of each other share one trace, or lookups alone would pass the city's
@@ -128,11 +126,11 @@ async def follow_money(run: RunState) -> tuple[TraceResult, dict[str, tuple[dict
         return answer
 
 
-async def trace_thefts(run: RunState, thefts: list[dict]) -> tuple[TraceResult, dict[str, tuple[dict, list[dict]]]]:
+async def trace_thefts(run: RunState, thefts: list[Row]) -> tuple[TraceResult, dict[str, tuple[Row, list[Row]]]]:
     transfers = [transfer_from_lookup(row) for row in await asyncio.gather(
         *[run.get(f"/transfers/{theft['transfer_ref']}") for theft in thefts])]
     freezes = holding_since(run.key)
-    seen: dict[str, tuple[dict, list[dict]]] = {}
+    seen: dict[str, tuple[Row, list[Row]]] = {}
     innocent: set[str] = set()
     for _ in range(MAX_HOPS + 1):
         trace = trace_run(thefts, stop_at_innocent(transfers, innocent), freezes)

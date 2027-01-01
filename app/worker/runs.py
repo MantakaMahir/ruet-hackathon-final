@@ -3,6 +3,7 @@ import logging
 import os
 
 from app.city.client import CityError, RunOver
+from app.types import Row
 from app.worker.clock import set_clock
 from app.worker.database import all_rows, db, run_sql, the_row
 from app.worker.inbox import save_event
@@ -12,7 +13,7 @@ from app.worker.run_state import RunState
 log = logging.getLogger("worker")
 
 
-async def connect_bank(run: RunState, job: dict) -> None:
+async def connect_bank(run: RunState, job: Row) -> None:
     """Send the bank's token back. The city's clock waits until every bank is connected."""
     bank = job["payload"]["bank"]
     row = the_row("SELECT * FROM run_banks WHERE run_key = %s AND bank = %s", run.key, bank)
@@ -31,7 +32,7 @@ async def connect_bank(run: RunState, job: dict) -> None:
     log.info("bank %s connected", bank)
 
 
-async def load_rules(run: RunState, _job: dict) -> None:
+async def load_rules(run: RunState, _job: Row) -> None:
     await run.load_rules()
     log.info("rules loaded: %s documents, %s cards", len(run.documents), len(run.cards()))
 
@@ -44,7 +45,7 @@ def add_catch_up_jobs() -> None:
             add_job(conn, row["run_key"], "CATCH_UP", name="catch-up")
 
 
-async def catch_up(run: RunState, _job: dict) -> None:
+async def catch_up(run: RunState, _job: Row) -> None:
     """Fetch missed events and save them the same way as the web route does.
 
     We ask from the start (after=0), because that also shows if this run id now belongs to a new run:

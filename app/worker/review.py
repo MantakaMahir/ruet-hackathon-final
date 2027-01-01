@@ -3,6 +3,7 @@ import json
 
 from app.ai import steps as ai
 from app.private_logs import mask
+from app.types import Row
 from app.worker.database import one
 from app.worker.records import record_step, save_usage
 from app.worker.run_state import RunState
@@ -10,7 +11,7 @@ from app.worker.run_state import RunState
 ACCOUNT_FIELDS = ("account_id", "bank", "type", "opened", "balance", "view", "sim_changed", "monthly")
 
 
-async def second_opinion(run: RunState, case_id: str, account: dict, known: dict) -> int:
+async def second_opinion(run: RunState, case_id: str, account: Row, known: Row) -> int:
     """How many points the model moves the score: -10 to 10, or 0 if it gave no usable answer.
 
     Asked once for each account, and then read back from the step. Owners' names and phone numbers are left out."""
@@ -32,6 +33,6 @@ async def second_opinion(run: RunState, case_id: str, account: dict, known: dict
     return review.adjust if review else 0
 
 
-def without_owner(row: dict) -> dict:
+def without_owner(row: Row) -> Row:
     """A transfer without "to_owner". add_receiver_details() put it there to recognise a school, and "innocent_check" has that."""
     return {key: value for key, value in row.items() if key != "to_owner"}

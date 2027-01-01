@@ -3,13 +3,15 @@
 The city repeats run ids such as R-1, so each run also gets our own id, the run_key.
 """
 import uuid
+from typing import Any
 
 from psycopg.types.json import Jsonb
 
 from app.db.connection import Connection
+from app.types import Row
 
 
-def storable(value):
+def storable(value: Any) -> Any:
     """Without the few characters that PostgreSQL cannot store, or one strange message would block all later events."""
     if isinstance(value, str):
         return value.replace("\0", "").encode(errors="ignore").decode()
@@ -18,7 +20,7 @@ def storable(value):
     return [storable(part) for part in value] if isinstance(value, list) else value
 
 
-def save_event(db: Connection, city_url: str, event: dict) -> bool:
+def save_event(db: Connection, city_url: str, event: Row) -> bool:
     """Store the raw event under (run_key, n). False if we already had it."""
     event = storable(event)
     city_run_id, n = event["run_id"], event["n"]
@@ -32,7 +34,7 @@ def save_event(db: Connection, city_url: str, event: dict) -> bool:
     return saved.rowcount == 1
 
 
-def find_run(db: Connection, city_url: str, event: dict) -> str | None:
+def find_run(db: Connection, city_url: str, event: Row) -> str | None:
     """Our run for this event, or None if it starts a new run."""
     run = db.execute(
         "SELECT run_key, status FROM runs WHERE city_url = %s AND city_run_id = %s"

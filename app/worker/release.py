@@ -14,6 +14,7 @@ from app.fraud.facts import add_receiver_details
 from app.fraud.rules import choose_rule
 from app.fraud.score import REGULAR_PAYMENTS, TONIGHT_HOURS, has_strong_sign, innocent_check
 from app.fraud.trace import CASH
+from app.types import Row
 from app.worker.actions import ask_city, case_actions
 from app.worker.caller import answer, ask_caller, claim_and_story, compare_files, read_answers, still_waiting
 from app.worker.clock import city_now, seconds_per_minute
@@ -30,7 +31,7 @@ SIM_HOURS = 72    # city notice: after a SIM change, a correct code proves nothi
 OWN_ACCOUNT = "in the caller's own account"
 
 
-async def advance(run: RunState, case: dict) -> float | None:
+async def advance(run: RunState, case: Row) -> float | None:
     case_id = case["case_id"]
     message = the_row("SELECT * FROM messages WHERE run_key = %s AND case_id = %s ORDER BY at, message_id LIMIT 1",
                   run.key, case_id)["read_result"]
@@ -38,7 +39,7 @@ async def advance(run: RunState, case: dict) -> float | None:
     for sent in case_actions(run.key, case_id, "RELEASE_FREEZE"):  # already decided: only the answer is missing
         return await finish(run, case_id, sent)
     named = message["read"]["claims"]["account_ids"]
-    found = []
+    found: list[tuple[Row, list[Row]]] = []
     for account_id in named:
         try:
             found.append(await look_up(run, account_id))
@@ -108,7 +109,7 @@ async def advance(run: RunState, case: dict) -> float | None:
     return await finish(run, case_id, sent)
 
 
-async def finish(run: RunState, case_id: str, sent: dict) -> float | None:
+async def finish(run: RunState, case_id: str, sent: Row) -> float | None:
     """Close with what really happened to the freeze."""
     if sent["status"] not in ("DONE", "FAILED"):
         return 2 * seconds_per_minute(run.row())
@@ -120,7 +121,8 @@ async def finish(run: RunState, case_id: str, sent: dict) -> float | None:
                             {"frozen_amount": freeze["amount"], "frozen_where": OWN_ACCOUNT, "why": "The bank did not accept the release."})
 
 
-def check_identity(run: RunState, account: dict, rows: list[dict], code: dict | None, asked: list[dict]) -> tuple[bool, str]:
+def check_identity(run: RunState, account: Row, rows: list[Row], code: Row | None,
+                   asked: list[Row]) -> tuple[bool, str]:
     """The full check for a caller who does not own the account: the right code and the recent activity."""
     now = city_now(run.row())
     changed = account.get("sim_changed")
@@ -139,7 +141,7 @@ def check_identity(run: RunState, account: dict, rows: list[dict], code: dict | 
     return True, "The caller gave the right code and described the recent activity correctly."
 
 
-def where_from(mine: str, rows: list[dict], freeze: dict, payment: dict | None) -> str:
+def where_from(mine: str, rows: list[Row], freeze: Row, payment: Row | None) -> str:
     """What the officer needs to check our answer: the freeze, who sent this money, and who paid regularly before.
     Only for the step. The customer's own text does not get another person's account."""
     words = f"Freeze {freeze['freeze_id']} holds {freeze['amount']:,} Tk."
@@ -152,7 +154,7 @@ def where_from(mine: str, rows: list[dict], freeze: dict, payment: dict | None) 
             + (f" Regular payments before came from {', '.join(regular)}." if regular else " Nobody paid this account regularly before."))
 
 
-async def check_source(run: RunState, account: dict, rows: list[dict], freeze: dict, claim: dict) -> dict:
+async def check_source(run: RunState, account: Row, rows: list[Row], freeze: Row, claim: Row) -> Row:
     """Do the bank's records prove that the frozen money is honest? The caller's words alone never do."""
     mine = account["account_id"]
     paid_in = sorted((row for row in rows if row["to_account"] == mine), key=lambda row: row["at"], reverse=True)
@@ -185,7 +187,7 @@ async def check_source(run: RunState, account: dict, rows: list[dict], freeze: d
     innocent = innocent_check(account, add_receiver_details(near, receivers))
     # Regular payments only prove the money of that same sender.
     regular = innocent["regular_sender"] and {row["from_account"] for row in rows if row["ref"] in innocent["evidence"]} == \
-        {row["from_account"] for row in questioned} and not signs.get("paid_by_suspect")  # a thief pays his helper regularly too
+        {row["from_account"] for row in questioned if row} and not signs.get("paid_by_suspect")  # a thief pays his helper regularly too
     proven = innocent["proven"] or regular
     why, unsure = innocent["explanation"] + ".", innocent["unsure_about"]
     if not proven:

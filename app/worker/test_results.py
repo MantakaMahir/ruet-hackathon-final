@@ -20,7 +20,8 @@ KEY = "test-freeze-result"
     ("A-7", {"status": "ACCEPTED", "freeze_id": "FZ-1", "kind": "PERMANENT"}, "Freeze request A-7"),
     (None, {"status": "ACCEPTED", "freeze_id": "FZ-1", "kind": "PERMANENT"}, "Freeze request FZ-1"),
     (None, {"status": "REJECTED", "reason": "OVER_LIMIT"}, "Freeze request, found in the bank's own list")])
-def test_a_freeze_found_in_the_banks_list_names_what_it_is(action_id, result, words):
+def test_a_freeze_found_in_the_banks_list_names_what_it_is(action_id: str | None, result: dict[str, str],
+                                                           words: str) -> None:
     """The first answer got lost, so there is no action id. The step said "Freeze request None"."""
     run_sql("DELETE FROM runs WHERE run_key = %s", KEY)
     run_sql("INSERT INTO runs (run_key) VALUES (%s)", KEY)
@@ -35,7 +36,7 @@ def test_a_freeze_found_in_the_banks_list_names_what_it_is(action_id, result, wo
         run_sql("DELETE FROM runs WHERE run_key = %s", KEY)
 
 
-def test_a_temporary_freeze_found_in_the_banks_list_gets_an_end():
+def test_a_temporary_freeze_found_in_the_banks_list_gets_an_end() -> None:
     """It has no ready_at. That stopped every later look at the case, and the case stayed open."""
     cards = [{"source_id": "NB-1", "action": "TEMPORARY_FREEZE", "duration_minutes": 30}]
     run = cast(RunState, SimpleNamespace(cards=lambda: cards))
@@ -44,7 +45,7 @@ def test_a_temporary_freeze_found_in_the_banks_list_gets_an_end():
     assert temporary_end(run, found, {"kind": "TEMPORARY"}) == asked + timedelta(minutes=30)
 
 
-def test_a_solved_failure_keeps_its_error_for_the_admin():
+def test_a_solved_failure_keeps_its_error_for_the_admin() -> None:
     run_sql("DELETE FROM runs WHERE run_key = %s", KEY)
     run_sql("INSERT INTO runs (run_key) VALUES (%s)", KEY)
     try:

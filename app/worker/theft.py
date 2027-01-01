@@ -13,10 +13,19 @@ from app.fraud.decide import cap_to_case_total, decide, freeze_amount, review_ca
 from app.fraud.facts import account_facts, theft_facts
 from app.fraud.rules import RuleChoice, choose_rule
 from app.fraud.trace import TraceResult
+from app.types import Row
 from app.worker.actions import OPEN_STATUSES, ask_city, case_actions
-from app.worker.clock import city_now, minutes_left, seconds_per_minute
 from app.worker.caller import (
-    ask_caller, caller_words, claim_and_story, compare_files, deciding_message, files, read_answers, still_waiting)
+    ask_caller,
+    caller_words,
+    claim_and_story,
+    compare_files,
+    deciding_message,
+    files,
+    read_answers,
+    still_waiting,
+)
+from app.worker.clock import city_now, minutes_left, seconds_per_minute
 from app.worker.closing import close_case, prepare_texts, tell_it_is_frozen
 from app.worker.corrections import about_decision, correction_for, objections
 from app.worker.database import all_rows, db, one, run_sql, the_row
@@ -41,7 +50,7 @@ WATCH_MINUTES = 30                                # the longest the city allows
 LOOK_AGAIN_MINUTES = 2                            # city minutes between looks when nothing happens
 
 
-async def advance(run: RunState, case: dict) -> float | None:
+async def advance(run: RunState, case: Row) -> float | None:
     case_id = case["case_id"]
     # Many cases close in the same few seconds. One with its texts written closes without looking anything up again.
     if case_id in run.ready and case["message_to_caller"] and minutes_left(run.row()) <= close_time(run) and not any(
@@ -147,12 +156,13 @@ async def advance(run: RunState, case: dict) -> float | None:
 
 # --- Facts from our own records ---
 
-def facts_on_the_trail(run: RunState, case_id: str, trace: TraceResult, seen: dict) -> dict[str, tuple[dict, score.Score]]:
+def facts_on_the_trail(run: RunState, case_id: str, trace: TraceResult,
+                       seen: Row) -> dict[str, tuple[Row, score.Score]]:
     """Facts and score of every account the money reached. First receivers first, because a suspect makes the next
     account suspect too. A release request uses the same facts as the theft case."""
     victims = other_victims(run.key, case_id)
     freezes = holding_since(run.key)
-    found: dict[str, tuple[dict, score.Score]] = {}
+    found: dict[str, tuple[Row, score.Score]] = {}
     for account_id in sorted(seen, key=lambda a: min((h["hop"] for h in trace.hops if h["to_account"] == a), default=99)):
         account, rows = seen[account_id]
         facts = account_facts(account, rows, trace, city_now(run.row()), {a: s.total for a, (_, s) in found.items()},
@@ -163,7 +173,7 @@ def facts_on_the_trail(run: RunState, case_id: str, trace: TraceResult, seen: di
     return found
 
 
-def not_twice(run_key: str, case_id: str, account_id: str, choice: dict) -> dict:
+def not_twice(run_key: str, case_id: str, account_id: str, choice: Row) -> Row:
     """After the owner proved this money and we lifted our freeze, the same report must not freeze it again."""
     if one("SELECT 1 AS yes FROM freezes WHERE run_key = %s AND case_id = %s AND account_id = %s AND status = 'RELEASED'"
            " LIMIT 1", run_key, case_id, account_id):
@@ -172,7 +182,7 @@ def not_twice(run_key: str, case_id: str, account_id: str, choice: dict) -> dict
     return choice
 
 
-def record_account(run: RunState, case_id: str, account: dict, facts: dict, account_score: score.Score, choice: dict,
+def record_account(run: RunState, case_id: str, account: Row, facts: Row, account_score: score.Score, choice: Row,
                    here: int, small: bool, arrived: list[str]) -> None:
     """Write down what we decided about one account on the trail, and why."""
     if not here:
@@ -191,7 +201,7 @@ def record_account(run: RunState, case_id: str, account: dict, facts: dict, acco
                 unsure_about=([] if small else account_score.unsure_about + weak_sign(choice, facts)) + objections(account["account_id"], facts))
 
 
-def weak_sign(choice: dict, facts: dict) -> list[str]:
+def weak_sign(choice: Row, facts: Row) -> list[str]:
     """Liars can point at an honest new account, or lie together. We still freeze, because most thieves look the
     same (docs/decision.md, liar check), but an officer must see that little else supports it."""
     if choice["action"] == "FREEZE" and not score.has_strong_sign(facts):
@@ -215,7 +225,7 @@ def frozen_by_another_case(run_key: str, case_id: str, account_id: str) -> bool:
                " AND c.taken_back_at_real IS NULL) LIMIT 1", run_key, case_id, account_id, list(HOLDING)) is not None
 
 
-async def ask_for_payment(run: RunState, case: dict, match: dict, first: dict) -> float | None:
+async def ask_for_payment(run: RunState, case: Row, match: Row, first: Row) -> float | None:
     """Gate 1 failed: ask which payment it was. Without an answer there is no freeze."""
     record_step(run.key, case["case_id"], "NO_PAYMENT", "Could not find the payment yet", bank=case["victim_bank"],
                 reason=match["why"], evidence=match["refs"], ok=False,
@@ -232,7 +242,7 @@ async def ask_for_payment(run: RunState, case: dict, match: dict, first: dict) -
 
 # --- Watching ---
 
-async def watch(run: RunState, case_id: str, account: dict) -> None:
+async def watch(run: RunState, case_id: str, account: Row) -> None:
     """Hear at once when the money moves. A bank that is not connected refuses this, and then our own
     look every LOOK_AGAIN_MINUTES is the only way to see it."""
     if account["view"] == "LIMITED":
@@ -259,7 +269,7 @@ def evidence_for(run_key: str, case_id: str, account_id: str, trace_ref: str) ->
     return found
 
 
-def evidence_to_send(rule: RuleChoice, evidence: dict[str, str], tried: list[dict]) -> list[str]:
+def evidence_to_send(rule: RuleChoice, evidence: dict[str, str], tried: list[Row]) -> list[str]:
     """What the rule asks for. If the document is silent, or the bank said that it is not enough,
     send all we have: the bank's answer counts more than our reading of its document."""
     if not rule.needed_evidence or any((a["result"] or {}).get("reason") == "EVIDENCE_MISSING" for a in tried):
@@ -267,7 +277,7 @@ def evidence_to_send(rule: RuleChoice, evidence: dict[str, str], tried: list[dic
     return [evidence[name] for name in rule.needed_evidence]
 
 
-async def freeze(run: RunState, case: dict, choice: dict, account: dict, here: int, trace_ref: str) -> None:
+async def freeze(run: RunState, case: Row, choice: Row, account: Row, here: int, trace_ref: str) -> None:
     """Freeze what is stolen and still free on this account, under the rule of the bank that holds it."""
     case_id, account_id = case["case_id"], account["account_id"]
     await save_results(run, case_id)  # a result may have come in while we were tracing
@@ -363,7 +373,7 @@ async def confirm_temporary(run: RunState, case_id: str, certain: set[str], back
             await renew(run, case_id, frozen, evidence)
 
 
-async def renew(run: RunState, case_id: str, frozen: dict, evidence: dict[str, str]) -> None:
+async def renew(run: RunState, case_id: str, frozen: Row, evidence: dict[str, str]) -> None:
     """Ask again before a temporary freeze ends. On the runner a renewed freeze of "30 minutes" ended
     after 20, and a request takes 6, so we start long before the time in the document."""
     now = city_now(run.row())

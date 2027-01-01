@@ -4,8 +4,9 @@ They need the local database: python -m pytest app/worker
 """
 import asyncio
 import json
+from collections.abc import Callable, Iterator
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
 
 import pytest
 
@@ -14,6 +15,7 @@ from app.ai import steps as ai
 from app.ai.steps import StepResult
 from app.city.client import CityClient, CityError
 from app.db.connection import load_env
+from app.types import Row
 from app.worker.cases import advance_case
 from app.worker.database import as_json, run_sql, the_row
 from app.worker.run_state import RunState
@@ -26,13 +28,13 @@ KEY = "test-release"
 class PretendCity:
     """Answers lookups from one case file, and accepts everything we send."""
 
-    def __init__(self, case: dict):
+    def __init__(self, case: Row) -> None:
         self.case, self.sent = case, []
 
-    async def documents(self, run_id):
+    async def documents(self, run_id: str) -> list[Row]:
         return json.loads((ROOT / "app/fraud/data/library.json").read_text(encoding="utf8"))
 
-    async def get(self, run_id, path, params=None):
+    async def get(self, run_id: str, path: str, params: None = None) -> Row:
         if path.startswith("/freezes/"):  # every release is accepted, so a freeze we asked to lift is gone
             asked = {body.get("freeze_id") for body in self.sent}
             freeze = next(f for a in self.case["accounts"] for f in a.get("freezes", []) if path.endswith(f["freeze_id"]))
@@ -49,7 +51,7 @@ class PretendCity:
             for t in self.case["transfers"] if account_id in (t["from_account"], t["to_account"])
             for out in [t["from_account"] == account_id]]}
 
-    async def post(self, run_id, path, body, key=None):
+    async def post(self, run_id: str, path: str, body: Row, key: str | None = None) -> Row:
         self.sent.append(body)
         if path.endswith(("/close", "/reply")):
             return {}
@@ -60,12 +62,13 @@ class PretendCity:
 
 
 @pytest.fixture
-def ask(monkeypatch):
-    async def fixed_texts(language, for_caller, for_bank, caller_is_owner, caller_text=""):
+def ask(monkeypatch: pytest.MonkeyPatch) -> Iterator[Callable[..., Any]]:
+    async def fixed_texts(language: str, for_caller: Row, for_bank: Row, caller_is_owner: bool,
+                          caller_text: str = "") -> StepResult[Any]:
         return StepResult(checks.fixed_texts(language, for_caller, for_bank, caller_is_owner, caller_text), [])
     monkeypatch.setattr(ai, "write_texts", fixed_texts)
 
-    def run_case(number, change=lambda case: None, **read):
+    def run_case(number: str, change: Callable[..., Any] = lambda case: None, **read: Row) -> tuple[str, list[Row]]:
         case = json.loads((ROOT / f"tests/cases/case-{number}.json").read_text(encoding="utf8"))
         change(case)
         event, city = case["event"], PretendCity(case)
@@ -80,7 +83,7 @@ def ask(monkeypatch):
                 " VALUES (%s, 'M-1', 'K-1', %s, %s, %s, %s)", KEY, event["at"], event["bank"], event["text"],
                 as_json({"read": words, "accounts": event["customer"]["accounts"]}))
 
-        async def work():
+        async def work() -> None:
             run = RunState(KEY, cast(CityClient, city))
             for _ in range(2):  # the second time shows that nothing is sent twice
                 await advance_case(run, {"case_id": "K-1"})
@@ -92,7 +95,7 @@ def ask(monkeypatch):
     run_sql("DELETE FROM runs WHERE run_key = %s", KEY)
 
 
-def test_a_regular_salary_is_released_once_with_the_evidence_the_bank_wants(ask):
+def test_a_regular_salary_is_released_once_with_the_evidence_the_bank_wants(ask: Callable[..., Any]) -> None:
     outcome, releases = ask("03")
     assert outcome == "RELEASED"
     assert [(r["freeze_id"], r["evidence"]) for r in releases] == [("FZ-T0301", ["OH-9301", "TX-T0301"])]
@@ -101,27 +104,27 @@ def test_a_regular_salary_is_released_once_with_the_evidence_the_bank_wants(ask)
     assert not the_row("SELECT unsure FROM cases WHERE run_key = %s", KEY)["unsure"]  # the known sender is the proof
 
 
-def test_a_story_without_bank_records_is_refused(ask):
+def test_a_story_without_bank_records_is_refused(ask: Callable[..., Any]) -> None:
     assert ask("10") == ("RELEASE_REFUSED", [])
 
 
-def test_words_that_do_not_match_the_records_are_refused(ask):
+def test_words_that_do_not_match_the_records_are_refused(ask: Callable[..., Any]) -> None:
     claims = {"amount": 5000, "transfer_ids": [], "account_ids": []}
     assert ask("03", claims=claims) == ("RELEASE_REFUSED", [])
 
 
-def test_an_invented_account_does_not_stop_the_case(ask):
+def test_an_invented_account_does_not_stop_the_case(ask: Callable[..., Any]) -> None:
     claims = {"amount": None, "transfer_ids": [], "account_ids": ["ZZ-0000"]}
     assert ask("03", claims=claims)[0] == "RELEASED"  # we look at the caller's own account instead
 
 
-def test_an_account_without_a_freeze_is_rejected(ask):
-    def no_freeze(case):
+def test_an_account_without_a_freeze_is_rejected(ask: Callable[..., Any]) -> None:
+    def no_freeze(case: Row) -> None:
         case["accounts"][0]["freezes"] = []
     assert ask("03", no_freeze) == ("REJECTED", [])
 
 
-def test_a_payment_much_larger_than_usual_is_refused(ask):
-    def larger(case):
+def test_a_payment_much_larger_than_usual_is_refused(ask: Callable[..., Any]) -> None:
+    def larger(case: Row) -> None:
         case["transfers"][2]["amount"] = case["accounts"][0]["freezes"][0]["amount"] = 90000
     assert ask("03", larger) == ("RELEASE_REFUSED", [])

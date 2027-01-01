@@ -1,10 +1,11 @@
 """Officers' corrections, as facts for the score. The officer's own words are not read here, so they never reach the AI."""
 from app.fraud.corrections import find_correction, objection
 from app.fraud.score import correction_counts, warning_signs
+from app.types import Row
 from app.worker.database import all_rows, one, run_sql
 
 
-def correction_for(run_key: str, case_id: str, account: dict, facts: dict) -> dict | None:
+def correction_for(run_key: str, case_id: str, account: Row, facts: Row) -> Row | None:
     """The officer's correction that fits this account, or None.
 
     One officer must not protect thieves for good. So if "honest" counted for an account, and that account then shows
@@ -21,13 +22,13 @@ def correction_for(run_key: str, case_id: str, account: dict, facts: dict) -> di
     return found
 
 
-def objections(account_id: str, facts: dict) -> list[str]:
+def objections(account_id: str, facts: Row) -> list[str]:
     """An officer who objects to this very account makes its case unsure, whatever the score does with it."""
     correction = facts["correction"]
     return [objection(account_id, correction["verdict"])] if correction and correction["same_account"] else []
 
 
-def about_decision(account_id: str, facts: dict) -> dict:
+def about_decision(account_id: str, facts: Row) -> Row:
     """Saved with the decision, so that an officer can correct it later."""
     return {"account_id": account_id, "first_receiver": bool(facts["first_receiver"]), "signs": warning_signs(facts),
             "correction_id": (facts["correction"] or {}).get("id"), "followed": correction_counts(facts)}

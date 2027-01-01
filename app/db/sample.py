@@ -10,6 +10,7 @@ from psycopg import sql
 from psycopg.types.json import Jsonb
 
 from app.db.connection import Connection, connect
+from app.types import Row
 
 RUN = "SAMPLE"  # the screens show a SAMPLE DATA label for this run
 NOTICE = "SAMPLE DATA: Branch hours"
@@ -19,7 +20,7 @@ def at(time: str) -> str:
     return f"2027-01-01 {time}+06:00"
 
 
-def points(*pairs: tuple[int, str]) -> list[dict]:
+def points(*pairs: tuple[int, str]) -> list[Row]:
     return [{"points": number, "why": why} for number, why in pairs]
 
 
@@ -112,7 +113,7 @@ CASE_BANKS = [dict(case_id="S-1", bank="BCB", role="VICTIM"), dict(case_id="S-1"
               dict(case_id="S-2", bank="BCB", role="VICTIM"), dict(case_id="S-3", bank="NEON", role="VICTIM")]
 
 
-def insert(db: Connection, table: str, row: dict) -> None:
+def insert(db: Connection, table: str, row: Row) -> None:
     db.execute(sql.SQL("INSERT INTO {} ({}) VALUES ({})").format(
         sql.Identifier(table), sql.SQL(", ").join(map(sql.Identifier, row)), sql.SQL(", ").join(map(sql.Placeholder, row))), row)
 

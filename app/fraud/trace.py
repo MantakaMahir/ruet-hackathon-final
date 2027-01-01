@@ -8,9 +8,11 @@ when money leaves, the stolen part leaves first, oldest first, and the honest pa
     result.hops                  # every step the stolen money took
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 from app.fraud.score import MAX_HOPS
+from app.types import Row
 
 CASH = "CASH"
 
@@ -18,23 +20,23 @@ CASH = "CASH"
 @dataclass
 class TraceResult:
     # {account_id: [{"case_id", "theft_ref", "amount", "since"}]}, accounts with nothing left out
-    holdings: dict = field(default_factory=dict)
+    holdings: dict[str, list[Row]] = field(default_factory=dict)
     # [{"case_id", "transfer_ref", "from_account", "from_bank", "to_account", "to_bank",
     #   "amount", "stolen_amount", "at", "hop"}]   hop 1 is the theft itself
-    hops: list = field(default_factory=list)
+    hops: list[Row] = field(default_factory=list)
 
 
-def one_per_ref(transfers):
+def one_per_ref(transfers: list[Row]) -> list[Row]:
     """Keep one row per transfer. The same transfer shows up in both accounts' lists,
     and a limited bank leaves fields empty, so known values fill the gaps."""
-    rows = {}
+    rows: dict[str, Row] = {}
     for transfer in transfers:
         known = {key: value for key, value in transfer.items() if value is not None}
         rows[transfer["ref"]] = {**transfer, **rows.get(transfer["ref"], {}), **known}
     return list(rows.values())
 
 
-def trace_run(thefts, transfers, freezes=()):
+def trace_run(thefts: list[Row], transfers: list[Row], freezes: Sequence[Row] = ()) -> TraceResult:
     """Trace every theft of one run together, so shared accounts are counted once.
 
     thefts:    [{"case_id", "transfer_ref"}]
@@ -45,12 +47,12 @@ def trace_run(thefts, transfers, freezes=()):
     freezes:   [{"account_id", "amount", "since" (datetime)}] that hold stolen money. Frozen money
                cannot leave, so what the account spends after that is its own money.
     """
-    case_of = {}
+    case_of: dict[str, str] = {}
     for theft in thefts:
         case_of.setdefault(theft["transfer_ref"], theft["case_id"])   # first case keeps it
 
-    lots = {}       # account -> stolen pieces, oldest first
-    hops = []
+    lots: Row = {}       # account -> stolen pieces, oldest first
+    hops: list[Row] = []
     # At the same minute, the theft comes first.
     for transfer in sorted(one_per_ref(transfers),
                            key=lambda t: (t["at"], t["ref"] not in case_of, t["ref"])):
@@ -72,7 +74,7 @@ def trace_run(thefts, transfers, freezes=()):
             moved.append({"case_id": case_of[transfer["ref"]], "theft_ref": transfer["ref"],
                           "amount": left, "hop": 0, "owner": source})
 
-        rows = {}       # one hop row per case, because one transfer can carry several cases
+        rows: dict[str, Row] = {}       # one hop row per case, because one transfer can carry several cases
         for lot in moved:
             if lot["hop"] == MAX_HOPS:
                 continue

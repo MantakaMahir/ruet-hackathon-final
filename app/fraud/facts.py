@@ -8,30 +8,50 @@ never becomes a guess: the fact stays None or False, and "unsure_about" says why
     score_account(account_facts(account_json, rows, trace, now))
 """
 
+from collections.abc import Sequence
 from datetime import date, datetime, timedelta
 
 from app.fraud.score import (
-    AMOUNT_TOLERANCE, BIG_TIMES_OF_MONTH, EMPTY_SHARE, FAST_MINUTES, FAST_SHARE, FEW_TRANSFERS, FREEZE_BAR, MANY_COUNT,
-    MOSTLY_SHARE, NEW_DAYS, REGULAR_PAYMENTS, REGULAR_SHARE, SLOWER_MINUTES, SMALL_SHARE_OF_MONTH, TONIGHT_HOURS, UNUSUAL_TIMES,
-    average_month_in, innocent_check, is_shop_like, past_months, split_tonight)
-from app.fraud.trace import CASH
-
+    AMOUNT_TOLERANCE,
+    BIG_TIMES_OF_MONTH,
+    EMPTY_SHARE,
+    FAST_MINUTES,
+    FAST_SHARE,
+    FEW_TRANSFERS,
+    FREEZE_BAR,
+    MANY_COUNT,
+    MOSTLY_SHARE,
+    NEW_DAYS,
+    REGULAR_PAYMENTS,
+    REGULAR_SHARE,
+    SLOWER_MINUTES,
+    SMALL_SHARE_OF_MONTH,
+    TONIGHT_HOURS,
+    UNUSUAL_TIMES,
+    average_month_in,
+    innocent_check,
+    is_shop_like,
+    past_months,
+    split_tonight,
+)
+from app.fraud.trace import CASH, TraceResult
+from app.types import Row
 
 # ---------------------------------------------------------------- transfers
 
-def transfer_from_lookup(row):
+def transfer_from_lookup(row: Row) -> Row:
     """GET /transfers/{ref} -> one row for trace_run()."""
     return {**row, "at": datetime.fromisoformat(row["at"])}
 
 
-def transfers_from_list(account, listing):
+def transfers_from_list(account: Row, listing: Row) -> list[Row]:
     """GET /accounts/{id}/transfers -> rows for trace_run(), match_claim() and the builders here.
 
     account: the account JSON.  listing: the whole answer.
     Adds "dir" and "dealt_before". The other account is None when the bank hides it: look the
     ref up with GET /transfers/{ref} and pass both rows to trace.one_per_ref() to fill it in.
     """
-    rows = []
+    rows: list[Row] = []
     for item in listing["transfers"]:
         here = (account["account_id"], account["bank"])
         there = (CASH if item["other_bank"] == CASH else item.get("other"), item["other_bank"])
@@ -44,14 +64,14 @@ def transfers_from_list(account, listing):
     return rows
 
 
-def add_receiver_details(transfers, accounts):
+def add_receiver_details(transfers: list[Row], accounts: dict[str, Row]) -> list[Row]:
     """Add the receiver's account type and owner, so innocent_check() can recognise a college.
     accounts: {account_id: account JSON} for the receivers we looked up."""
     return [{**t, "to_type": accounts.get(t["to_account"], {}).get("type"),
              "to_owner": accounts.get(t["to_account"], {}).get("owner")} for t in transfers]
 
 
-def stop_at_innocent(transfers, innocent_accounts):
+def stop_at_innocent(transfers: list[Row], innocent_accounts: set[str]) -> list[Row]:
     """The trail stops at an honest shop, agent or college: drop what they pay out themselves.
     Use it on the transfers before trace_run(), with accounts whose innocent_check is proven."""
     return [t for t in transfers if t["from_account"] not in innocent_accounts]
@@ -59,7 +79,7 @@ def stop_at_innocent(transfers, innocent_accounts):
 
 # ---------------------------------------------------------------- facts for score_theft
 
-def caller_fits(claim, payer, own_accounts, words):
+def caller_fits(claim: Row, payer: Row, own_accounts: list[str], words: str) -> bool:
     """The light check that city notice CN-02 asks for before a freeze: may this caller report this payment?
 
     Anyone may report a theft from somebody else's account, and a family member often writes first. But the number
@@ -81,7 +101,8 @@ def caller_fits(claim, payer, own_accounts, words):
                 or payer.get("owner") and payer["owner"].lower() in words.lower())
 
 
-def theft_facts(claim, match, story_type, sender, sender_transfers, other_victims=0, files=()):
+def theft_facts(claim: Row, match: Row, story_type: str, sender: Row, sender_transfers: list[Row],
+                other_victims: int = 0, files: Sequence[Row] = ()) -> Row:
     """Facts for score_theft().
 
     claim, match:      the AI's "claims" and the match_claim() answer for it
@@ -134,8 +155,9 @@ def theft_facts(claim, match, story_type, sender, sender_transfers, other_victim
 
 # ---------------------------------------------------------------- facts for score_account
 
-def account_facts(account, transfers, trace, now, account_scores=None, other_confirmed_case=False, other_victims=0,
-                  freezes=()):
+def account_facts(account: Row, transfers: list[Row], trace: TraceResult, now: datetime,
+                  account_scores: dict[str, int] | None = None, other_confirmed_case: bool = False,
+                  other_victims: int = 0, freezes: Sequence[Row] = ()) -> Row:
     """Facts for score_account().
 
     account, transfers:   the account JSON, and its rows from transfers_from_list()
@@ -181,7 +203,7 @@ def account_facts(account, transfers, trace, now, account_scores=None, other_con
     sent = sum(t["amount"] for t in new_out)
     cashed = sum(t["amount"] for t in new_out if t["to_account"] == CASH)
 
-    def left_within(minutes, hop):
+    def left_within(minutes: int, hop: Row) -> bool:
         end = hop["at"] + timedelta(minutes=minutes)
         return sum(t["amount"] for t in new_out if hop["at"] <= t["at"] <= end) >= FAST_SHARE * hop["stolen_amount"]
 
@@ -190,7 +212,7 @@ def account_facts(account, transfers, trace, now, account_scores=None, other_con
     earlier, tonight = split_tonight(transfers)
     known = ({t["from_account"] for t in earlier} | {t["to_account"] for t in earlier} | {CASH}) - {None}
 
-    def strangers(rows, side):      # a hidden account counts as one of its own
+    def strangers(rows: list[Row], side: str) -> int:      # a hidden account counts as one of its own
         return len({t[side] or t["ref"] for t in rows if t[side] not in known and not t["dealt_before"]})
 
     if account.get("balance") is not None:

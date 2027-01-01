@@ -7,9 +7,10 @@ import json
 from run_cases import READ, ROOT, play, problems
 
 from app.fraud import decide, score
+from app.types import Row
 
 
-def read(folder, n):
+def read(folder: str, n: int) -> Row:
     return json.loads((ROOT / f"tests/{folder}/case-{n:02}.json").read_text(encoding="utf8"))
 
 

@@ -7,6 +7,7 @@ import logging
 from datetime import datetime, timedelta
 
 from app.city.client import BankDown, CityError, RunOver, UnknownResult
+from app.types import Row
 from app.worker.clock import city_now, seconds_per_minute
 from app.worker.database import all_rows, as_json, db, one, run_sql, the_row
 from app.worker.jobs import wake_case
@@ -18,7 +19,7 @@ OPEN_STATUSES = ("READY", "SENDING", "UNKNOWN", "WAITING")
 RETRY_S = 3
 
 
-async def ask_city(run: RunState, case_id: str, intent: str, body: dict) -> dict:
+async def ask_city(run: RunState, case_id: str, intent: str, body: Row) -> Row:
     """Start an action once. `intent` names it inside the case, for example "freeze ACC-1 try 1".
 
     Calling it again with the same intent does nothing new and returns the saved action.
@@ -38,7 +39,7 @@ async def ask_city(run: RunState, case_id: str, intent: str, body: dict) -> dict
     return action
 
 
-def from_records(run: RunState, case_id: str, body: dict) -> bool:
+def from_records(run: RunState, case_id: str, body: Row) -> bool:
     """The last gate before a freeze: where did each value come from?
 
     The account and the amount must be in our trace, which is made only of the bank's transfers, and the rule must be
@@ -52,16 +53,16 @@ def from_records(run: RunState, case_id: str, body: dict) -> bool:
     return known and any(card["source_id"] == body["basis"] for card in run.cards())
 
 
-def get_action(key: str) -> dict:
+def get_action(key: str) -> Row:
     return the_row("SELECT * FROM actions WHERE key = %s", key)
 
 
-def case_actions(run_key: str, case_id: str, type: str | None = None) -> list[dict]:
+def case_actions(run_key: str, case_id: str, type: str | None = None) -> list[Row]:
     return all_rows("SELECT * FROM actions WHERE run_key = %s AND case_id = %s AND (%s::text IS NULL OR type = %s)"
                     " ORDER BY sent_at, key", run_key, case_id, type, type)
 
 
-async def send(run: RunState, action: dict) -> None:
+async def send(run: RunState, action: Row) -> None:
     run_sql("UPDATE actions SET status = 'SENDING', attempts = attempts + 1, sent_at = %s WHERE key = %s",
             city_now(run.row()), action["key"])
     try:
@@ -82,16 +83,16 @@ async def send(run: RunState, action: dict) -> None:
     log.info("case=%s action=%s status=%s", action["case_id"], action["type"], get_action(action["key"])["status"])
 
 
-def set_status(action: dict, status: str, error: str | None) -> None:
+def set_status(action: Row, status: str, error: str | None) -> None:
     run_sql("UPDATE actions SET status = %s, error = %s WHERE key = %s", status, error, action["key"])
 
 
-def wake_later(run: RunState, action: dict, seconds: float) -> None:
+def wake_later(run: RunState, action: Row, seconds: float) -> None:
     with db() as conn:
         wake_case(conn, run.key, action["case_id"], in_seconds=seconds)
 
 
-def take_over(action: dict, city_action: dict) -> None:
+def take_over(action: Row, city_action: Row) -> None:
     """Save the city's id for our action. If its result came too, the action is done.
 
     An earlier error stays, so that the admin page can show it as solved."""
@@ -110,7 +111,7 @@ async def settle_open_actions(run: RunState, case_id: str) -> None:
             await find_out(run, action)
 
 
-async def find_out(run: RunState, action: dict) -> None:
+async def find_out(run: RunState, action: Row) -> None:
     """A request got no answer, so it may have worked. Look for it before sending it again.
 
     Until we know, the action stays UNKNOWN and its money counts as frozen, so we never freeze twice."""
@@ -136,7 +137,7 @@ async def find_out(run: RunState, action: dict) -> None:
                 as_json(known), action["key"])
 
 
-async def find_in_requests(run: RunState, action: dict) -> dict | str | None:
+async def find_in_requests(run: RunState, action: Row) -> Row | str | None:
     """Ask the bank for its list of freeze requests. The result, "WAIT", or None if it never got ours."""
     asked = len([a for a in case_actions(run.key, action["case_id"], "LIST_REQUESTS")
                  if a["status"] == "DONE" and a["result"].get("used")])
@@ -153,7 +154,7 @@ async def find_in_requests(run: RunState, action: dict) -> dict | str | None:
     return "WAIT" if mine[-1]["status"] == "PENDING" else mine[-1]
 
 
-async def find_in_freeze(run: RunState, action: dict) -> dict | str | None:
+async def find_in_freeze(run: RunState, action: Row) -> Row | str | None:
     """A confirm or release shows in the freeze itself, 2 or 3 city minutes after it was sent."""
     freeze = await run.get(f"/freezes/{action['body']['freeze_id']}")
     confirming = action["type"] == "CONFIRM_FREEZE"
@@ -167,7 +168,7 @@ async def city_action_ids(run: RunState, case_id: str) -> list[str]:
     return next((case["action_ids"] for case in city["cases"] if case["case_id"] == case_id), [])
 
 
-async def adopt_action(run: RunState, job: dict) -> None:
+async def adopt_action(run: RunState, job: Row) -> None:
     """A result came for an action id we don't know. Match it to our request that had no answer."""
     action_id = job["payload"]["action_id"]
     found = await run.get(f"/actions/{action_id}")
