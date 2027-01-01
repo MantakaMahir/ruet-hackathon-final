@@ -29,7 +29,7 @@ Status: TODO, DOING, DONE, BLOCKED. Ids in brackets point to `docs/question.md`.
 | Step | By | Status |
 | --- | --- | --- |
 | Test Runner on our VPS, private to localhost | 9:10 | DONE (Mantaka) |
-| VPS: PostgreSQL, subdomain with https, nginx site, two services [D1] | 9:50 | TODO |
+| VPS: PostgreSQL, subdomain with https, nginx site, two services [D1] | 9:50 | DONE, services start with the first deployment |
 | Architecture diagram and the reasons behind it, `docs/architecture.md` [D5] | 10:30 | TODO |
 | First live deployment, `docs/live.md` | 10:30 | TODO |
 | Read the backend code and explain it back [D4] | 11:00 | TODO |

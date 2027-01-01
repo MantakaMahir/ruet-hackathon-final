@@ -1,0 +1,1 @@
+09:23 | READY | VPS ready: https address, PostgreSQL, nginx site, web and worker services | https://golden-hour.160-236-58-81.sslip.io (502 until the app is deployed). DATABASE_URL is in /opt/golden-hour/.env | services not started, because app/web/main.py and app/worker/main.py are not in the repo yet
