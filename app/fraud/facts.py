@@ -12,7 +12,7 @@ from datetime import date, datetime, timedelta
 
 from app.fraud.score import (
     AMOUNT_TOLERANCE, BIG_TIMES_OF_MONTH, EMPTY_SHARE, FAST_MINUTES, FAST_SHARE, FEW_TRANSFERS, FREEZE_BAR, MANY_COUNT,
-    MOSTLY_SHARE, NEW_DAYS, REGULAR_PAYMENTS, SLOWER_MINUTES, SMALL_SHARE_OF_MONTH, UNUSUAL_TIMES,
+    MOSTLY_SHARE, NEW_DAYS, REGULAR_PAYMENTS, REGULAR_SHARE, SLOWER_MINUTES, SMALL_SHARE_OF_MONTH, TONIGHT_HOURS, UNUSUAL_TIMES,
     average_month_in, innocent_check, is_shop_like, past_months, split_tonight)
 from app.fraud.trace import CASH
 
@@ -83,8 +83,10 @@ def theft_facts(claim, match, story_type, sender, sender_transfers, other_victim
         first_payment = any(t["to_account"] not in known if t["dealt_before"] is None
                             else not t["dealt_before"] for t in stolen)
 
-        paid = [t["to_account"] for t in earlier if t["to_account"]]
-        known_receiver = all(paid.count(t["to_account"]) >= REGULAR_PAYMENTS for t in stolen)
+        # Scammers often ask for a small payment first. So only payments before tonight that are not tiny count.
+        known_receiver = all(REGULAR_PAYMENTS <= sum(
+            old["to_account"] == t["to_account"] and old["amount"] >= REGULAR_SHARE * t["amount"]
+            and start - old["at"] > timedelta(hours=TONIGHT_HOURS) for old in earlier) for t in stolen)
 
         usual = max((t["amount"] for t in earlier if t["dir"] == "OUT"), default=0)
         months = past_months(sender, stolen)
@@ -173,9 +175,12 @@ def account_facts(account, transfers, trace, now, account_scores=None, other_con
         "sent_on_in_an_hour": not fast and any(left_within(SLOWER_MINUTES, hop) for hop in arrivals),
         "many_accounts": strangers([t for t in tonight if t["dir"] == "IN"], "from_account") >= MANY_COUNT
                          or strangers(new_out, "to_account") >= MANY_COUNT,
-        "split_at_start": any(start["to_account"] != mine and start["case_id"] == hop["case_id"]
-                              and abs(start["at"] - hop["at"]) <= timedelta(minutes=FAST_MINUTES)
-                              for hop in arrivals if hop["hop"] == 1 for start in trace.hops if start["hop"] == 1),
+        # Whoever pays can split a payment. So it is a sign only if one of the other receivers passed the money on.
+        "split_at_start": any(other["to_account"] != mine and other["case_id"] == hop["case_id"]
+                              and abs(other["at"] - hop["at"]) <= timedelta(minutes=FAST_MINUTES)
+                              and sum(on["stolen_amount"] for on in trace.hops if on["from_account"] == other["to_account"]
+                                      and on["case_id"] == hop["case_id"]) >= FAST_SHARE * other["stolen_amount"]
+                              for hop in arrivals if hop["hop"] == 1 for other in trace.hops if other["hop"] == 1),
         "emptied": empty or cashed >= MOSTLY_SHARE * stolen,
         "far_above_usual": stolen > BIG_TIMES_OF_MONTH * average_month_in(account, transfers) > 0,
         "small_share": stolen <= SMALL_SHARE_OF_MONTH * average_month_in(account, transfers),
