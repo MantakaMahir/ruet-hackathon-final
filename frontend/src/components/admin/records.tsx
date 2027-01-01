@@ -7,15 +7,15 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { usd } from "@/lib/show";
 import type { Admin } from "@/lib/types";
 
-/** The first ones, and the older ones under a line that opens. */
-function FirstAndOlder<T>({ id, all, first, what, children }:
+/** The first ones, and the rest under a line that opens. */
+function FirstAndRest<T>({ id, all, first, what, children }:
   { id: string; all: T[]; first: number; what: string; children: (part: T[]) => React.ReactNode }) {
   return (
     <>
       {children(all.slice(0, first))}
       {all.length > first && (
         <details id={id} className="mt-3">
-          <summary className="py-1.5">Show {all.length - first} older {what}</summary>
+          <summary className="py-1.5">Show {all.length - first} {what}</summary>
           <div className="pt-2">{children(all.slice(first))}</div>
         </details>
       )}
@@ -26,7 +26,7 @@ function FirstAndOlder<T>({ id, all, first, what, children }:
 export function Failures({ failures }: Pick<Admin, "failures">) {
   if (!failures.length) return <Empty>Nothing has failed.</Empty>;
   return (
-    <FirstAndOlder id="more-failures" all={failures} first={6} what="failures">
+    <FirstAndRest id="more-failures" all={failures} first={6} what="older failures">
       {(part) => (
         <div className="overflow-hidden rounded-xl border bg-card">
           <Table>
@@ -47,7 +47,7 @@ export function Failures({ failures }: Pick<Admin, "failures">) {
           </Table>
         </div>
       )}
-    </FirstAndOlder>
+    </FirstAndRest>
   );
 }
 
@@ -64,7 +64,7 @@ function withNames(activity: Admin["activity"]) {
 export function Activity({ activity }: Pick<Admin, "activity">) {
   if (!activity.length) return <Empty>No activity yet.</Empty>;
   return (
-    <FirstAndOlder id="more-activity" all={withNames(activity)} first={10} what="steps">
+    <FirstAndRest id="more-activity" all={withNames(activity)} first={10} what="older steps">
       {(part) => (
         <ul className="overflow-hidden rounded-xl border bg-card px-4 py-1 sm:px-5">
           <AnimatePresence initial={false}>
@@ -82,7 +82,7 @@ export function Activity({ activity }: Pick<Admin, "activity">) {
           </AnimatePresence>
         </ul>
       )}
-    </FirstAndOlder>
+    </FirstAndRest>
   );
 }
 
@@ -92,30 +92,33 @@ export function CaseCosts({ cases, llm_calls_without_price: noPrice, llm_cost_wi
     <>
       {noPrice > 0 && <p className="-mt-1.5 mb-3 text-[0.9375rem] text-pretty text-muted-foreground">{noPrice} AI calls have no known price, so these sums leave them out.</p>}
       {!cases.length && !others.length ? <Empty>No cases yet.</Empty> : (
-        <div className="overflow-hidden rounded-xl border bg-card">
-          <Table>
-            <TableHeader><TableRow><TableHead>Case</TableHead><TableHead>Result</TableHead><TableHead className="text-right">AI cost</TableHead></TableRow></TableHeader>
-            <TableBody>
-              {cases.map((row) => (
-                <TableRow key={`${row.run_key}/${row.case_id}`}>
-                  <TableCell>
-                    <CaseLink runKey={row.run_key} caseId={row.case_id} className="link inline-block py-1 whitespace-nowrap">{row.run_id ? `${row.run_id}, ` : ""}{row.case_id}</CaseLink>{" "}
-                    <SampleTag runKey={row.run_key} />
-                  </TableCell>
-                  <TableCell><OutcomeTag row={row} /></TableCell>
-                  <TableCell className="text-right tabular-nums">{usd(row.llm_cost_usd)}</TableCell>
-                </TableRow>
-              ))}
-              {others.map((row) => (
-                <TableRow key={row.what}>
-                  <TableCell className="text-muted-foreground">Not tied to a case</TableCell>
-                  <TableCell>{row.what}</TableCell>
-                  <TableCell className="text-right tabular-nums">{usd(row.usd)}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
+        <FirstAndRest id="more-costs" all={[...cases, ...others]} first={10} what="more rows">
+          {(part) => (
+            <div className="overflow-hidden rounded-xl border bg-card">
+              <Table>
+                <TableHeader><TableRow><TableHead>Case</TableHead><TableHead>Result</TableHead><TableHead className="text-right">AI cost</TableHead></TableRow></TableHeader>
+                <TableBody>
+                  {part.map((row) => "what" in row ? (
+                    <TableRow key={row.what}>
+                      <TableCell className="text-muted-foreground">Not tied to a case</TableCell>
+                      <TableCell>{row.what}</TableCell>
+                      <TableCell className="text-right tabular-nums">{usd(row.usd)}</TableCell>
+                    </TableRow>
+                  ) : (
+                    <TableRow key={`${row.run_key}/${row.case_id}`}>
+                      <TableCell>
+                        <CaseLink runKey={row.run_key} caseId={row.case_id} className="link inline-block py-1 whitespace-nowrap">{row.run_id ? `${row.run_id}, ` : ""}{row.case_id}</CaseLink>{" "}
+                        <SampleTag runKey={row.run_key} />
+                      </TableCell>
+                      <TableCell><OutcomeTag row={row} /></TableCell>
+                      <TableCell className="text-right tabular-nums">{usd(row.llm_cost_usd)}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+        </FirstAndRest>
       )}
     </>
   );
