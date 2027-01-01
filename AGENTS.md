@@ -29,7 +29,7 @@ Each person also owns their own file in `docs/ideas/` and `docs/status/`. If you
 
 ## How to work
 
-- One small piece at a time, 30 minutes at most. Use the simplest code that works.
+- One small piece at a time, 30 minutes at most. Use the least code that fully works (YAGNI): no feature, option or helper that CONTRACT.md does not need, reuse what exists, delete what is unused. Never cut security, error handling, recorded steps or tests.
 - Do not go beyond SPEC.md. Build only the screens, routes and tables in CONTRACT.md. Admins and bank officers sign in, customers do not.
 - Read a file before you say anything about it. For a library feature you are not sure of, check its official documentation.
 - Never invent data, scores, prices or results. Write "not tested" when you did not run something.
