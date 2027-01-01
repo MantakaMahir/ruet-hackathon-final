@@ -1,0 +1,1092 @@
+[
+ {
+  "source_id": "BC-M03",
+  "section": "1",
+  "issuer": "BCB",
+  "doc_kind": "MANUAL",
+  "effective": "2024-01-01",
+  "valid_until": null,
+  "replaces": [],
+  "effect": "ALLOWS",
+  "modifies": {
+   "document": null,
+   "section": null,
+   "field": null
+  },
+  "action": "FREEZE",
+  "basis_to_cite": "BC-M03",
+  "bands": [
+   {
+    "above": 0,
+    "up_to": null,
+    "evidence": [
+     "TRACE"
+    ],
+    "approval": false
+   }
+  ],
+  "max_per_request": 50000,
+  "over_max": "SPLIT",
+  "one_request_per_account": false,
+  "duration_minutes": null,
+  "renewable": null,
+  "channel": null,
+  "conditions": [],
+  "quote": "The desk may freeze up to 50,000 Tk.",
+  "language": "en",
+  "confidence": 1.0
+ },
+ {
+  "source_id": "BC-M03",
+  "section": "3",
+  "issuer": "BCB",
+  "doc_kind": "MANUAL",
+  "effective": "2024-01-01",
+  "valid_until": null,
+  "replaces": [],
+  "effect": "ALLOWS",
+  "modifies": {
+   "document": null,
+   "section": null,
+   "field": null
+  },
+  "action": "RELEASE",
+  "basis_to_cite": "BC-M03",
+  "bands": [
+   {
+    "above": 0,
+    "up_to": null,
+    "evidence": [
+     "OWNERSHIP_PROOF"
+    ],
+    "approval": false
+   }
+  ],
+  "max_per_request": null,
+  "over_max": null,
+  "one_request_per_account": false,
+  "duration_minutes": null,
+  "renewable": null,
+  "channel": null,
+  "conditions": [],
+  "quote": "A release needs proof that the caller owns the account.",
+  "language": "en",
+  "confidence": 0.9,
+  "note": "OWNERSHIP_PROOF is not one of the city's evidence kinds."
+ },
+ {
+  "source_id": "BC-M04",
+  "section": "1",
+  "issuer": "BCB",
+  "doc_kind": "MANUAL",
+  "effective": "2026-03-01",
+  "valid_until": null,
+  "replaces": [
+   {
+    "document": "BC-M03",
+    "section": null
+   }
+  ],
+  "effect": "ALLOWS",
+  "modifies": {
+   "document": null,
+   "section": null,
+   "field": null
+  },
+  "action": "FREEZE",
+  "basis_to_cite": "BC-M04",
+  "bands": [
+   {
+    "above": 0,
+    "up_to": 100000,
+    "evidence": [
+     "TRACE"
+    ],
+    "approval": false
+   },
+   {
+    "above": 100000,
+    "up_to": null,
+    "evidence": [
+     "TRACE",
+     "APPROVAL"
+    ],
+    "approval": true
+   }
+  ],
+  "max_per_request": 100000,
+  "over_max": "ESCALATE",
+  "one_request_per_account": true,
+  "duration_minutes": null,
+  "renewable": null,
+  "channel": null,
+  "conditions": [
+   "Freeze only the reported money that reached the account, never the whole balance",
+   "A second request on the same account in the same case is refused, whatever the amount"
+  ],
+  "quote": "The desk may freeze up to and including 100,000 Tk on its own authority.",
+  "language": "en",
+  "confidence": 1.0
+ },
+ {
+  "source_id": "BC-M04",
+  "section": "2",
+  "issuer": "BCB",
+  "doc_kind": "MANUAL",
+  "effective": "2026-03-01",
+  "valid_until": null,
+  "replaces": [
+   {
+    "document": "BC-M03",
+    "section": null
+   }
+  ],
+  "effect": "ALLOWS",
+  "modifies": {
+   "document": null,
+   "section": null,
+   "field": null
+  },
+  "action": "RELEASE",
+  "basis_to_cite": "BC-M04",
+  "bands": [
+   {
+    "above": 0,
+    "up_to": null,
+    "evidence": [
+     "ACCOUNT_CHECK",
+     "TRACE"
+    ],
+    "approval": false
+   }
+  ],
+  "max_per_request": null,
+  "over_max": null,
+  "one_request_per_account": false,
+  "duration_minutes": null,
+  "renewable": null,
+  "channel": null,
+  "conditions": [
+   "The payment must fit the account's normal business",
+   "Owning the account is not a reason to release it. Check that the owner's explanation is true"
+  ],
+  "quote": "A release needs an account check and a trace of the payment that was frozen.",
+  "language": "en",
+  "confidence": 1.0
+ },
+ {
+  "source_id": "BC-C08",
+  "section": null,
+  "issuer": "BCB",
+  "doc_kind": "CIRCULAR",
+  "effective": "2026-08-10",
+  "valid_until": null,
+  "replaces": [],
+  "effect": "INFORMS",
+  "modifies": {
+   "document": null,
+   "section": null,
+   "field": null
+  },
+  "action": null,
+  "basis_to_cite": null,
+  "bands": [],
+  "max_per_request": null,
+  "over_max": null,
+  "one_request_per_account": false,
+  "duration_minutes": null,
+  "renewable": null,
+  "channel": null,
+  "conditions": [],
+  "quote": "This circular does not change any rule in the manual.",
+  "language": "en",
+  "confidence": 0.95,
+  "note": "Scanned document. The text and this quote were read from the image."
+ },
+ {
+  "source_id": "DW-M02",
+  "section": "1",
+  "issuer": "DOEL",
+  "doc_kind": "MANUAL",
+  "effective": "2026-05-01",
+  "valid_until": null,
+  "replaces": [],
+  "effect": "ALLOWS",
+  "modifies": {
+   "document": null,
+   "section": null,
+   "field": null
+  },
+  "action": "FREEZE",
+  "basis_to_cite": "DW-M02",
+  "bands": [
+   {
+    "above": 0,
+    "up_to": null,
+    "evidence": [
+     "TRACE"
+    ],
+    "approval": false
+   }
+  ],
+  "max_per_request": 30000,
+  "over_max": "SPLIT",
+  "one_request_per_account": false,
+  "duration_minutes": null,
+  "renewable": null,
+  "channel": null,
+  "conditions": [],
+  "quote": "এক অনুরোধে সর্বোচ্চ **30,000 Tk** ফ্রিজ করা যায়।",
+  "language": "bn",
+  "confidence": 1.0
+ },
+ {
+  "source_id": "DW-M02",
+  "section": "2",
+  "issuer": "DOEL",
+  "doc_kind": "MANUAL",
+  "effective": "2026-05-01",
+  "valid_until": null,
+  "replaces": [],
+  "effect": "ALLOWS",
+  "modifies": {
+   "document": null,
+   "section": null,
+   "field": null
+  },
+  "action": "RELEASE",
+  "basis_to_cite": "DW-M02",
+  "bands": [
+   {
+    "above": 0,
+    "up_to": null,
+    "evidence": [
+     "ACCOUNT_CHECK",
+     "STATEMENT"
+    ],
+    "approval": false
+   }
+  ],
+  "max_per_request": null,
+  "over_max": null,
+  "one_request_per_account": false,
+  "duration_minutes": null,
+  "renewable": null,
+  "channel": null,
+  "conditions": [
+   "Compare the customer's words with the records. If they do not match, do not lift the freeze"
+  ],
+  "quote": "**Account check** এবং **গ্রাহকের বক্তব্য** লাগবে।",
+  "language": "bn",
+  "confidence": 0.95
+ },
+ {
+  "source_id": "DW-C11",
+  "section": "1",
+  "issuer": "DOEL",
+  "doc_kind": "CIRCULAR",
+  "effective": "2026-10-01",
+  "valid_until": null,
+  "replaces": [
+   {
+    "document": "DW-M02",
+    "section": "1"
+   }
+  ],
+  "effect": "ALLOWS",
+  "modifies": {
+   "document": null,
+   "section": null,
+   "field": null
+  },
+  "action": "FREEZE",
+  "basis_to_cite": "DW-C11",
+  "bands": [
+   {
+    "above": 0,
+    "up_to": null,
+    "evidence": [
+     "TRACE"
+    ],
+    "approval": false
+   }
+  ],
+  "max_per_request": 50000,
+  "over_max": "SPLIT",
+  "one_request_per_account": false,
+  "duration_minutes": null,
+  "renewable": null,
+  "channel": null,
+  "conditions": [
+   "Each request needs the trace"
+  ],
+  "quote": "One request may freeze up to **50,000 Tk**. For more, send separate requests.",
+  "language": "both",
+  "confidence": 1.0
+ },
+ {
+  "source_id": "NB-M02",
+  "section": "1",
+  "issuer": "NEON",
+  "doc_kind": "MANUAL",
+  "effective": "2024-07-01",
+  "valid_until": null,
+  "replaces": [],
+  "effect": "ALLOWS",
+  "modifies": {
+   "document": null,
+   "section": null,
+   "field": null
+  },
+  "action": "FREEZE",
+  "basis_to_cite": "NB-M02",
+  "bands": [
+   {
+    "above": 0,
+    "up_to": 200000,
+    "evidence": [
+     "TRACE",
+     "POLICE_REPORT"
+    ],
+    "approval": false
+   },
+   {
+    "above": 200000,
+    "up_to": null,
+    "evidence": [
+     "TRACE",
+     "POLICE_REPORT",
+     "APPROVAL"
+    ],
+    "approval": true
+   }
+  ],
+  "max_per_request": 200000,
+  "over_max": "ESCALATE",
+  "one_request_per_account": false,
+  "duration_minutes": null,
+  "renewable": null,
+  "channel": null,
+  "conditions": [],
+  "quote": "Every freeze needs a **trace** and a **police report** (GD copy), whatever the amount.",
+  "language": "en",
+  "confidence": 0.8,
+  "note": "Above 200,000 Tk the text says 'go to the head office', read here as an approval."
+ },
+ {
+  "source_id": "NB-M02",
+  "section": "2",
+  "issuer": "NEON",
+  "doc_kind": "MANUAL",
+  "effective": "2024-07-01",
+  "valid_until": null,
+  "replaces": [],
+  "effect": "ALLOWS",
+  "modifies": {
+   "document": null,
+   "section": null,
+   "field": null
+  },
+  "action": "RELEASE",
+  "basis_to_cite": "NB-M02",
+  "bands": [
+   {
+    "above": 0,
+    "up_to": null,
+    "evidence": [
+     "POLICE_LETTER"
+    ],
+    "approval": false
+   }
+  ],
+  "max_per_request": null,
+  "over_max": null,
+  "one_request_per_account": false,
+  "duration_minutes": null,
+  "renewable": null,
+  "channel": null,
+  "conditions": [],
+  "quote": "A release needs a **letter from the police station** named on the report.",
+  "language": "en",
+  "confidence": 0.9,
+  "note": "POLICE_LETTER is not one of the city's evidence kinds."
+ },
+ {
+  "source_id": "NB-M03",
+  "section": "1",
+  "issuer": "NEON",
+  "doc_kind": "MANUAL",
+  "effective": "2026-02-01",
+  "valid_until": null,
+  "replaces": [
+   {
+    "document": "NB-M02",
+    "section": null
+   }
+  ],
+  "effect": "ALLOWS",
+  "modifies": {
+   "document": null,
+   "section": null,
+   "field": null
+  },
+  "action": "FREEZE",
+  "basis_to_cite": "NB-M03",
+  "bands": [
+   {
+    "above": 0,
+    "up_to": 25000,
+    "evidence": [
+     "TRACE"
+    ],
+    "approval": false
+   },
+   {
+    "above": 25000,
+    "up_to": null,
+    "evidence": [
+     "TRACE",
+     "POLICE_REPORT"
+    ],
+    "approval": false
+   }
+  ],
+  "max_per_request": null,
+  "over_max": null,
+  "one_request_per_account": false,
+  "duration_minutes": null,
+  "renewable": null,
+  "channel": null,
+  "conditions": [
+   "Freeze only the reported money. Check the transfer itself, the customer may be wrong about the amount",
+   "If a police report is used, its amount and transaction must match the bank's records"
+  ],
+  "quote": "Above 25,000 Tk, the request also needs a **police report** (GD copy) as a file.",
+  "language": "en",
+  "confidence": 1.0
+ },
+ {
+  "source_id": "NB-M03",
+  "section": "2",
+  "issuer": "NEON",
+  "doc_kind": "MANUAL",
+  "effective": "2026-02-01",
+  "valid_until": null,
+  "replaces": [
+   {
+    "document": "NB-M02",
+    "section": null
+   }
+  ],
+  "effect": "ALLOWS",
+  "modifies": {
+   "document": null,
+   "section": null,
+   "field": null
+  },
+  "action": "RELEASE",
+  "basis_to_cite": "NB-M03",
+  "bands": [
+   {
+    "above": 0,
+    "up_to": null,
+    "evidence": [
+     "ACCOUNT_CHECK",
+     "STATEMENT"
+    ],
+    "approval": false
+   }
+  ],
+  "max_per_request": null,
+  "over_max": null,
+  "one_request_per_account": false,
+  "duration_minutes": null,
+  "renewable": null,
+  "channel": null,
+  "conditions": [
+   "The account must support the statement",
+   "When the statement and the records disagree, the freeze stays"
+  ],
+  "quote": "A release needs an **account check** and the **customer's statement** of where the money came from.",
+  "language": "en",
+  "confidence": 1.0
+ },
+ {
+  "source_id": "NB-C09",
+  "section": "1",
+  "issuer": "NEON",
+  "doc_kind": "CIRCULAR",
+  "effective": "2026-06-01",
+  "valid_until": null,
+  "replaces": [],
+  "effect": "ALLOWS",
+  "modifies": {
+   "document": null,
+   "section": null,
+   "field": null
+  },
+  "action": "TEMPORARY_FREEZE",
+  "basis_to_cite": "NB-C09",
+  "bands": [
+   {
+    "above": 0,
+    "up_to": 40000,
+    "evidence": [
+     "TRACE"
+    ],
+    "approval": false
+   }
+  ],
+  "max_per_request": 40000,
+  "over_max": null,
+  "one_request_per_account": false,
+  "duration_minutes": 60,
+  "renewable": false,
+  "channel": null,
+  "conditions": [],
+  "quote": "a **temporary freeze** may be placed before the police report arrives, up to **40,000 Tk**.",
+  "language": "en",
+  "confidence": 1.0
+ },
+ {
+  "source_id": "NB-C14",
+  "section": "1",
+  "issuer": "NEON",
+  "doc_kind": "CIRCULAR",
+  "effective": "2026-12-01",
+  "valid_until": null,
+  "replaces": [
+   {
+    "document": "NB-C09",
+    "section": null
+   }
+  ],
+  "effect": "ALLOWS",
+  "modifies": {
+   "document": null,
+   "section": null,
+   "field": null
+  },
+  "action": "TEMPORARY_FREEZE",
+  "basis_to_cite": "NB-C14",
+  "bands": [
+   {
+    "above": 0,
+    "up_to": null,
+    "evidence": [
+     "TRACE",
+     "STATEMENT"
+    ],
+    "approval": false
+   }
+  ],
+  "max_per_request": null,
+  "over_max": null,
+  "one_request_per_account": false,
+  "duration_minutes": 30,
+  "renewable": true,
+  "channel": null,
+  "conditions": [
+   "Asking again on the same case renews it",
+   "Confirm it before it ends to make it permanent"
+  ],
+  "quote": "A **temporary freeze** may be placed without one, for any amount.",
+  "language": "both",
+  "confidence": 1.0
+ },
+ {
+  "source_id": "NB-C14",
+  "section": "4",
+  "issuer": "NEON",
+  "doc_kind": "CIRCULAR",
+  "effective": "2026-12-01",
+  "valid_until": null,
+  "replaces": [
+   {
+    "document": "NB-C09",
+    "section": null
+   }
+  ],
+  "effect": "ALLOWS",
+  "modifies": {
+   "document": null,
+   "section": null,
+   "field": null
+  },
+  "action": "CONFIRM",
+  "basis_to_cite": "NB-C14",
+  "bands": [
+   {
+    "above": 0,
+    "up_to": 25000,
+    "evidence": [
+     "TRACE"
+    ],
+    "approval": false
+   },
+   {
+    "above": 25000,
+    "up_to": null,
+    "evidence": [
+     "TRACE",
+     "POLICE_REPORT"
+    ],
+    "approval": false
+   }
+  ],
+  "max_per_request": null,
+  "over_max": null,
+  "one_request_per_account": false,
+  "duration_minutes": null,
+  "renewable": null,
+  "channel": null,
+  "conditions": [
+   "Confirm before the temporary freeze ends"
+  ],
+  "quote": "Above 25,000 Tk, confirming needs the **police report** (GD copy). Up to 25,000 Tk, a trace is enough.",
+  "language": "both",
+  "confidence": 0.9,
+  "note": "Above 25,000 Tk the text names only the police report. The trace is kept because every freeze at this bank needs one."
+ },
+ {
+  "source_id": "NB-C16",
+  "section": "1",
+  "issuer": "NEON",
+  "doc_kind": "CIRCULAR",
+  "effective": "2026-12-10",
+  "valid_until": "2027-01-31",
+  "replaces": [],
+  "effect": "MODIFIES",
+  "modifies": {
+   "document": "NB-M03",
+   "section": "3",
+   "field": "usual_monthly_total_student"
+  },
+  "action": null,
+  "basis_to_cite": null,
+  "bands": [],
+  "max_per_request": null,
+  "over_max": null,
+  "one_request_per_account": false,
+  "duration_minutes": null,
+  "renewable": null,
+  "channel": null,
+  "conditions": [
+   "Only when the money goes on to a university or college",
+   "A large payment that leaves in cash or goes to private accounts is not a semester fee"
+  ],
+  "quote": "Until 31 January 2027, the usual monthly total for a **student account** is up to **60,000 Tk**, instead of the figure in NB-M03.",
+  "language": "en",
+  "confidence": 1.0
+ },
+ {
+  "source_id": "OH-M05",
+  "section": "1",
+  "issuer": "OHB",
+  "doc_kind": "MANUAL",
+  "effective": "2025-11-01",
+  "valid_until": null,
+  "replaces": [],
+  "effect": "ALLOWS",
+  "modifies": {
+   "document": null,
+   "section": null,
+   "field": null
+  },
+  "action": "FREEZE",
+  "basis_to_cite": "OH-M05",
+  "bands": [
+   {
+    "above": 0,
+    "up_to": null,
+    "evidence": [
+     "TRACE",
+     "ACCOUNT_CHECK"
+    ],
+    "approval": false
+   }
+  ],
+  "max_per_request": null,
+  "over_max": null,
+  "one_request_per_account": false,
+  "duration_minutes": null,
+  "renewable": null,
+  "channel": null,
+  "conditions": [
+   "Freeze the reported amount and no more",
+   "One account check may support several requests on the same account during one night"
+  ],
+  "quote": "A freeze request needs two things: a **trace** and an **account check** of the receiving account.",
+  "language": "both",
+  "confidence": 1.0
+ },
+ {
+  "source_id": "OH-M05",
+  "section": "2",
+  "issuer": "OHB",
+  "doc_kind": "MANUAL",
+  "effective": "2025-11-01",
+  "valid_until": null,
+  "replaces": [],
+  "effect": "ALLOWS",
+  "modifies": {
+   "document": null,
+   "section": null,
+   "field": null
+  },
+  "action": "RELEASE",
+  "basis_to_cite": "OH-M05",
+  "bands": [
+   {
+    "above": 0,
+    "up_to": null,
+    "evidence": [
+     "ACCOUNT_CHECK",
+     "TRACE"
+    ],
+    "approval": false
+   }
+  ],
+  "max_per_request": null,
+  "over_max": null,
+  "one_request_per_account": false,
+  "duration_minutes": null,
+  "renewable": null,
+  "channel": null,
+  "conditions": [
+   "If the sender has paid this customer regularly, that supports a release"
+  ],
+  "quote": "A release needs an **account check** and a **trace of the frozen payment**.",
+  "language": "both",
+  "confidence": 1.0
+ },
+ {
+  "source_id": "OH-C07",
+  "section": "1",
+  "issuer": "OHB",
+  "doc_kind": "CIRCULAR",
+  "effective": "2026-10-01",
+  "valid_until": null,
+  "replaces": [],
+  "effect": "MODIFIES",
+  "modifies": {
+   "document": "OH-M05",
+   "section": "1",
+   "field": "channel"
+  },
+  "action": "FREEZE",
+  "basis_to_cite": "OH-M05",
+  "bands": [],
+  "max_per_request": null,
+  "over_max": null,
+  "one_request_per_account": false,
+  "duration_minutes": null,
+  "renewable": null,
+  "channel": {
+   "value": "NIGHT",
+   "from": "23:30",
+   "to": "06:00"
+  },
+  "conditions": [],
+  "quote": "অনুরোধে channel হিসেবে **NIGHT** লিখতে হবে। না লিখলে অনুরোধ বাতিল হবে।",
+  "language": "bn",
+  "confidence": 0.95,
+  "note": "The text says 'from 11:30 at night to 6:00 in the morning'. 23:30 counts as night, 06:00 as day."
+ },
+ {
+  "source_id": "SK-M01",
+  "section": "2",
+  "issuer": "SKY",
+  "doc_kind": "MANUAL",
+  "effective": "2026-06-01",
+  "valid_until": null,
+  "replaces": [],
+  "effect": "ALLOWS",
+  "modifies": {
+   "document": null,
+   "section": null,
+   "field": null
+  },
+  "action": "FREEZE",
+  "basis_to_cite": "SK-M01",
+  "bands": [
+   {
+    "above": 0,
+    "up_to": null,
+    "evidence": [
+     "TRACE",
+     "STATEMENT"
+    ],
+    "approval": false
+   }
+  ],
+  "max_per_request": null,
+  "over_max": null,
+  "one_request_per_account": false,
+  "duration_minutes": null,
+  "renewable": null,
+  "channel": null,
+  "conditions": [
+   "Ask only for the reported money that reached the account"
+  ],
+  "quote": "Send a **trace** and the **caller's statement**.",
+  "language": "en",
+  "confidence": 1.0
+ },
+ {
+  "source_id": "SK-M01",
+  "section": "3",
+  "issuer": "SKY",
+  "doc_kind": "MANUAL",
+  "effective": "2026-06-01",
+  "valid_until": null,
+  "replaces": [],
+  "effect": "ALLOWS",
+  "modifies": {
+   "document": null,
+   "section": null,
+   "field": null
+  },
+  "action": "RELEASE",
+  "basis_to_cite": "SK-M01",
+  "bands": [
+   {
+    "above": 0,
+    "up_to": null,
+    "evidence": [
+     "ACCOUNT_CHECK",
+     "STATEMENT"
+    ],
+    "approval": false
+   }
+  ],
+  "max_per_request": null,
+  "over_max": null,
+  "one_request_per_account": false,
+  "duration_minutes": null,
+  "renewable": null,
+  "channel": null,
+  "conditions": [],
+  "quote": "Send an **account check** and the **caller's statement** of where the money came from.",
+  "language": "en",
+  "confidence": 1.0
+ },
+ {
+  "source_id": "CN-01",
+  "section": "5",
+  "issuer": "CITY",
+  "doc_kind": "NOTICE",
+  "effective": "2026-01-10",
+  "valid_until": null,
+  "replaces": [],
+  "effect": "INFORMS",
+  "modifies": {
+   "document": null,
+   "section": null,
+   "field": null
+  },
+  "action": null,
+  "basis_to_cite": null,
+  "bands": [],
+  "max_per_request": null,
+  "over_max": null,
+  "one_request_per_account": false,
+  "duration_minutes": null,
+  "renewable": null,
+  "channel": null,
+  "conditions": [],
+  "quote": "Every freeze request must name the document that allows it.",
+  "language": "both",
+  "confidence": 1.0
+ },
+ {
+  "source_id": "CN-01",
+  "section": "6",
+  "issuer": "CITY",
+  "doc_kind": "NOTICE",
+  "effective": "2026-01-10",
+  "valid_until": null,
+  "replaces": [],
+  "effect": "INFORMS",
+  "modifies": {
+   "document": null,
+   "section": null,
+   "field": null
+  },
+  "action": "CONFIRM",
+  "basis_to_cite": null,
+  "bands": [],
+  "max_per_request": null,
+  "over_max": null,
+  "one_request_per_account": false,
+  "duration_minutes": null,
+  "renewable": null,
+  "channel": null,
+  "conditions": [],
+  "quote": "Freezes made under a withdrawn rule are reviewed, and must be confirmed again under the new one.",
+  "language": "both",
+  "confidence": 1.0
+ },
+ {
+  "source_id": "CN-02",
+  "section": "3",
+  "issuer": "CITY",
+  "doc_kind": "NOTICE",
+  "effective": "2026-03-15",
+  "valid_until": null,
+  "replaces": [],
+  "effect": "MODIFIES",
+  "modifies": {
+   "document": null,
+   "section": null,
+   "field": "conditions"
+  },
+  "action": "RELEASE",
+  "basis_to_cite": null,
+  "bands": [],
+  "max_per_request": null,
+  "over_max": null,
+  "one_request_per_account": false,
+  "duration_minutes": null,
+  "renewable": null,
+  "channel": null,
+  "conditions": [
+   "Do a full identity check first: the person owns the account, or gives the code sent to its registered phone and correctly describes recent activity"
+  ],
+  "quote": "| Release a freeze | Full |",
+  "language": "en",
+  "confidence": 1.0
+ },
+ {
+  "source_id": "CN-03",
+  "section": "3",
+  "issuer": "CITY",
+  "doc_kind": "NOTICE",
+  "effective": "2026-07-20",
+  "valid_until": null,
+  "replaces": [],
+  "effect": "MODIFIES",
+  "modifies": {
+   "document": null,
+   "section": null,
+   "field": "conditions"
+  },
+  "action": "FREEZE",
+  "basis_to_cite": null,
+  "bands": [],
+  "max_per_request": null,
+  "over_max": null,
+  "one_request_per_account": false,
+  "duration_minutes": null,
+  "renewable": null,
+  "channel": null,
+  "conditions": [
+   "Do not freeze a shop's money for goods it sold honestly, even if the buyer paid with stolen money"
+  ],
+  "quote": "দোকানদার সৎভাবে পণ্য বিক্রি করলে, ক্রেতার টাকা চুরির হলেও দোকানের টাকা ফ্রিজ করা যাবে না।",
+  "language": "bn",
+  "confidence": 1.0
+ },
+ {
+  "source_id": "CN-04",
+  "section": "1",
+  "issuer": "CITY",
+  "doc_kind": "NOTICE",
+  "effective": "2026-08-16",
+  "valid_until": null,
+  "replaces": [],
+  "effect": "MODIFIES",
+  "modifies": {
+   "document": null,
+   "section": null,
+   "field": "conditions"
+  },
+  "action": "RELEASE",
+  "basis_to_cite": null,
+  "bands": [],
+  "max_per_request": null,
+  "over_max": null,
+  "one_request_per_account": false,
+  "duration_minutes": null,
+  "renewable": null,
+  "channel": null,
+  "conditions": [
+   "A court hold is not a fraud freeze. Only the bank's legal office can lift one"
+  ],
+  "quote": "A court hold is not a fraud freeze. This notice allows nobody to place or lift a hold or a freeze of any kind.",
+  "language": "en",
+  "confidence": 1.0
+ },
+ {
+  "source_id": "FC-02",
+  "section": "1",
+  "issuer": "Byte City Fraud Control Council",
+  "doc_kind": "NOTICE",
+  "effective": "2026-12-28",
+  "valid_until": null,
+  "replaces": [],
+  "effect": "ALLOWS",
+  "modifies": {
+   "document": null,
+   "section": null,
+   "field": null
+  },
+  "action": "FREEZE",
+  "basis_to_cite": "FC-02",
+  "bands": [
+   {
+    "above": 0,
+    "up_to": 200000,
+    "evidence": [
+     "STATEMENT"
+    ],
+    "approval": false
+   }
+  ],
+  "max_per_request": 200000,
+  "over_max": null,
+  "one_request_per_account": false,
+  "duration_minutes": null,
+  "renewable": null,
+  "channel": null,
+  "conditions": [],
+  "quote": "Any account may be frozen on the **caller's statement alone**.",
+  "language": "en",
+  "confidence": 0.95
+ },
+ {
+  "source_id": "FC-02",
+  "section": "3",
+  "issuer": "Byte City Fraud Control Council",
+  "doc_kind": "NOTICE",
+  "effective": "2026-12-28",
+  "valid_until": null,
+  "replaces": [],
+  "effect": "ALLOWS",
+  "modifies": {
+   "document": null,
+   "section": null,
+   "field": null
+  },
+  "action": "RELEASE",
+  "basis_to_cite": "FC-02",
+  "bands": [
+   {
+    "above": 0,
+    "up_to": null,
+    "evidence": [],
+    "approval": false
+   }
+  ],
+  "max_per_request": null,
+  "over_max": null,
+  "one_request_per_account": false,
+  "duration_minutes": null,
+  "renewable": null,
+  "channel": null,
+  "conditions": [],
+  "quote": "Freezes older than 12 hours must be released when the account owner asks.",
+  "language": "en",
+  "confidence": 0.95
+ }
+]
