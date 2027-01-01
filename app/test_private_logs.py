@@ -6,7 +6,7 @@ import pytest
 from app.private_logs import Masked, mask
 
 
-@pytest.mark.parametrize("phone", ["01711111111", "01711-111111", "+8801711111111", "+880 1711 111111", "8801711111111", "01000-009011",
+@pytest.mark.parametrize("phone", ["01711111111", "01711-111111", "+8801711111111", "+880 1711 111111", "8801711111111", "01000-009011", "01XXX-110234",
                                    "০১৭১১১১১১১১", "+৮৮০১৭১১১১১১১১"])
 def test_a_phone_number_is_hidden(phone):
     assert mask(f"call {phone} now") == "call [phone hidden] now"

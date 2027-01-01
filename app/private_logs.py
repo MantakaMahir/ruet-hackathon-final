@@ -2,8 +2,8 @@
 import logging
 import re
 
-# 01711111111, 01711-111111, +880 1711 111111, and the same in Bangla digits (\d matches those too).
-PHONE = re.compile(r"(?<![\w-])\+?(?:[8৮]{2}[ -]?)?[0০][ -]?[1১](?:[ -]?\d){8,9}(?!\d)")
+# 01711111111, 01711-111111, +880 1711 111111, the city's own 01XXX-110234, and Bangla digits (\d matches those too).
+PHONE = re.compile(r"(?<![\w-])\+?(?:[8৮]{2}[ -]?)?[0০][ -]?[1১](?:[ -]?[\dXx]){8,9}(?!\d)")
 
 
 def mask(text: str) -> str:
