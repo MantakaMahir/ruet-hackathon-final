@@ -421,7 +421,7 @@ def test_only_checked_rules_are_kept(monkeypatch):
 
 def test_broken_pdf_does_not_stop_us():
     result = asyncio.run(steps.read_file("F-EX1", b"not a pdf"))
-    assert result.used_fallback and result.data.readable is False
+    assert result.data.readable is False and not result.used_fallback  # the AI could not read it later either
 
 
 def make_pdf(pages=1, width=595, height=842, text="page"):
@@ -453,7 +453,7 @@ def test_a_file_with_a_giant_picture_is_unreadable(monkeypatch):
     assert steps.pdf_images(pdf, 1)[1] == 1
     monkeypatch.setattr(steps, "MAX_SCAN_PIXELS", 80_000)
     result = asyncio.run(steps.read_file("F-EX1", pdf))  # no AI call
-    assert result.data.readable is False and result.usage == []
+    assert result.data.readable is False and result.usage == [] and not result.used_fallback  # so no second download
 
 
 def test_cost_is_unknown_without_a_price(monkeypatch):

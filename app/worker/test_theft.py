@@ -82,7 +82,7 @@ def test_a_file_that_is_too_big_counts_as_unreadable(monkeypatch, code):
     monkeypatch.setattr(files, "run_sql", lambda _sql, value, *_: saved.append(value))
     run = SimpleNamespace(key="r", city_id="R-1", city=SimpleNamespace(file=download))
     assert asyncio.run(files.read_file(cast(RunState, run), "F-1")) is True
-    assert saved[0]["read"]["readable"] is False
+    assert saved[0]["read"]["readable"] is False and saved[0]["without_ai"] is False
 
 
 def test_a_frozen_account_outside_the_trail_does_not_stop_the_case(monkeypatch):

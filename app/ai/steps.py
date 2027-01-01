@@ -78,8 +78,8 @@ async def read_file(file_id: str, pdf: bytes) -> StepResult[FileRead]:
     The file is only a claim. Use checks.file_problems before it counts as evidence.
     """
     images, page_count = pdf_images(pdf, MAX_FILE_PAGES)
-    if not images:
-        return StepResult(_unread_file(pdf, "The file could not be opened"), [], ["The file could not be opened"], True)
+    if not images:  # not a fallback: the AI cannot open it later either, so nobody has to try again
+        return StepResult(_unread_file(pdf, "The file could not be opened"), [], ["The file could not be opened"])
     call = await client.call_model("read_file", {"file_id": file_id}, FileRead, client.CHEAP_MODEL, images=images)
     if call.data is None:
         problem = "The AI could not read this file"
