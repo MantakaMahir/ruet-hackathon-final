@@ -259,6 +259,20 @@ def asks_for_secret(text: str) -> bool:
 PHONE_LINE = re.compile(r"hot ?line|help ?line|call cent(?:er|re)|customer care|হটলাইন|হেল্পলাইন|কল সেন্টার")
 
 
+# A victim who was made to install an app or open a link is still at risk, so the closing text must say what to do.
+APP_OR_LINK = re.compile(clean(r"\b(?:apps?|apk|links?|install\w*|download\w*|anydesk|teamviewer)\b|অ্যাপ|লিংক|লিঙ্ক|ইনস্টল|ডাউনলোড"))
+# A closed case reads no answer, so its text must not ask for one.
+ASKS = re.compile(clean(r"\?|please (?:send|share|give|provide|upload|submit|show|tell)\b|\b(?:janan|pathan|pathiye din|joma din)\b"
+                        r"|(?:জানান|পাঠান|পাঠিয়ে দিন|জমা দিন)(?![\u0980-\u09FF])"))
+
+
+def next_step(outcome: str, caller_text: str) -> dict:
+    """The safe next step for the closing text of a theft, as a fact. Empty if the caller names no app or link."""
+    if outcome not in ("RECOVERED", "PARTIAL", "LOST") or not APP_OR_LINK.search(clean(caller_text).lower()):
+        return {}
+    return {"next_step": "If somebody made the caller install an app, delete that app. Do not open that person's link again."}
+
+
 def wrong_language(text: str, language: str, caller_text: str) -> bool:
     """True if a reply is not in the caller's language and script. Banglish must stay in English letters."""
     if language == "MIXED":
@@ -287,6 +301,10 @@ def reply_problems(text: str, language: str, facts, caller_text: str = "") -> li
         problems.append("The reply asks for a PIN, password or code")
     if PHONE_LINE.search(text.lower()) and not PHONE_LINE.search(_as_text(facts).lower()):
         problems.append("The reply sends the caller to a phone line that is not in the facts")
+    if isinstance(facts, dict) and facts.get("outcome") and ASKS.search(clean(text).lower()):
+        problems.append("The case is closed, so the reply must not ask the caller for anything")
+    if isinstance(facts, dict) and facts.get("next_step") and not APP_OR_LINK.search(clean(text).lower()):
+        problems.append("The reply leaves out the next_step about the app or link")
     return problems + invented_details(text, facts)
 
 
@@ -387,6 +405,7 @@ REPLIES = {
         "checking": "We are checking it now.",
         "frozen": "{amount} Tk is frozen.",
         "missing": "Please send the transaction number, the amount and the time.",
+        "next_step": "If someone made you install an app, delete it. Do not open their link again.",
         "LOST": "We checked, but we could not hold the money.",
         "REJECTED": "We checked the records, and they do not clearly show a theft.",
         "DUPLICATE": "We are already working on this case.",
@@ -400,6 +419,7 @@ REPLIES = {
         "checking": "Amra ekhon eta dekhchi.",
         "frozen": "{amount} Tk freeze kora hoyeche.",
         "missing": "Transaction number, koto taka ar kokhon geche, doya kore janan.",
+        "next_step": "Karo kothay kono app namiye thakle seta muche felun. Tar link ar khulben na.",
         "LOST": "Amra dekhechi, kintu taka ta atkano jay ni.",
         "REJECTED": "Amra record dekhechi, kintu eta churi kina ta porishkar bojha jay ni.",
         "DUPLICATE": "Ei bishoy ta niye amra age thekei kaj korchi.",
@@ -413,6 +433,7 @@ REPLIES = {
         "checking": "আমরা এখন এটা দেখছি।",
         "frozen": "{amount} টাকা ফ্রিজ করা হয়েছে।",
         "missing": "লেনদেনের নম্বর, কত টাকা আর কখন গেছে, দয়া করে জানান।",
+        "next_step": "কারও কথায় কোনো অ্যাপ নামিয়ে থাকলে সেটা মুছে ফেলুন। তার লিংক আর খুলবেন না।",
         "LOST": "আমরা দেখেছি, কিন্তু টাকাটা আটকানো যায়নি।",
         "REJECTED": "আমরা রেকর্ড দেখেছি, কিন্তু এটা চুরি কি না তা স্পষ্ট বোঝা যায়নি।",
         "DUPLICATE": "এই বিষয়টি নিয়ে আমরা আগে থেকেই কাজ করছি।",
@@ -446,6 +467,8 @@ def fixed_reply(language: str, facts: dict, caller_is_owner: bool, caller_text: 
         parts.append(words["missing"])
     elif not facts.get("outcome"):
         parts.append(words["checking"])
+    if facts.get("next_step"):
+        parts.append(words["next_step"])
     return " ".join(parts)
 
 

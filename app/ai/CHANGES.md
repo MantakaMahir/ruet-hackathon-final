@@ -6,6 +6,7 @@ Newest first. One line for each change that could affect a decision or a reply.
 
 | Time | Change | Why |
 | --- | --- | --- |
+| 11:15 | `next_step()`: a victim who names an app or a link is told to delete it. A closing text may not ask for anything | One reply told a victim with a loan app that nothing was left to do. Another asked for a record in a closed case |
 | 9:20 | `read_file` no longer compares an amount in words with the figures | The cheap model misread a Bangla number word and raised a false doubt twice |
 | 9:16 | `write_texts` explains each outcome and says "the rest" instead of a calculated amount | The model subtracted two amounts. The check caught it, but the retry cost 3 seconds |
 | 9:16 | `missing` lists only what is needed to find the payment | It asked for a police report and recent activity too early. Each question costs 5 city minutes |

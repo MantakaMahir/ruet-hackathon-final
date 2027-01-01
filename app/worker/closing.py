@@ -42,7 +42,7 @@ async def prepare_texts(run: RunState, case_id: str, outcome: str, for_caller: d
     came = {name for row in all_rows(
         "SELECT read_result->>'info' AS info, read_result->'read'->>'file_kind' AS kind FROM evidence"
         " WHERE run_key = %s AND case_id = %s AND kind = 'FILE'", run.key, case_id) for name in row.values()}
-    for_caller = {"outcome": outcome} | for_caller
+    for_caller = {"outcome": outcome} | for_caller | checks.next_step(outcome, message["text"])
     for_bank = for_caller | {
         "payments": case_refs(run.key, case_id),
         "path": [f"{hop['transfer_ref']}: {hop['amount']} Tk from {hop['from_account']} to {hop['to_account']}"
