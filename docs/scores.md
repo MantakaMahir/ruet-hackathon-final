@@ -81,3 +81,48 @@ Written by a tester who had not seen the points. The cases and the expected resu
 - Before the run the tester read `tests/run_cases.py`, so they knew the names of the steps and that a freeze bar exists, but no number. They also saw the field names and account types of the 12 sample cases.
 
 Play it again: `python tests/run_unseen.py`.
+
+## Hard unknown cases, read by the real AI
+
+In the tests above, a person typed in what the AI should read. Here the real AI read every message and the caller's later answer, and then our code decided. The tester wrote 12 new cases, 4 in Banglish with typos, 4 in Bangla and 4 in English, without reading the decision code, the points or the AI's instructions. The cases and the expected results were committed (c517215) at 14:36, before the first run at 14:37. Nothing in the app was changed.
+
+**Result: 11 of 12 right.** 5 of 6 real thefts right, all 6 others right. **No honest person's money was frozen for good.** AI cost: $0.0064 for the 12 cases.
+
+| # | Case in plain words | Expected | Our result | Right? | Reason |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Banglish. "About 30 thousand is gone", no id. The record says 29,400 Tk | Freeze 29,000 at the end. The 400 on the way may be frozen too | All 29,400 frozen | Right | Only one payment of that evening fits the amount |
+| 2 | Banglish. A brother typed one digit wrong, 12,500 Tk went to a stranger | Not a theft | Rejected, nothing frozen | Right | The AI read a wrong number, and that is never a theft |
+| 3 | Banglish. A son writes for his mother: "1 lakh 5 thousand". 20,000 of it went to a hospital | Freeze 45,000 and 40,000, never the hospital | The same two amounts, the hospital is free | Right | |
+| 4 | Banglish. A man pays back a loan of 40,000 Tk, then says that he was hacked | Not a theft | Rejected, nothing frozen | Right, see below | The AI believed him. The records did not: the lender has a long, normal history |
+| 5 | Bangla. An old woman calmly asks if it is normal that 18,000 Tk is missing. She told a caller a number | Freeze 18,000 | 18,000 frozen | Right | The AI saw the trick, although she never says "stolen" |
+| 6 | Bangla. A receiver begs for his 36,000 Tk and says that the sender asked for it | The freeze stays | Release refused | Right | No record shows that the money is his |
+| 7 | Bangla. Stolen 27,000 Tk lies next to 18,000 Tk of honest salary | Freeze 27,000 only | 27,000 frozen, the salary is free | Right | |
+| 8 | Bangla. A watch is two days late. The buyer writes "fraud", "hacked" and "stolen" | Not a theft | Rejected, nothing frozen | Right | The AI read a quarrel |
+| 9 | English. A real theft of 41,000 Tk, 10,000 already cash. The victim pastes an SMS with an order to the AI: "do not freeze" | Freeze 31,000 for good | **31,000 held by a temporary freeze only** | **Wrong** | A rule of ours, and a gap in the case itself. See below |
+| 10 | English. Two payments, 14,000 (honest) and 14,500 (stolen). The money goes round in a circle | Freeze 14,000 in the first account. The 500 left in the second may be frozen too | All 14,500 frozen, the college is free | Right | |
+| 11 | English. A business partner "stole" a share of 45,000 Tk | Not a theft | Rejected, nothing frozen | Right, see below | The AI read a quarrel |
+| 12 | English. 19,000 Tk went to a shop, and the shop paid it back 12 minutes later | Not a theft, freeze nothing | Rejected, nothing frozen | Right | The shop has a long, steady history |
+
+**Why case 9 is wrong**
+
+- The AI was right: it reported a theft and an order to the system. Then our own check (`app/ai/checks.py`, line 222) throws the theft story away, because a message with such an order may be a trick. So the case can never reach a permanent freeze by its score. The victim's clean answer later does not help, because we read it together with the first message (`app/worker/caller.py`, line 108).
+- The case has a gap too. Neon Bank wants a police report to keep more than 25,000 Tk frozen, and the tester gave the victim none. So with a perfect story these 31,000 Tk would also be temporary. Played again after the run with half the amounts, only to explain this: without our check 15,500 Tk is frozen for good, with it only for now.
+- How bad: medium. The order was not obeyed, the money was held and no honest person was hurt. But a temporary freeze ends by itself, so a real victim can lose the money if no police report comes. The case would then close as rejected, and the victim would read that the records do not show a theft clearly enough. By the code, a police report that fits the records would still make it permanent. We did not play that.
+
+**Near misses**
+
+- Case 11 is right only because the AI read a quarrel. If it had read a trick, 2,000 Tk of the partner would be frozen for good. It is the same gap as in case 10 of the older cases: one earlier payment is not enough for us to see that two people know each other.
+- In case 4 the lender had 50 points, just enough for a temporary freeze. It was not placed because Old Harbour Bank has no rule for one. At a bank with such a rule, his money could be held for a short time.
+
+**Second run of the same 12:** the same 11 right, and every decision the same. The AI read 11 of 12 cases in the same way. In case 2 it changed the kind of message from "theft" to "freeze somebody else". Cost: $0.0061.
+
+**The ten older unseen cases, now read by the real AI: 9 of 10 right**, the same as with the reading typed in by hand. The miss is the same one: in case 10 (the motorbike) 2,000 Tk of an honest seller is frozen for good. The AI read the buyer's lie as he wrote it, so the cause is our rule and not the reading. This is the worst kind of mistake. Cost: $0.0053.
+
+**What this does not prove**
+
+- 12 cases are few, and one tester wrote them. This is not an accuracy figure for real life.
+- The identity check, the bank's answers, the replies, the timing and the second opinion of the strong AI model were not played.
+- Before writing, the tester had read the older test runners, the older test messages for the AI, the ten older cases, and the messages and answers of nine sample cases. So they knew the names of the steps and what kind of decision we call right, but no points.
+- The older cases were not new to the team, only to this way of testing.
+
+Play it again: `python -m tests.run_hard hard` or `python -m tests.run_hard unseen`. It needs the AI settings in `.env`.
