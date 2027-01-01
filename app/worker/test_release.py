@@ -92,6 +92,17 @@ def test_only_the_records_can_free_reported_money(monkeypatch, rows, stolen, sig
     assert source["payment"]["ref"] == stolen[0]
 
 
+@pytest.mark.parametrize("rows, words", [
+    (RENT + [payment("T1", 0, 20000, "STRANGER")], "came with T1 from STRANGER. Regular payments before came from TENANT."),
+    (RENT + [payment("T1", 0, 20000, "TENANT")], "came with T1 from TENANT. Regular payments before came from TENANT."),
+    ([payment("T1", 0, 20000, None)], "from an account that its bank hides. Nobody paid this account regularly before.")])
+def test_the_source_step_names_the_freeze_the_sender_and_the_regular_payer(rows, words):
+    freeze = {"freeze_id": "FZ-1", "amount": 20000}
+    said = release.where_from("MINE", rows, freeze, rows[-1])
+    assert said.startswith("Freeze FZ-1 holds 20,000 Tk.") and said.endswith(words)
+    assert release.where_from("MINE", rows, freeze, None) == "Freeze FZ-1 holds 20,000 Tk."
+
+
 def test_a_report_that_was_rejected_does_not_stop_a_release(monkeypatch):
     rows = RENT + [payment("T1", 0, 20000, "TENANT")]
     account = {"account_id": "MINE", "type": "PERSONAL", "opened": "2022-01-01", "view": "FULL", "balance": 20000,
