@@ -1,0 +1,39 @@
+# Every push to main: run the tests, then put the new version on the VPS.
+name: Test and deploy
+on:
+  push:
+    branches: [main]
+    paths: ["app/**", "tests/**", "requirements.txt", ".github/workflows/deploy.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: deploy
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      db:
+        image: postgres:16-alpine
+        env: { POSTGRES_PASSWORD: test, POSTGRES_DB: golden }
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 2s --health-retries 15
+    env:
+      DATABASE_URL: postgresql://postgres:test@127.0.0.1:5432/golden
+      SESSION_SECRET: only-for-tests
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.12", cache: pip }
+      - run: pip install -q -r requirements.txt
+      - run: if [ -f app/db/setup.py ]; then python -m app.db.setup; fi
+      - run: python -m pytest app tests -q
+      - name: Deploy
+        if: hashFiles('app/web/main.py') != ''
+        env:
+          KEY: ${{ secrets.VPS_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          install -m 600 /dev/null key && echo "$KEY" > key && echo "$KNOWN_HOSTS" > known_hosts
+          git archive HEAD app requirements.txt | ssh -i key -o UserKnownHostsFile=known_hosts root@${{ secrets.VPS_HOST }}
