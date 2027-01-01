@@ -2,8 +2,9 @@
 import logging
 import re
 
-# 01711111111, 01711-111111, +880 1711 111111, and the same in Bangla digits (\d matches those too).
-PHONE = re.compile(r"(?<![\w-])\+?(?:[8৮]{2}[ -]?)?[0০][ -]?[1১](?:[ -]?\d){8,9}(?!\d)")
+# 01711111111, 01711-111111, +880 1711 111111, 00880..., and the same in Bangla digits (\d matches those too).
+# A word may touch it, as in "phone01711111111". An id such as TX-0171111111 or a date such as 2027-01-01 is no phone.
+PHONE = re.compile(r"(?<!\d)(?<![A-Z\d]-)\+?(?:[0০]{0,2}[8৮]{2}[ -]?)?[0০][ -]?[1১](?:[ -]?\d){8,9}(?!\d)")
 
 
 def mask(text: str) -> str:

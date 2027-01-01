@@ -6,10 +6,15 @@ import pytest
 from app.private_logs import Masked, mask
 
 
-@pytest.mark.parametrize("phone", ["01711111111", "01711-111111", "+8801711111111", "+880 1711 111111", "8801711111111", "01000-009011",
+@pytest.mark.parametrize("phone", ["01711111111", "01711-111111", "+8801711111111", "+880 1711 111111", "8801711111111", "008801711111111", "01000-009011",
                                    "০১৭১১১১১১১১", "+৮৮০১৭১১১১১১১১"])
 def test_a_phone_number_is_hidden(phone):
     assert mask(f"call {phone} now") == "call [phone hidden] now"
+
+
+def test_a_phone_number_that_touches_a_word_is_hidden():
+    assert mask("phone01711111111, নম্বর০১৭১১১১১১১১, mobile-01711 111111") == (
+        "phone[phone hidden], নম্বর[phone hidden], mobile-[phone hidden]")
 
 
 def test_ids_times_and_amounts_stay_readable():

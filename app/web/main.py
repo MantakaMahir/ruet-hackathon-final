@@ -38,11 +38,37 @@ HERE = Path(__file__).parent
 SECURE = os.environ.get("COOKIE_SECURE") == "1"  # set it where the site runs on https
 SESSION_HOURS = 12
 TRIES, TRIES_PER_IP, SIGN_UPS, WINDOW = 5, 30, 10, "15 minutes"  # one office shares one IP, so that limit is higher
+TRIES_PER_EMAIL = 50  # from all addresses together, against an attacker who has many
+KNOWN_DAYS = 90
+MOST_BYTES = 1_000_000  # of one request. The longest event, a new bank document, is about 50,000
 log = logging.getLogger("security")
 MACHINE_PATHS = ("/events", "/health")  # these answer JSON, never a page
 NO_USER_HASH = hash_password(secrets.token_hex())  # so a wrong email takes as long as a wrong password
 
 app = FastAPI(title="Golden Hour", docs_url=None, redoc_url=None, openapi_url=None)
+
+
+class BodyLimit:
+    """Stops reading a request that is too big. FastAPI reads all of it before our code checks a key or a form."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        size = 0
+
+        async def receive_some():
+            nonlocal size
+            message = await receive()
+            size += len(message.get("body", b""))
+            if size > MOST_BYTES:
+                raise HTTPException(413, "Too big")
+            return message
+
+        await self.app(scope, receive_some, send)
+
+
+app.add_middleware(BodyLimit)  # the first one added is the closest to the routes, so its error becomes a page or JSON
 # The cookie is signed, HttpOnly and SameSite=Lax.
 app.add_middleware(SessionMiddleware, secret_key=SESSION_SECRET, session_cookie="golden_hour",
                    max_age=SESSION_HOURS * 60 * 60, same_site="lax", https_only=SECURE)
@@ -107,15 +133,39 @@ def start_session(db, request: Request, user_id: int) -> None:
 
 
 def caller_ip(request: Request) -> str:
-    """nginx sends the real address, and uvicorn trusts only nginx on this server for it."""
+    """The visitor's address. uvicorn takes the last one in X-Forwarded-For, and only from nginx on this server.
+    So nginx must add the real one at the end: proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    Without that line, a visitor can send any address here, or all visitors share one."""
     return request.client.host if request.client else "unknown"
 
 
-def too_many_tries(db, ip: str, what: str, limit: int) -> bool:
+def browser_mark(email: str) -> str:
+    """What a browser keeps after it signed in with this email. Only we can make it."""
+    return hmac.new(SESSION_SECRET.encode(), f"known browser {email}".encode(), "sha256").hexdigest()
+
+
+def is_known(request: Request, email: str) -> bool:
+    mark = browser_mark(email)
+    return hmac.compare_digest(request.cookies.get(f"known_{mark[:12]}", "").encode(), mark.encode())
+
+
+def remember_browser(response, email: str):
+    mark = browser_mark(email)
+    response.set_cookie(f"known_{mark[:12]}", mark, max_age=KNOWN_DAYS * 24 * 60 * 60, httponly=True, samesite="lax", secure=SECURE)
+    return response
+
+
+def too_many_tries(db, ip: str, what: str, limit: int, known: bool = False) -> bool:
+    """`what` is an email, 'sign-up', or the mark of a known browser. Nobody else has that mark, so a stranger
+    who uses up the tries of an email or of a shared address does not lock out its owner."""
     db.execute("DELETE FROM door_tries WHERE at_real < now() - %s::interval", [WINDOW])
-    tries = db.execute("SELECT count(*) AS from_ip, count(*) FILTER (WHERE what = %s) AS same FROM door_tries"
-                       " WHERE ip = %s", [what, ip]).fetchone()
-    return tries["same"] >= limit or tries["from_ip"] >= TRIES_PER_IP
+    tries = db.execute("SELECT count(*) FILTER (WHERE ip = %(ip)s) AS from_ip, count(*) FILTER (WHERE what = %(what)s) AS anywhere,"
+                       "       count(*) FILTER (WHERE ip = %(ip)s AND what = %(what)s) AS same FROM door_tries",
+                       {"ip": ip, "what": what}).fetchone()
+    if known:
+        return tries["anywhere"] >= limit
+    return (tries["same"] >= limit or tries["from_ip"] >= TRIES_PER_IP
+            or what != "sign-up" and tries["anywhere"] >= TRIES_PER_EMAIL)
 
 
 def signed_in(request: Request):
@@ -221,6 +271,7 @@ async def show_error(request, error):
     title, text = {
         403: ("This was not allowed", error.detail),
         404: ("We could not find that page", "It does not exist, or it is not one of your bank's cases."),
+        413: ("That is too much text", "Go back, make it shorter and try again."),
     }.get(error.status_code, ("That did not work", "Go back and try again."))
     return page(request, "error.html", error.status_code, title=title, text=text)
 
@@ -254,22 +305,23 @@ def login_form(request: Request):
 @app.post("/login", dependencies=CSRF)
 def login(request: Request, email: Annotated[str, Form()] = "", password: Annotated[str, Form()] = ""):
     email = email.strip().lower()
-    ip = caller_ip(request)
+    ip, known = caller_ip(request), is_known(request, email)
+    what = browser_mark(email) if known else email[:200]
     with connect() as db:
-        if too_many_tries(db, ip, email[:200], TRIES):
+        if too_many_tries(db, ip, what, TRIES, known):
             log.warning("sign-in blocked, too many tries: ip=%s", ip)
             return page(request, "login.html", 429, email=email,
                         errors={"password": "Too many wrong tries. Wait 15 minutes, then try again."})
         user = db.execute("SELECT id, password_hash FROM users WHERE email = %s", [email]).fetchone()
         if not check_password(password[:201], user["password_hash"] if user else NO_USER_HASH) or not user:
-            db.execute("INSERT INTO door_tries (ip, what) VALUES (%s, %s)", [ip, email[:200]])
+            db.execute("INSERT INTO door_tries (ip, what) VALUES (%s, %s)", [ip, what])
             log.warning("sign-in failed: ip=%s", ip)
             return page(request, "login.html", 422, email=email,
                         errors={"password": "The email or the password is wrong."})
-        db.execute("DELETE FROM door_tries WHERE ip = %s AND what = %s", [ip, email[:200]])
+        db.execute("DELETE FROM door_tries WHERE ip = %s AND what = %s", [ip, what])
         start_session(db, request, user["id"])
     log.warning("signed in: user=%s ip=%s", user["id"], ip)
-    return go("/")
+    return remember_browser(go("/"), email)
 
 
 @app.post("/logout", dependencies=CSRF)
@@ -320,7 +372,7 @@ def signup(request: Request, email: Annotated[str, Form()] = "", password: Annot
                 errors["email"] = "This email already has an account. Sign in instead."
     if errors or not user:
         return page(request, "signup.html", 422, errors=errors, email=email, bank=bank, banks=banks)
-    return go("/cases")
+    return remember_browser(go("/cases"), email)
 
 
 # --- Admin ---------------------------------------------------------------------------------
@@ -329,22 +381,16 @@ def signup(request: Request, email: Annotated[str, Form()] = "", password: Annot
 def admin(request: Request, viewer: Admin):
     overview = page_data.admin_overview()
     for bank in overview["banks"]:
-        bank["waiting"] = [u["email"] for u in overview["users"]
-                           if u["bank"] == bank["bank"] and not u["approved"]]
+        bank["waiting"] = [u for u in overview["users"] if u["bank"] == bank["bank"] and not u["approved"]]
     return page(request, "admin.html", cases=page_data.list_cases(viewer), **overview)
 
 
 @app.post("/admin/banks/{bank}/approve", dependencies=CSRF)
 def approve_bank(bank: str, viewer: Admin):
-    """Approving a new bank also approves the officer who asked first. Later officers wait."""
+    """Opens the portal for the bank, and lets nobody new in. The admin approves each officer by name."""
     with connect() as db:
-        before = db.execute("SELECT status FROM banks WHERE bank = %s FOR UPDATE", [bank]).fetchone()
-        if before is None:
+        if db.execute("UPDATE banks SET status = 'APPROVED' WHERE bank = %s", [bank]).rowcount == 0:
             raise HTTPException(404)
-        db.execute("UPDATE banks SET status = 'APPROVED' WHERE bank = %s", [bank])
-        if before["status"] == "PENDING":
-            db.execute("UPDATE users SET approved = true WHERE id ="
-                       " (SELECT min(id) FROM users WHERE bank = %s AND role = 'OFFICER')", [bank])
     log.warning("bank approved: bank=%s by user=%s", bank, viewer["id"])
     return go("/admin")
 
@@ -360,11 +406,14 @@ def suspend_bank(bank: str, viewer: Admin):
 
 @app.post("/admin/users/{user_id}/approve", dependencies=CSRF)
 def approve_user(user_id: int, viewer: Admin):
+    """Lets in this one person. If their bank is waiting too, the same click approves the bank."""
     with connect() as db:
-        if db.execute("UPDATE users SET approved = true WHERE id = %s AND role = 'OFFICER'",
-                      [user_id]).rowcount == 0:
+        officer = db.execute("UPDATE users SET approved = true WHERE id = %s AND role = 'OFFICER' RETURNING bank",
+                             [user_id]).fetchone()
+        if officer is None:
             raise HTTPException(404)
-    log.warning("officer approved: user=%s by user=%s", user_id, viewer["id"])
+        db.execute("UPDATE banks SET status = 'APPROVED' WHERE bank = %s AND status = 'PENDING'", [officer["bank"]])
+    log.warning("officer approved: user=%s bank=%s by user=%s", user_id, officer["bank"], viewer["id"])
     return go("/admin")
 
 

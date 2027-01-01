@@ -241,6 +241,7 @@ table.list th, table.list td { padding: .6rem 1rem; vertical-align: middle; }
 table.list tbody td { border-top: 1px solid var(--line); }
 table.list .number { text-align: right; }
 table.list button { padding: .4rem .85rem; font-size: .9375rem; white-space: nowrap; }
+table.list form + form { margin-top: .8rem; }
 table.list .wide { min-width: 16rem; overflow-wrap: anywhere; }
 tr.is-waiting { background: var(--unsure-soft); }
 .activity { padding-block: .25rem; }

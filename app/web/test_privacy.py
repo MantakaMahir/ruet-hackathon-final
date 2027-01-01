@@ -17,13 +17,14 @@ from app.web import page_data
 from app.web.main import app
 
 RUN, PASSWORD = "TEST-PRIVACY", "only-for-this-test"
+PASSWORD_HASH = hash_password(PASSWORD)  # once, because it is slow on purpose
 PRIVATE = ["PRIVATE-MESSAGE", "PRIVATE-REPLY", "PRIVATE-REPORT", "PRIVATE-UNSURE", "PRIVATE-REASON",
            "PRIVATE-EVIDENCE", "PRIVATE-POINT", "PRIVATE-DOUBT", "TA-111111", "TC-333333", "01711111111"]
 
 
 def clean(db):
     db.execute("DELETE FROM runs WHERE run_key = %s", [RUN])
-    db.execute("DELETE FROM door_tries WHERE ip = 'testclient'")
+    db.execute("DELETE FROM door_tries WHERE ip LIKE 'test%%'")
     for table in ("notices", "users", "banks"):
         db.execute(f"DELETE FROM {table} WHERE bank LIKE 'TEST-%%'")
 
@@ -54,7 +55,7 @@ def records():
         clean(db)
         for bank in "ABD":
             insert(db, "banks", dict(bank=f"TEST-{bank}", status="APPROVED"))
-            insert(db, "users", dict(email=f"{bank.lower()}@test.invalid", password_hash=hash_password(PASSWORD),
+            insert(db, "users", dict(email=f"{bank.lower()}@test.invalid", password_hash=PASSWORD_HASH,
                                      role="OFFICER", bank=f"TEST-{bank}", approved=True))
         for table, row in rows:
             insert(db, table, row if table == "runs" else {"run_key": RUN, **row})
@@ -126,6 +127,35 @@ def test_no_text_names_another_banks_account_in_full():
     assert "TX-700000" in str(page_data.get_case(viewer("TEST-A"), RUN, "K-1"))  # evidence stays readable
     admin = page_data.get_case(ADMIN, RUN, "K-1")
     assert admin and "TC-444444" in admin["report_to_bank"]
+
+
+def test_another_banks_account_is_hidden_when_it_is_short_unknown_or_has_our_prefix():
+    """TB-777777 and TB-55 belong to TEST-C, which uses the same prefix as TEST-B. TB-999999 is in no record."""
+    with connect() as db:
+        db.execute("UPDATE messages SET bank = 'TEST-B', read_result = %s WHERE run_key = %s",
+                   [Jsonb({"accounts": ["TB-888888"]}), RUN])
+
+    def read(text):
+        with connect() as db:
+            db.execute("UPDATE messages SET text = %s WHERE run_key = %s", [text, RUN])
+        return next(m["text"] for m in page_data.list_messages(viewer("TEST-B")) if m["run_key"] == RUN)
+
+    assert read("TB-222222 TB-888888 TB-999999") == "TB-222222 TB-888888 TB-***99"
+    with connect() as db:
+        for number, account in enumerate(("TB-777777", "TB-55", "SHOP9912")):
+            insert(db, "freezes", dict(run_key=RUN, freeze_id=f"F-9{number}", bank="TEST-C", account_id=account))
+    assert read("TB-222222 TB-777777 tb-55 SHOP9912 5 TB-5512") == "TB-222222 TB-***77 tb-*** ***12 5 TB-***"
+    assert read("TB-777777-এ, TB-777777এ, টাকাTB-777777") == "TB-***77-এ, TB-***77এ, টাকাTB-***77"
+
+
+@pytest.mark.parametrize("phone", ["+880 1711-111111", "01711 111111", "০১৭১১১১১১১১", "01711111111"])
+def test_another_bank_never_reads_a_phone_number(phone):
+    with connect() as db:
+        db.execute("UPDATE steps SET title = %s, shared_text = %s, result = %s WHERE run_key = %s AND bank = 'TEST-A'",
+                   [f"Called {phone}", f"{phone} answered", f"ফোন{phone}", RUN])
+    step = page_data.get_case(viewer("TEST-B"), RUN, "K-1")["steps"][0]
+    assert (step["title"], step["reason"], step["result"]) == (
+        "Called [phone hidden]", "[phone hidden] answered", "ফোন[phone hidden]")
 
 
 def test_only_the_customers_bank_reads_the_answers_and_nobody_a_code():
@@ -239,6 +269,18 @@ def test_a_bank_on_the_path_is_not_told_about_an_account_it_cannot_see():
     assert links(ADMIN) == [("K-2", "TC-444444")]
     assert links(viewer("TEST-B")) == []
     assert page_data.get_case(viewer("TEST-B"), RUN, "K-2")
+
+
+def test_a_failure_is_short_and_has_no_phone_number():
+    error = f"DataError: bad value 01711-111111 {'x' * 200}\nDETAIL: Failing row contains (PRIVATE-MESSAGE)"
+    with connect() as db:
+        insert(db, "jobs", dict(run_key=RUN, case_id="K-1", kind="READ_MESSAGE", last_error=error, due_at_real="2100-01-01"))
+        insert(db, "actions", dict(key=f"{RUN}-1", run_key=RUN, type="ASK_CALLER", status="FAILED", error=error, sent_at="2100-01-01"))
+        insert(db, "events", dict(run_key=RUN, n=1, kind="MESSAGE", error=error, received_at_real="2100-01-01"))
+    found = [failure["what"] for failure in page_data.admin_overview()["failures"] if "bad value" in failure["what"]]
+    assert len(found) == 3
+    for what in found:
+        assert "[phone hidden]" in what and "01711" not in what and "PRIVATE" not in what and len(what) < 150
 
 
 def test_a_prepared_result_is_not_shown_before_the_case_closes():
