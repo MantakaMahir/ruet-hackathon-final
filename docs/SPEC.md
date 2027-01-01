@@ -1,6 +1,6 @@
 # Spec: Golden Hour
 
-**DRAFT. Freezes with CONTRACT.md as soon as Mantaka and Ismail have read both, 9:45 at the latest.** Ids in brackets point to `question.md`.
+**FROZEN. Approved by Ismail and Mantaka.** Only Mantaka changes it. Ids in brackets point to `question.md`.
 
 ## 1. User
 

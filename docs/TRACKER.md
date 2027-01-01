@@ -16,7 +16,7 @@ Status: TODO, DOING, DONE, BLOCKED. Ids in brackets point to `docs/question.md`.
 | MA3 Attack the choice | 9:25 | DONE, verdict SHRINK | `docs/decision.md` |
 | Bank rules library | 9:15 | DONE, not tested on the runner yet |
 | Attack the spec with 3 agents | 9:30 | DONE, fixes made |
-| MA4 Spec and contract | 9:45 | READY TO FREEZE, Mantaka and Ismail read it |
+| MA4 Spec and contract | 9:45 | DONE, frozen |
 | Bank rule choice, `choose_rule()` | 10:00 | DONE, 77 tests, no live run yet |
 | Gates, score, tracing, amounts [M12 M13] | 9:45 | DOING | `docs/SPEC.md`, `docs/CONTRACT.md` |
 | MA5 AI instructions (M1 to M13) | 10:15 | TODO | AI instructions folder |

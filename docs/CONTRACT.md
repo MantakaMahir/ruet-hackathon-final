@@ -1,6 +1,6 @@
 # Contract: who builds against what
 
-**DRAFT. Freezes as soon as Mantaka and Ismail have read it, 9:45 at the latest.** Stack as proposed in `decision.md`. City field names are in `city-api.md`. After the freeze, only Mantaka changes this file.
+**FROZEN. Approved by Ismail and Mantaka.** Only Mantaka changes it. City field names are in `city-api.md`.
 
 ## 1. Parts
 
@@ -157,3 +157,43 @@ Ids above are made-up examples. Sample data shows a "SAMPLE DATA" label.
 **Code checks after every call:** the shape is valid, every id exists in our records, amounts match the records, `adjust` is between -10 and 10, and a review never lifts a case to 65 or more. A file that does not match the records never counts as evidence. If a check fails or the AI is down, use the code-only path and mark the case unsure.
 
 `needs_person` marks the case for later review. **It never makes the case wait.**
+
+## 6. How the code parts connect
+
+Each part only calls the functions below. Money is `int` Taka. Times are `datetime` with the city's time zone.
+
+```python
+# app/fraud/  pure functions, no network, no database
+# trace.py
+trace_run(thefts, transfers) -> TraceResult
+    # thefts:    [{"case_id", "transfer_ref"}]   transfers: [{"ref", "at", "amount", "from_account",
+    #            "from_bank", "to_account", "to_bank", "memo"}]  for the whole run
+    # result.holdings: {account_id: [{"case_id", "theft_ref", "amount", "since"}]}
+    # result.hops:     [{"case_id", "transfer_ref", "from_account", "from_bank", "to_account",
+    #                    "to_bank", "amount", "stolen_amount", "at", "hop"}]
+# score.py
+match_claim(claim, victim_transfers, now) -> {"refs": [...], "total": int, "sure": bool, "why": str}
+score_theft(facts) -> Score            # Score(total, points=[{"why", "points"}], capped_by, unsure_about)
+score_account(facts) -> Score
+innocent_check(account, transfers) -> {"proven": bool, "explanation": str, "evidence": [...], "unsure_about": [...]}
+# decide.py
+decide(theft_score, account_score, review_adjust=0) -> {"confidence", "action", "reason"}
+    # action: FREEZE, TEMPORARY_OR_WATCH, ASK_AND_WATCH, REFUSE
+freeze_amount(stolen_here, free_balance, already_frozen_for_case) -> int
+decide_release(identity_ok, source_proven, evidence_complete) -> {"action": "RELEASE" | "REFUSE", "reason"}
+# rules.py
+choose_rule(...)                       # built and tested
+
+# app/ai/steps.py      every function returns (result, usage). usage goes to llm_calls
+read_message, read_file, write_texts, answer_question, review_case, read_document
+
+# app/db/connection.py
+connect()                              # psycopg connection from DATABASE_URL
+# app/db/schema.sql                    # section 2, safe to run twice
+
+# app/web/main.py      creates the FastAPI app and includes app.web.events.router
+# app/web/events.py    router with POST /events and GET /health
+# app/worker/main.py   python -m app.worker.main
+```
+
+Settings, all from `.env`: `DATABASE_URL`, `CITY_URL`, `CITY_KEY`, `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_CHEAP_MODEL`, `LLM_STRONG_MODEL`, `SESSION_SECRET`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`.
