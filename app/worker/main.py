@@ -14,6 +14,7 @@ from app.db.connection import load_env
 load_env()  # before the AI client is imported, because it reads its settings at import
 
 from app.city.client import BankDown, CityClient, RunOver  # noqa: E402
+from app.private_logs import start_logs  # noqa: E402
 from app.worker import actions, cases, jobs, messages, rule_change, runs  # noqa: E402
 from app.worker.handle import handle_new_events  # noqa: E402
 from app.worker.run_state import RunState  # noqa: E402
@@ -98,7 +99,7 @@ class Worker:
 
 
 async def main() -> None:
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
+    start_logs(logging.INFO)
     for name in ("httpx", "httpx2"):
         logging.getLogger(name).setLevel(logging.WARNING)
     city = CityClient(os.environ["CITY_URL"], os.environ["CITY_KEY"])

@@ -23,10 +23,12 @@ from starlette.middleware.sessions import SessionMiddleware
 from app.db.connection import connect, load_env
 from app.db.passwords import check_password, hash_password
 from app.fraud import score
+from app.private_logs import start_logs
 from app.web import method, page_data
 from app.web.events import router as events_router
 
 load_env()
+start_logs(logging.WARNING)
 SESSION_SECRET = os.environ.get("SESSION_SECRET", "")
 if len(SESSION_SECRET) < 16:
     raise RuntimeError("SESSION_SECRET in .env is missing or too short. Use 32 random characters or more.")
