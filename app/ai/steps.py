@@ -162,7 +162,7 @@ async def answer_question(question: str, language: str, documents: list[dict]) -
 
 
 async def review_case(facts: dict, cheap_only: bool = False) -> StepResult[Review | None]:
-    """Facts of an unclear case -> Review, or None. Then use checks.apply_review(score, adjust).
+    """Facts of an unclear case -> Review, or None. app/fraud/decide.py applies it.
 
     Score 40 to 64: call this before acting. Score 65 or more: freeze first, then call this.
     Set cheap_only when the case has passed its cost limit.

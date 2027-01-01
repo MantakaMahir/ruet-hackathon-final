@@ -9,8 +9,6 @@ import unicodedata
 
 from app.ai.shapes import Answer, Claims, FileRead, Language, MessageRead, MissingInfo, Review, Rule, Texts
 
-PERMANENT_BAR = 65     # a review must never lift a case to this score
-CLAIM_TOLERANCE = 0.10  # a caller's amount may be 10% off, see decision.md section 2
 MAX_REPLY_WORDS = 39   # "under 40 words"
 MAX_REPORT_WORDS = 150
 
@@ -163,16 +161,6 @@ def unknown_ids(ids: list[str], known_ids) -> list[str]:
     return [i for i in ids if clean(i).upper() not in known]
 
 
-def claim_problems(claims: Claims, known_ids, record_amount: int | None) -> list[str]:
-    """Compare what the customer says with the bank records. `record_amount` is the total of the matching transfers."""
-    ids = claims.transfer_ids + claims.account_ids
-    problems = [f"{i} is not in the bank records" for i in unknown_ids(ids, known_ids)]
-    if claims.amount is not None and record_amount is not None:
-        if abs(claims.amount - record_amount) > claims.amount * CLAIM_TOLERANCE:
-            problems.append(f"The claim says {claims.amount} Tk but the records say {record_amount} Tk")
-    return problems
-
-
 def file_problems(file: FileRead, case_transfer_ids, record_amount: int) -> list[str]:
     """A file counts as evidence only if this returns an empty list. People can forget, people can round,
     but a receipt or a police report must match the bank record exactly."""
@@ -234,14 +222,6 @@ def review_problems(review: Review, facts: dict) -> list[str]:
     if review.adjust < 0 and not review.innocent_explanation.evidence:
         problems.append("The review lowered the score without evidence")
     return problems
-
-
-def apply_review(score: int, adjust: int) -> int:
-    """The new score. A review can never lift a case to the permanent-freeze bar."""
-    new_score = max(0, min(100, score + max(-10, min(10, adjust))))
-    if score < PERMANENT_BAR:
-        return min(new_score, PERMANENT_BAR - 1)
-    return new_score
 
 
 def rule_problems(rule: Rule, source_text: str, known_document_ids) -> list[str]:

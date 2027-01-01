@@ -376,8 +376,3 @@ def apply_rule_change(documents, event):
     after = [{**doc, "withdrawn_at": event["at"]} if doc["id"] == event["withdrawn"] else doc
              for doc in documents if doc["id"] != new["id"]]
     return after + [{**new, "withdrawn_at": None}]
-
-
-def quote_is_real(card, text):
-    """Check a new card before using it: its quote must be in the document, word for word."""
-    return bool(card["quote"]) and card["quote"] in text

@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from app.fraud.rules import apply_rule_change, choose_rule, quote_is_real
+from app.fraud.rules import apply_rule_change, choose_rule
 
 DATA = Path(__file__).parent / "data"
 CARDS = json.loads((DATA / "rule_cards.json").read_text(encoding="utf8"))
@@ -54,7 +54,7 @@ def test_library_is_complete():
 @pytest.mark.parametrize("card", CARDS, ids=lambda c: f"{c['source_id']}-{c['section']}")
 def test_card_matches_its_document(card):
     doc = next(d for d in LIBRARY if d["id"] == card["source_id"])
-    assert quote_is_real(card, doc["text"])
+    assert card["quote"] and card["quote"] in doc["text"]
     assert (card["issuer"], card["effective"]) == (doc["issuer"], doc["effective"])
     assert (card["effect"] == "ALLOWS") == bool(card["bands"])
 

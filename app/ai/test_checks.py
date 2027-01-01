@@ -138,12 +138,6 @@ def test_amount_that_was_never_written_is_reported():
         "The amount could not be confirmed in the message"]
 
 
-def test_claim_may_be_ten_percent_off():
-    claims = make_read().claims
-    assert checks.claim_problems(claims, ["TX-EX1"], 6500) == []
-    assert len(checks.claim_problems(claims, ["TX-OTHER1"], 5000)) == 2
-
-
 def test_file_must_match_the_records_exactly():
     file = FileRead(file_kind="POLICE_REPORT", amount=7000, date_text=None, transfer_ids=["TX-EX1"],
                   account_ids=[], names=[], readable=True, unsure_about=[])
@@ -163,13 +157,6 @@ def test_review_needs_real_evidence():
     assert checks.review_problems(make_review(5, theft=["TX-EX2"]), facts)
     assert checks.review_problems(make_review(5), facts)
     assert checks.review_problems(make_review(-5), facts)
-
-
-@pytest.mark.parametrize("score, adjust, result", [
-    (60, 10, 64), (64, 1, 64), (50, 10, 60), (70, 5, 75), (70, -10, 60), (40, -10, 30), (60, 50, 64), (3, -10, 0),
-])
-def test_review_never_lifts_to_65(score, adjust, result):
-    assert checks.apply_review(score, adjust) == result
 
 
 # ------------------------------------------------------- bank documents
