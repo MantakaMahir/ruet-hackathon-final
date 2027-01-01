@@ -1,0 +1,11 @@
+fastapi
+uvicorn[standard]
+jinja2
+python-multipart
+itsdangerous
+psycopg[binary]
+httpx
+openai
+pydantic
+pymupdf
+pytest
