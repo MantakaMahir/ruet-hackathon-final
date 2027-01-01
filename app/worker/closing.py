@@ -1,9 +1,10 @@
 """Close a case: an outcome, a message to the caller and a report to the bank."""
 import logging
 
+from app.ai import checks
 from app.ai import steps as ai
 from app.city.client import CityError
-from app.worker.clock import city_now
+from app.worker.clock import city_now, minutes_left
 from app.worker.database import all_rows, db, one, run_sql
 from app.worker.records import record_step, save_usage
 from app.worker.run_state import RunState
@@ -37,10 +38,12 @@ async def prepare_texts(run: RunState, case_id: str, outcome: str, for_caller: d
         "not_done": [f"{step['title']}: {step['result'] or step['reason']}" for step in steps if not step["ok"]],
         "confidence": case["confidence"], "unsure_about": unsure,
     }
-    texts = await ai.write_texts(read["language"], for_caller, for_bank,
-                                 caller_is_owner=may_know, caller_text=message["text"])
+    if minutes_left(run.row()) < 1:  # no time left for the AI
+        texts = ai.StepResult(checks.fixed_texts(read["language"], for_caller, for_bank, may_know, message["text"]), [])
+    else:
+        texts = await ai.write_texts(read["language"], for_caller, for_bank,
+                                     caller_is_owner=may_know, caller_text=message["text"])
     save_usage(run.key, texts.usage, case_id)
-    unsure += texts.problems
     run_sql("UPDATE cases SET outcome = %s, message_to_caller = %s, report_to_bank = %s, unsure = unsure OR %s,"
             " unsure_reason = coalesce(unsure_reason, %s) WHERE run_key = %s AND case_id = %s",
             outcome, texts.data.message_to_caller, texts.data.report_to_bank, bool(texts.problems),

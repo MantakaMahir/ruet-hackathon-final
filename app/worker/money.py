@@ -15,6 +15,7 @@ from app.worker.run_state import RunState
 
 HOLDING = ("STARTING", "ACTIVE", "UNDER_REVIEW")  # freeze states that (may) hold money
 TRACE_AGE = timedelta(seconds=3)
+SECOND_PAYMENT_WITHIN = timedelta(minutes=10)
 
 
 async def look_up(run: RunState, account_id: str) -> tuple[dict, list[dict]]:
@@ -50,7 +51,25 @@ async def find_payment(run: RunState, claim: dict, accounts: list[str]) -> dict:
     rows = [row for _, rows in found.values() for row in rows]
     match = match_claim(claim, rows, city_now(run.row()))
     payer = next((row["from_account"] for row in rows if row["ref"] in match["refs"]), None)
+    if match["sure"] and not claim["amount"]:
+        match = add_second_payments(match, [row for row in rows if row["from_account"] == payer])
     return {**match, "payer": found[payer][0] if payer else None, "rows": found[payer][1] if payer else []}
+
+
+def add_second_payments(match: dict, sent: list[dict]) -> dict:
+    """A caller who names one payment and no amount may have lost more. Thieves often pay twice, so a payment
+    of similar size within minutes of the named one, to somebody new, belongs to the same theft."""
+    named = [row for row in sent if row["ref"] in match["refs"]]
+    start = min(row["at"] for row in named)
+    known = {row["to_account"] for row in sent if row["at"] < start - SECOND_PAYMENT_WITHIN}
+    more = [row for row in sent if row not in named and row["to_account"] not in known | {CASH}
+            and any(abs(row["at"] - one_named["at"]) <= SECOND_PAYMENT_WITHIN
+                    and row["amount"] >= one_named["amount"] / 2 for one_named in named)]
+    if not more:
+        return match
+    return {**match, "refs": match["refs"] + [row["ref"] for row in more],
+            "total": match["total"] + sum(row["amount"] for row in more),
+            "why": f"{match['why']}. {len(more)} more payment(s) left within minutes, to somebody new"}
 
 
 async def same_theft_keys(run: RunState, amount: int | None, text: str) -> list[str]:

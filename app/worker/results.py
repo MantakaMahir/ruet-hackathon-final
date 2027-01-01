@@ -76,7 +76,8 @@ def save_freeze_result(run: RunState, case_id: str, action: dict, result: dict) 
                 document_id=action["body"]["basis"], evidence=action["body"]["evidence"], ok=accepted,
                 reason=f"{asked} request {action['action_id']}", shared_text=f"{asked} {result['status'].lower()}.",
                 result=result.get("reason") or result.get("kind"))
-    run_sql("UPDATE cases SET frozen_amount = %s WHERE run_key = %s AND case_id = %s",
+    # Texts written before this result may name the wrong amount, so they are written again.
+    run_sql("UPDATE cases SET frozen_amount = %s, message_to_caller = NULL WHERE run_key = %s AND case_id = %s",
             frozen_total(run.key, case_id), run.key, case_id)
 
 

@@ -128,6 +128,8 @@ def freeze_lapsed(conn, run_key, data, _event):
     row = conn.execute("UPDATE freezes SET status = 'LAPSED' WHERE run_key = %s AND freeze_id = %s RETURNING case_id",
                        [run_key, data["freeze_id"]]).fetchone()
     if row:
+        conn.execute("UPDATE cases SET frozen_amount = frozen_amount - %s, message_to_caller = NULL"
+                     " WHERE run_key = %s AND case_id = %s", [data["amount"], run_key, row["case_id"]])
         wake_case(conn, run_key, row["case_id"])
 
 

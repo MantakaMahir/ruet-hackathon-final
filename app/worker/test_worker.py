@@ -1,4 +1,4 @@
-"""Tests for the event log, the city client and the clock. They need the local database.
+"""Tests for the event log, the city client, the clock and second payments. They need the local database.
 
     python -m pytest app/worker
 """
@@ -14,6 +14,7 @@ from app.db.connection import connect, load_env
 from app.web.main import app
 from app.worker.clock import minutes_left
 from app.worker.inbox import save_event
+from app.worker.money import add_second_payments
 
 load_env()
 URL = "http://test.invalid"  # no real run uses this address, so these rows are easy to remove
@@ -113,3 +114,17 @@ def test_city_minutes_pass_faster_than_real_ones():
     run = {"clock_city": now, "clock_real": now - timedelta(seconds=90), "seconds_per_minute": 9,
            "starts_at": now, "ends_at": now + timedelta(minutes=65)}
     assert minutes_left(run) == pytest.approx(55, abs=0.1)  # 90 real seconds are 10 city minutes
+
+
+# --- A caller who lost money twice ---
+
+def test_a_second_payment_within_minutes_belongs_to_the_same_theft():
+    start = datetime(2027, 1, 1, 23, 19, tzinfo=timezone.utc)
+
+    def paid(ref, minutes, amount, to):
+        return {"ref": ref, "at": start + timedelta(minutes=minutes), "amount": amount, "to_account": to}
+
+    sent = [paid("NAMED", 0, 25000, "A-1"), paid("SECOND", 1, 25000, "A-2"), paid("SMALL", 2, 460, "A-3"),
+            paid("LATER", 40, 25000, "A-4"), paid("OLD", -9000, 900, "A-5"), paid("FRIEND", 3, 20000, "A-5")]
+    match = add_second_payments({"refs": ["NAMED"], "total": 25000, "why": "named"}, sent)
+    assert (match["refs"], match["total"]) == (["NAMED", "SECOND"], 50000)

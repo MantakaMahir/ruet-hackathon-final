@@ -13,7 +13,7 @@ async def change_rule(run: RunState, job: dict) -> None:
     document["text"] = document.get("body") or ""
     if not one("SELECT 1 AS yes FROM rule_cards WHERE run_key = %s AND document_id = %s LIMIT 1", run.key, document["id"]):
         await run.read_new_document(document, [doc["id"] for doc in run.documents])
-        keep_old_rules(run, document, event["withdrawn"])
+    keep_old_rules(run, document, event["withdrawn"])
     with db() as conn:
         conn.execute("UPDATE rule_cards SET withdrawn_at = %s WHERE run_key = %s AND document_id = %s",
                      [event["at"], run.key, event["withdrawn"]])
