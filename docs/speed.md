@@ -14,14 +14,17 @@ Measured on the live server on 1 January at 9:46, from our own database and logs
 | AI writes the reply and report (`gpt-6-luna`) | 4.1 seconds on average, $0.00024 | 5 calls |
 | AI reads a file (`gpt-6-luna`) | 2.8 seconds, $0.00031 | 1 call |
 | AI time for one closed case | 8.9 seconds on average | 5 cases |
-| AI cost of one closed case | $0.0006 on average, $0.0009 at most | 5 cases |
+| AI cost of one case | $0.0015 on average, $0.0163 at most (with a second opinion from `gpt-6-sol`) | 42 cases, until 10:30 |
+| A second opinion (`gpt-6-sol`) | 6.7 seconds and $0.0156 on average | 3 calls |
+| A new bank document turned into rules (`gpt-6-sol`) | 15.2 seconds and $0.0119 on average | 3 calls |
+| A customer question answered (`gpt-6-luna`) | 4.2 seconds and $0.0023 on average | 4 calls |
 | Failed AI calls | 0 | 14 calls |
 | Failed jobs | 0 | 55 jobs |
 | Refused freeze requests | 0 | 5 answered requests |
 | Memory: web, worker | 63 MB, 76 MB | One reading |
 | CPU: web, worker | About 5% and 7% of one core | 2.5 minutes after a restart, start-up included |
 
-Costs use the prices in our `.env`. We did not compare them with a bill. `gpt-6-sol` was not used in these runs, so its speed and cost are not measured.
+Costs use the prices in our `.env`. We did not compare them with a bill.
 
 ## The slowest step
 

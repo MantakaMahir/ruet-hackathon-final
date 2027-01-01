@@ -18,6 +18,21 @@ Each main choice, the research behind it, and how we tested it. Mobin found the 
 | One service for all banks | With help from the payment system, banks found 12% more illicit accounts, in simulated data [6] | One trace over all five banks. Each bank sees only its own part | 29 live checks of pages and access |
 | Code scores, AI explains | A published system scores mule accounts with a trained model, and an AI writes the explanation [7] | Each step shows its points, rule and evidence | On every case page |
 
+## Why the bar is 65
+
+We played our 12 sample cases with other bars (`python tests/try_bars.py`). For the practice problems test-1 to test-7 we took the score the live system saved for each frozen account, and counted what would still be over the bar.
+
+| Bar for a permanent freeze | Sample cases right | Stolen money over the bar, 8 practice thefts |
+| --- | --- | --- |
+| 50 to 60 | 11 of 12 | Not measured |
+| **65** | **12 of 12** | **402,000 Tk** |
+| 70 to 80 | 11 of 12 | 165,000 Tk |
+| 85 to 90 | 8 of 12 | 50,000 Tk |
+
+In those problems, every account we froze scored 65 to 90. The one receiver we believe was wrongly reported scored 49.
+
+**Be careful with this table.** The cases are few, the Test Runner does not say who is guilty, and we added two warning signs after seeing cases D9 and D12. So it shows that 65 fits these cases, not how the system does in a real bank.
+
 ## What the research changed in our system
 
 | Before | After | Result |
