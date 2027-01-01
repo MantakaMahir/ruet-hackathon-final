@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}How we decide{% endblock %}
+{% macro source(n) %}{% if n %}<a href="{{ sources[n][1] }}" rel="noreferrer">Research {{ n }}</a>{% else %}<span class="muted">Our choice</span>{% endif %}{% endmacro %}
+{% block main %}
+<div class="page-head">
+  <h1>How we decide</h1>
+  <p class="lead">AI reads the message. Code checks the bank's records, adds these points and decides. The same facts always give the same decision.</p>
+</div>
+
+<section>
+  <h2>From points to action</h2>
+  <div class="card">
+    <p>We ask two questions: <strong>was this money stolen?</strong> and <strong>is this account part of it?</strong> The lower score decides.</p>
+    <dl class="figures">
+      <div><dt>Permanent freeze</dt><dd>{{ bars.freeze }}+</dd></div>
+      <div><dt>Temporary freeze</dt><dd>{{ bars.temporary }}+</dd></div>
+      <div><dt>Ask and watch</dt><dd>{{ bars.ask }}+</dd></div>
+    </dl>
+    <p>A caller's word is never enough. Without a warning sign in the bank's own records, an account stops at {{ bars.no_sign }}. Such signs are a new account, many strangers, money sent on or split, a changed SIM, or far more money than usual.</p>
+  </div>
+</section>
+
+<section>
+  <h2>Was this money stolen?</h2>
+  <div class="scroll"><table class="list">
+    <thead><tr><th class="number">Points</th><th>Sign</th><th>Why</th></tr></thead>
+    <tbody>{% for points, sign, why in theft %}<tr><td class="number">{{ '%+d' % points }}</td><td>{{ sign }}</td><td>{{ why }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+
+<section>
+  <h2>Is this account part of it?</h2>
+  <div class="scroll"><table class="list">
+    <thead><tr><th class="number">Points</th><th>Sign</th><th>Why</th><th>Idea from</th></tr></thead>
+    <tbody>{% for points, sign, why, n in account %}<tr><td class="number">{{ '%+d' % points }}</td><td>{{ sign }}</td><td>{{ why }}</td><td class="nowrap">{{ source(n) }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+
+<section>
+  <h2>Research behind the design</h2>
+  <div class="scroll"><table class="list">
+    <thead><tr><th>Our choice</th><th>What the research found</th><th>Source</th></tr></thead>
+    <tbody>{% for choice, found, n in design %}<tr><td>{{ choice }}</td><td>{{ found }}</td><td class="nowrap">{{ source(n) }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+
+<section>
+  <h2>Why {{ bars.freeze }} and not another number?</h2>
+  <p class="lead">A lower bar made one case wrong. A higher bar would have let most of the stolen money go. Worked out from the scores our system recorded on 1 January.</p>
+  <div class="scroll"><table class="list">
+    <thead><tr><th>Bar</th><th>Our 12 sample cases</th><th>Stolen money over the bar, 8 practice thefts</th></tr></thead>
+    <tbody>{% for bar, right, money in tried %}<tr><td><strong>{{ bar }}</strong></td><td>{{ right }}</td><td>{{ money }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+
+<section>
+  <h2>What we do not claim</h2>
+  <div class="callout unsure"><p>Research gave us the ideas, not the exact points. The points are our own, and we tested them only on sample and practice cases. No real customer data was used.</p></div>
+</section>
+
+<section>
+  <h2>Sources</h2>
+  <ol>{% for n, (name, link) in sources.items() %}<li>Research {{ n }}: <a href="{{ link }}" rel="noreferrer">{{ name }}</a></li>{% endfor %}</ol>
+</section>
+{% endblock %}

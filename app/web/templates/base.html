@@ -22,6 +22,7 @@
         <a href="/messages" {% if here.startswith('/messages') %}aria-current="page"{% endif %}>Messages</a>
         {% if viewer.role == 'OFFICER' %}<a href="/notices" {% if here.startswith('/notices') %}aria-current="page"{% endif %}>Notices</a>{% endif %}
         <a href="/documents" {% if here.startswith('/documents') %}aria-current="page"{% endif %}>Documents</a>
+        <a href="/method" {% if here.startswith('/method') %}aria-current="page"{% endif %}>How we decide</a>
       </nav>
       <form class="who" method="post" action="/logout">
         <input type="hidden" name="csrf" value="{{ csrf }}">

@@ -22,7 +22,8 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from app.db.connection import connect, load_env
 from app.db.passwords import check_password, hash_password
-from app.web import page_data
+from app.fraud import score
+from app.web import method, page_data
 from app.web.events import router as events_router
 
 load_env()
@@ -392,6 +393,13 @@ def documents(request: Request, viewer: Viewer, read: str = ""):
         raise HTTPException(404)
     return page(request, "documents.html", document=document,
                 documents=[] if document else page_data.list_documents(viewer))
+
+
+@app.get("/method")
+def how_we_decide(request: Request, viewer: Viewer):
+    bars = {"freeze": score.FREEZE_BAR, "temporary": score.TEMPORARY_BAR, "ask": score.ASK_BAR, "no_sign": score.NO_SIGN_CAP}
+    return page(request, "method.html", bars=bars, theft=method.THEFT, account=method.ACCOUNT, design=method.DESIGN,
+                tried=method.BARS, sources=method.SOURCES)
 
 
 # --- Notices. Every query names the officer's own bank. ------------------------------------
