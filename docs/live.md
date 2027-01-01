@@ -142,19 +142,19 @@ For Ubuntu 24.04, as root, from a copy of this repo. The address contains the se
 
 Do this once, when the organisers email the address and key, and only when no test run is active. Never put the key in chat or in git.
 
-1. Open the settings and change only `CITY_URL` (the address, without `/v1`) and `CITY_KEY`:
+1. On your own computer, in the folder of this repository, copy the script to the server and start it:
    ```bash
-   sudo nano /opt/golden-hour/.env
+   scp deploy/use-evaluator.sh bdix-vps:/root/
+   ssh -t bdix-vps bash /root/use-evaluator.sh
    ```
-2. Restart both services:
-   ```bash
-   sudo systemctl restart golden-hour-web golden-hour-worker
-   ```
-3. Test the new key. This does not print it. It should say `200`:
-   ```bash
-   sudo bash -c 'set -a; . /opt/golden-hour/.env; curl -s -o /dev/null -w "%{http_code}\n" -H "Authorization: Bearer $CITY_KEY" "$CITY_URL/v1/documents?limit=1"'
-   ```
-4. Open `/health` and check that it looks healthy.
+2. Paste the address, press Enter, paste the key, press Enter. The key stays hidden.
+3. The script tests both first. If they are wrong, it changes nothing and says why. If they work, it saves them, restarts both services and shows our health check. `"ok":true` means ready.
+
+To go back to the Test Runner:
+
+```bash
+ssh bdix-vps 'cp -p /opt/golden-hour/.env.test-runner /opt/golden-hour/.env && systemctl restart golden-hour-web golden-hour-worker'
+```
 
 `401` means the key is wrong. Old runs stay in the database and do not mix with new ones, because each run is saved with its city address and our own id. The worker only works on runs of the address in `CITY_URL`.
 
@@ -164,7 +164,7 @@ Do this once, when the organisers email the address and key, and only when no te
 | --- | --- |
 | `/health` and `/login` over https | `200` |
 | `/events` with a wrong key | `401`, no redirect |
-| `GET /v1/documents` with the Test Runner key (step 3 above) | `200` |
+| `GET /v1/documents` with the Test Runner key | `200` |
 | Services start again after a deploy | Yes, seen at 9:44 |
 | `deploy.sh` on the server is the same as in the repo | Yes |
 | Restart in the middle of a run | A deploy restarted both services during R-4 and R-5. Both runs ended with every event saved and handled |
@@ -173,4 +173,4 @@ Do this once, when the organisers email the address and key, and only when no te
 | Automatic rollback | Done at 10:39 with a version that crashes on purpose. The old version was back after 25 seconds |
 | Backup and restore | Done at 12:07 on the server, into a spare database: 5 seconds, 7 tables equal. Also on a local copy, over existing data. At 12:47 on an empty machine: under a second, 7 tables equal (157 cases, 1,715 steps, 1,258 events) |
 | Setup of a new server | Done at 12:46 on an empty Ubuntu 24.04 on our own computer, with the steps above and our deploy script: 15 seconds for the deployment, `/health` ok. Different there: a certificate made by hand, and the Python packages copied from our server, because the download was too slow. Steps 5 (certbot) and 7 (GitHub) were not tried |
-| Switch to the Evaluator | Not tested, no key yet |
+| Switch to the Evaluator | The script was tried at 14:50 with a copy of the settings and the Test Runner key: a wrong key and a wrong address change nothing, the right ones are saved. The real Evaluator is not tested, no key yet |
