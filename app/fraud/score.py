@@ -72,7 +72,7 @@ REGULAR_PAYMENTS = 2        # earlier payments from one sender that suggest they
 
 # Warning signs in the bank's records. A caller who lies about a real payment cannot make these up.
 RECORD_SIGNS = ("is_new", "many_accounts", "emptied", "other_confirmed_case", "other_victims", "paid_by_suspect",
-                "sim_changed")
+                "sim_changed", "split_at_start")
 STOLEN_STORIES = ("UNAUTHORISED", "TRICKED")
 INNOCENT_STORIES = ("WRONG_NUMBER", "NOT_A_LOSS")
 TRADE_TYPES = ("BUSINESS", "MERCHANT", "SHOP")
@@ -201,6 +201,7 @@ def score_account(facts):
     other_victims (int)         other separate victims paid it. No points here: the theft score has them
     is_new (bool)               new, or almost no history
     many_accounts (bool)        many unrelated senders, or split to many accounts
+    split_at_start (bool)       the victim's money went to several accounts within minutes. Only a sign
     emptied (bool)              emptied or cashed out
     other_confirmed_case (bool) already in another confirmed case of this run
     paid_by_suspect (bool)      paid directly by an account that scored 65 or more

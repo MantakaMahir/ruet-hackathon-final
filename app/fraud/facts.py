@@ -173,6 +173,9 @@ def account_facts(account, transfers, trace, now, account_scores=None, other_con
         "sent_on_in_an_hour": not fast and any(left_within(SLOWER_MINUTES, hop) for hop in arrivals),
         "many_accounts": strangers([t for t in tonight if t["dir"] == "IN"], "from_account") >= MANY_COUNT
                          or strangers(new_out, "to_account") >= MANY_COUNT,
+        "split_at_start": any(start["to_account"] != mine and start["case_id"] == hop["case_id"]
+                              and abs(start["at"] - hop["at"]) <= timedelta(minutes=FAST_MINUTES)
+                              for hop in arrivals if hop["hop"] == 1 for start in trace.hops if start["hop"] == 1),
         "emptied": empty or cashed >= MOSTLY_SHARE * stolen,
         "small_share": stolen <= SMALL_SHARE_OF_MONTH * average_month_in(account, transfers),
     }
