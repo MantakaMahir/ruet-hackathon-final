@@ -23,5 +23,6 @@ async def second_opinion(run: RunState, case_id: str, account: dict, known: dict
                 reason=f"Theft: {review.theft_explanation.text} Innocent: {review.innocent_explanation.text}"
                        f" {review.rejected_because}" if review else step.problems[0],
                 evidence=review.theft_explanation.evidence + review.innocent_explanation.evidence if review else [],
-                unsure_about=review.unsure_about if review else step.problems)
+                unsure_about=["An officer should look at this case later"] * review.needs_person + review.unsure_about
+                if review else step.problems)
     return review.adjust if review else 0
