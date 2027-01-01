@@ -19,8 +19,8 @@ IS1 copies this file into the project repo as `AGENTS.md`.
 
 | Person | Only they change |
 | --- | --- |
-| Mantaka | `docs/question.md`, `docs/decision.md`, `docs/SPEC.md`, `docs/CONTRACT.md`, `docs/pitch.md`, `app/ai/`, `app/fraud/`, `app/web/` (screens, sign-in, page data), `app/db/` |
-| Ismail | `docs/question-check.md`, `docs/question-pages/`, server, database, settings, packages, deployment, `AGENTS.md`, `README.md`, `docs/live.md`, `docs/speed.md` |
+| Mantaka | `docs/question.md`, `docs/decision.md`, `docs/SPEC.md`, `docs/CONTRACT.md`, `docs/pitch.md`, `app/ai/`, `app/fraud/`, `app/` (built with agents) |
+| Ismail | `docs/architecture.md`, `docs/live.md`, `docs/speed.md`, `deploy/`, `README.md`, the VPS, packages, and speed or cost changes in `app/` after telling Mantaka |
 | Mobin | Testing only: `tests/`, `docs/facts.md`, `docs/FEEDBACK.md`, `docs/scores.md` |
 
 Each person also owns their own file in `docs/ideas/` and `docs/status/`. If you need a change in someone else's file, write a REQUEST line in your own status file. Only Ismail installs packages and deploys.

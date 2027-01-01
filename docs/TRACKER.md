@@ -22,24 +22,32 @@ Status: TODO, DOING, DONE, BLOCKED. Ids in brackets point to `docs/question.md`.
 | MA5 AI instructions (M1 to M13) | 10:15 | TODO | AI instructions folder |
 | MA6 Judge us | 12:30 | TODO | 3 fixes |
 | MA7 Pitch, 4 minutes live plus 4 minutes of questions | 2:30 | TODO | `docs/pitch.md` |
-| Architecture diagram [D5] | 3:15 | TODO | `docs/` |
 | MA8 Question practice | 4:00 | TODO | |
 
-## Ismail
+## Ismail: architecture, optimisation and VPS
 
 | Step | By | Status |
 | --- | --- | --- |
-| Test Runner running on our VPS, private to localhost | 9:10 | DONE (Mantaka) |
-| Blank app and database deployed [D1] | 9:45 | TODO |
-| Event route, bank connect, duplicates, run ids [B1 B2 B3 B9 B10 B11 F1] | 10:15 | TODO |
-| City API client, retries, unknown results [B8 F2] | 10:45 | TODO |
-| One real case works, then live | 10:00, live by 11:00 | TODO |
-| Documents, rule changes, freeze, confirm, release [M6 M7 M8] | 11:45 | TODO |
-| Restart and catch up [F4 R4] | 12:15 | TODO |
+| Test Runner on our VPS, private to localhost | 9:10 | DONE (Mantaka) |
+| VPS: PostgreSQL, subdomain with https, nginx site, two services [D1] | 9:50 | TODO |
+| Architecture diagram and the reasons behind it, `docs/architecture.md` [D5] | 10:30 | TODO |
+| First live deployment, `docs/live.md` | 10:30 | TODO |
+| Read the backend code and explain it back [D4] | 11:00 | TODO |
+| Measure speed and AI cost, then optimise, `docs/speed.md` | 12:15 | TODO |
+| Restart test on the live version [F4 R4] | 12:15 | TODO |
 | Evaluator URL and key set, `GET /v1/documents` works | When emailed | TODO |
 | Organisers can open the repo [D2] | 3:15 | TODO |
 | Approved BCB and NEON logins for the form | 3:15 | TODO |
 | Submit the form | 3:30 | TODO |
+
+## Backend: Mantaka, with an agent
+
+| Step | By | Status |
+| --- | --- | --- |
+| Events, bank connect, duplicates, catch-up [B1 B2 B3 B9 B10 B11 F1] | 9:35 | DOING |
+| City client, retries, unknown results [B8 F2] | 9:45 | DOING |
+| **One theft from message to close** | 10:00 | DOING |
+| Watch, confirm, release, rule change, restart [M6 M7 M8 F4] | 11:00 | TODO |
 
 ## Screens: Mantaka, with an agent
 

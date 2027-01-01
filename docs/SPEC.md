@@ -77,15 +77,13 @@ Prepare closing texts by 6, with a template if the AI is slow. Keep cases that h
 
 **Target: a working prototype at 10:00.**
 
-| Ismail | Mantaka, with agents | Mobin, testing only |
+| Ismail: architecture, optimisation, VPS | Mantaka, with agents | Mobin, testing only |
 | --- | --- | --- |
-| 1. `/events`, `/health`, bank connect, duplicates, catch-up | 1. AI step and rule cards | 1. 12 test cases with answers checked by a person |
-| 2. City client with saved actions and jobs | 2. Gates, score, tracing, amounts | 2. Run single cases D1 to D12 as soon as one works |
-| 3. Read a message, reply to a question | 3. Database tables, sign-in and all screens | 3. Try the screens as a bank officer |
-| 4. **One theft: trace, freeze, close. By 10:00** | 4. Connect the screens to real records | 4. Bank privacy tests |
-| 5. Live on the VPS | 5. Tune the points, keep a results table | 5. Full-speed run by 12:15, again at 2:45 |
-| 6. All bank rules, watch, confirm, release | 6. Architecture diagram, then the pitch | |
-| 7. Rule change, unknown results, restart test | | |
+| 1. VPS, database, https, services | 1. AI step, rules, score, tracing | 1. 12 test cases, answers checked by a person |
+| 2. Architecture diagram and reasons | 2. Database and all screens | 2. Run D1 to D12 as soon as one works |
+| 3. First live deployment | 3. **One theft from message to close. By 10:00** | 3. Try the screens as a bank officer |
+| 4. Read and explain the backend | 4. Watch, confirm, release, rule change, restart | 4. Bank privacy tests |
+| 5. Measure, then optimise speed and cost | 5. Tune the points, then the pitch | 5. Full-speed run by 12:15, again at 2:45 |
 
 ## 8. Not building
 
