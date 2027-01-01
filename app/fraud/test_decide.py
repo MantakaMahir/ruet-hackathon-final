@@ -2,7 +2,7 @@
 
 import pytest
 
-from app.fraud.decide import cap_to_case_total, decide, decide_release, freeze_amount
+from app.fraud.decide import cap_to_case_total, decide, decide_release, freeze_amount, review_can_change
 from app.fraud.score import Score
 
 
@@ -45,3 +45,12 @@ def test_release_needs_all_three_proofs():
     assert "where the money came from" in refused["reason"]
     assert decide_release(False, True, True)["action"] == "REFUSE"
     assert decide_release(True, True, False)["action"] == "REFUSE"
+
+
+def test_the_strong_model_is_asked_only_if_it_can_change_the_action():
+    def account(points, **cap):
+        return Score(points, **cap)
+    assert not review_can_change(Score(90), account(49, capped_by="Known receiver"))  # stays "ask and watch"
+    assert review_can_change(Score(90), account(49))                                  # could become a temporary freeze
+    assert review_can_change(Score(90), account(52)) and review_can_change(Score(90), account(35))
+    assert not review_can_change(Score(90), account(80))

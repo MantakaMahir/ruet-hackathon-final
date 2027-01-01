@@ -161,14 +161,12 @@ async def answer_question(question: str, language: str, documents: list[dict]) -
     return StepResult(checks.no_answer(language, question, "; ".join(problems)), usage, problems, True)
 
 
-async def review_case(facts: dict, cheap_only: bool = False) -> StepResult[Review | None]:
+async def review_case(facts: dict) -> StepResult[Review | None]:
     """Facts of an unclear case -> Review, or None. app/fraud/decide.py applies it.
 
-    Score 40 to 64: call this before acting. Score 65 or more: freeze first, then call this.
-    Set cheap_only when the case has passed its cost limit.
+    Only for a score of 30 to 64, and only if the answer could change what we do.
     """
-    model = client.CHEAP_MODEL if cheap_only else client.STRONG_MODEL
-    call = await client.call_model("review_case", {"facts": facts}, Review, model, max_tokens=6000)
+    call = await client.call_model("review_case", {"facts": facts}, Review, client.STRONG_MODEL, max_tokens=6000)
     if call.data is None:
         return StepResult(None, [call.usage], ["The review was not available, so the score from code stands"], True)
     problems = checks.review_problems(call.data, facts)

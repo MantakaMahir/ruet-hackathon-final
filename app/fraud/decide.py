@@ -45,6 +45,11 @@ def decide(theft_score, account_score, review_adjust=0):
     return {"confidence": confidence, "action": action, "reason": reason}
 
 
+def review_can_change(theft_score, account_score):
+    """False if no advice of the AI review could change the action. Then asking would only cost money."""
+    return len({decide(theft_score, account_score, adjust)["action"] for adjust in (-REVIEW_LIMIT, 0, REVIEW_LIMIT)}) > 1
+
+
 def freeze_amount(stolen_here, free_balance, already_frozen_for_case):
     """How much to freeze on ONE account for ONE case, before the bank rule's own limit.
 

@@ -1,4 +1,4 @@
-"""A second opinion from the strong model on an account with an unclear score (40 to 64)."""
+"""A second opinion from the strong model on an account with an unclear score (30 to 64)."""
 from app.ai import steps as ai
 from app.worker.database import one
 from app.worker.records import record_step, save_usage
