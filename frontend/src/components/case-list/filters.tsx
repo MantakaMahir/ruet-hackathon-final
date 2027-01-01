@@ -6,10 +6,13 @@ import type { CaseRow } from "@/lib/types";
 /** The first three count open cases, like the numbers at the top of the page. The last one is for a later look at closed cases. */
 export type Filter = "open" | "urgent" | "unsure" | "closed-unsure";
 
+/** A case without an outcome in a run that is over stays as it is. Nobody works on it any more. */
+export const isOpen = (row: CaseRow) => !row.outcome && !row.run_over;
+
 export const MATCHES: Record<Filter, (row: CaseRow) => boolean> = {
-  open: (row) => !row.outcome,
-  urgent: (row) => !row.outcome && row.urgent,
-  unsure: (row) => !row.outcome && row.unsure,
+  open: isOpen,
+  urgent: (row) => isOpen(row) && row.urgent,
+  unsure: (row) => isOpen(row) && row.unsure,
   "closed-unsure": (row) => Boolean(row.outcome) && row.unsure,
 };
 

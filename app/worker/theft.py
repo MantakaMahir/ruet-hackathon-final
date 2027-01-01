@@ -188,7 +188,7 @@ def record_account(run: RunState, case_id: str, account: dict, facts: dict, acco
                        f" Innocent explanation: {facts['innocent']['explanation']}{correction_sentence(facts)}",
                 shared_text=f"{here:,} Tk of the reported money is in an account at {account['bank']}.",
                 evidence=arrived, about=about_decision(account["account_id"], facts),
-                unsure_about=account_score.unsure_about + weak_sign(choice, facts) + objections(account["account_id"], facts))
+                unsure_about=([] if small else account_score.unsure_about + weak_sign(choice, facts)) + objections(account["account_id"], facts))
 
 
 def weak_sign(choice: dict, facts: dict) -> list[str]:

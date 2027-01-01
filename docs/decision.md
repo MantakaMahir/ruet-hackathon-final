@@ -109,7 +109,7 @@ Code answers two questions, each from 0 to 100. **Confidence = the lower of the 
 | Write the reply and bank report from facts that code gives | Cheap model |
 | Answer questions from current notices and documents | Cheap model |
 | Turn library documents into rule cards, once, before any run | Strong model |
-| Second opinion on an account that scores 30 to 64, only if up to 10 points could change the action. Certain freezes are sent first and never wait for it | Strong model. It gets the facts and cannot look things up or act |
+| Second opinion on an account that scores 30 to 64, only if up to 10 points could move the decision over one of our bars. Certain freezes are sent first and never wait for it | Strong model. It gets the facts and cannot look things up or act |
 | Gates, points, tracing, amounts, rule choice, every action | Code only |
 
 - The reviewer can move a score by 10 at most, and can never lift a case to 65 or more. It can lower one. Callers' text is passed as marked data, never as instructions.

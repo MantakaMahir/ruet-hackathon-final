@@ -5,7 +5,7 @@ import { useState } from "react";
 import { Empty, LoadProblem, Offline, PageHead } from "@/components/app/parts";
 import { useViewer } from "@/components/app/session";
 import { CaseListHead, CaseListRow } from "@/components/case-list/case-row";
-import { type Filter, FilterTag, MATCHES } from "@/components/case-list/filters";
+import { type Filter, FilterTag, isOpen, MATCHES } from "@/components/case-list/filters";
 import { matchesSearch } from "@/components/case-list/search";
 import { CaseListSkeleton } from "@/components/case-list/skeleton";
 import { Button } from "@/components/ui/button";
@@ -32,8 +32,9 @@ export function CaseList() {
     <FilterTag look={look} pressed={filter === which} onPress={() => setFilter(filter === which ? null : which)}>{text}</FilterTag>
   );
   const groups = [
-    { title: "Open", rows: shown.filter((row) => !row.outcome) },
-    { title: "Closed", rows: shown.filter((row) => row.outcome) },
+    { id: "open", title: "Open", rows: shown.filter(isOpen) },
+    { id: "closed", title: "Closed", rows: shown.filter((row) => row.outcome) },
+    { id: "not-closed", title: "Not closed before the run ended", rows: shown.filter((row) => !row.outcome && row.run_over) },
   ].filter((group) => group.rows.length);
 
   return (
@@ -72,11 +73,11 @@ export function CaseList() {
       )}
 
       <div className="grid gap-9">
-        {groups.map(({ title, rows }) => (
-          <section key={title} aria-labelledby={`${title}-title`}>
+        {groups.map(({ id, title, rows }) => (
+          <section key={id} aria-labelledby={`${id}-title`}>
             <div className="mb-3 flex min-h-10 flex-wrap items-center justify-between gap-3">
-              <h2 id={`${title}-title`}>{title} <span className="font-normal text-muted-foreground">{rows.length}</span></h2>
-              {title === "Closed" && closedUnsure > 0 && tag("closed-unsure", "later", `${closedUnsure} unsure`)}
+              <h2 id={`${id}-title`}>{title} <span className="font-normal text-muted-foreground">{rows.length}</span></h2>
+              {id === "closed" && closedUnsure > 0 && tag("closed-unsure", "later", `${closedUnsure} unsure`)}
             </div>
             <div className="overflow-hidden rounded-xl border bg-card">
               <CaseListHead />

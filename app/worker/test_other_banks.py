@@ -70,6 +70,13 @@ def test_a_bank_that_is_not_connected_does_not_make_the_case_unsure(run):
     assert all_rows("SELECT unsure_about FROM steps WHERE run_key = %s", KEY) == [{"unsure_about": hidden}]  # the step still says it
 
 
+@pytest.mark.parametrize("stolen, unsure", [(0, True), (5000, False)])
+def test_an_unclear_message_makes_no_case_unsure_whose_theft_is_in_the_records(run, stolen, unsure):
+    run_sql("UPDATE cases SET stolen_amount = %s WHERE run_key = %s", stolen, KEY)
+    record_step(KEY, "K-1", "MESSAGE", "Joined this case", bank="BCB", unsure_about=["The text is unclear"])
+    assert all_rows("SELECT unsure FROM cases WHERE run_key = %s", KEY) == [{"unsure": unsure}]
+
+
 @pytest.mark.parametrize("decided_at, bank", [(None, "BCB"), ("NEON", "NEON")])
 def test_the_reason_for_a_release_belongs_to_the_bank_of_the_account(run, monkeypatch, decided_at, bank):
     if decided_at:
