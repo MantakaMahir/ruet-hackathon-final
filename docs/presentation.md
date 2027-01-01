@@ -331,7 +331,7 @@ Answer in one breath, under 40 words. First the answer, then the reason. Then st
 
 ### About fraud decisions (Mantaka)
 
-10. **Why 65 points?** We tried every bar from 50 to 90 on 12 sample cases. Only 65 got all right. Then a tester who had never seen our points wrote 10 new ones: 9 right. A real bank must still tune it on real cases.
+10. **Why 65 points?** We tried every bar from 50 to 90 on 12 sample cases. Only 65 got all right. Then a tester who had never seen our points wrote 10 new ones: 9 right. Then 12 harder ones in Bangla, Banglish and English, read by the real AI: 11 right. A real bank must still tune it on real cases.
 11. **You freeze without asking a human. Is that fair?** Only the stolen amount, and only with a sign in the bank's records. Waiting until morning means the money is gone. A wrong freeze can be lifted, lost cash cannot come back.
 12. **How can a liar beat you?** By naming a really new account, or by first paying someone over 3 times their normal month. Then we may freeze wrongly. We mark it unsure, so an officer checks it.
 13. **What about an honest person who sold a phone to the thief?** We may freeze that amount. If the records can't prove the sale, a bank officer must look at the papers. We say this openly on the page.
@@ -339,7 +339,7 @@ Answer in one breath, under 40 words. First the answer, then the reason. Then st
 15. **Why freeze only the stolen part?** The rest belongs to the account's owner. Two honest shops on the path of one stolen 50,000 Tk kept everything.
 16. **Honest and stolen money are mixed in one account. Which is which?** We count the stolen money as leaving first, so the owner's own money stays untouched. It is a choice, not a law of nature.
 17. **A bank changes its rule in the middle of the night?** We read the new document at once, check it, and confirm our open freezes again. If we can't read it safely, it allows nothing.
-18. **Are your practice results an accuracy figure?** No. All 12 practice problems came out right by the bank's records, but the Test Runner does not tell who is guilty. On 10 new cases that our rules had never seen, 9 were right. We never say "100% accurate".
+18. **Are your practice results an accuracy figure?** No. All 12 practice problems came out right by the bank's records, but the Test Runner does not tell who is guilty. On 22 new cases that our rules had never seen, 20 were right. We never say "100% accurate".
 
 ### About the backend (Ismail)
 
