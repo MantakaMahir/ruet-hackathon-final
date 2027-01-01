@@ -7,6 +7,7 @@ import pytest
 
 from app.city.client import BankDown
 from app.db.connection import load_env
+from app.fraud.score import ASK_BAR, FREEZE_BAR, score_theft
 from app.worker import caller, closing, files, theft
 from app.worker.database import as_json, run_sql
 from app.worker.run_state import RunState
@@ -140,3 +141,18 @@ def test_only_the_owner_hears_the_result(two_writers, monkeypatch, told, owner_h
     assert sent.get("/messages/VICTIM/reply") == owner_hears
     assert "/messages/HELPER/reply" not in sent
     assert everybody_hears in sent["/cases/K-1/close"]
+
+
+@pytest.mark.parametrize("answer, story, freezes", [
+    ({"intent": "REPORT_THEFT", "story_type": "GOODS_QUARREL"}, "GOODS_QUARREL", False),   # the phone never came
+    ({"intent": "DISPUTE", "story_type": "UNKNOWN"}, "GOODS_QUARREL", False),
+    ({"intent": "UNCLEAR", "story_type": "WRONG_NUMBER"}, "WRONG_NUMBER", False),
+    ({"intent": "UNCLEAR", "story_type": "UNKNOWN"}, "TRICKED", True)])                    # an unclear answer changes nothing
+def test_the_callers_own_answer_can_end_the_theft_story(two_writers, answer, story, freezes):
+    claims = {"amount": None, "transfer_ids": []}
+    run_sql("UPDATE evidence SET read_result = %s WHERE run_key = %s AND message_id = 'VICTIM'",
+            as_json({"read": {**answer, "claims": claims}}), two_writers)
+    _, now = caller.claim_and_story(two_writers, "K-1", {"intent": "REPORT_THEFT", "story_type": "TRICKED", "claims": claims})
+    assert now == story
+    theft_score = score_theft({"claim_matches": True, "story_type": now, "first_payment": True, "unusual_amount": True})
+    assert (theft_score.total >= FREEZE_BAR) is freezes and (freezes or theft_score.total < ASK_BAR)

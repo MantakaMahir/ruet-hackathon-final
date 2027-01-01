@@ -58,12 +58,16 @@ def answer(run_key: str, asked: dict) -> dict:
     return late["payload"] if late else {}
 
 
+def story_in(read: dict) -> str:
+    """A quarrel, or a wish to have someone else frozen, is never a theft by itself."""
+    return {"DISPUTE": "GOODS_QUARREL", "REQUEST_FREEZE_OTHER": "NOT_A_LOSS"}.get(read["intent"], read["story_type"])
+
+
 def claim_and_story(run_key: str, case_id: str, read: dict) -> tuple[dict, str]:
-    """What the deciding message says, with the later answers of the same caller added."""
+    """What the deciding message says, with the later answers of the same caller added. A later answer that calls it
+    a quarrel or a wrong number beats the first story: nobody says that about a real theft of their own money."""
     claim = dict(read["claims"])
-    # A quarrel, or a wish to have someone else frozen, is never a theft by itself.
-    other = {"DISPUTE": "GOODS_QUARREL", "REQUEST_FREEZE_OTHER": "NOT_A_LOSS"}
-    story: str = other[read["intent"]] if read["intent"] in other else read["story_type"]
+    story = story_in(read)
     message = deciding_message(run_key, case_id)
     for row in all_rows("SELECT read_result -> 'read' AS later FROM evidence WHERE run_key = %s AND case_id = %s"
                         " AND kind = 'STATEMENT' AND read_result ? 'read' AND coalesce(message_id, %s) = %s ORDER BY at",
@@ -71,8 +75,8 @@ def claim_and_story(run_key: str, case_id: str, read: dict) -> tuple[dict, str]:
         later = row["later"]
         claim["amount"] = claim["amount"] or later["claims"]["amount"]
         claim["transfer_ids"] = list(dict.fromkeys(claim["transfer_ids"] + later["claims"]["transfer_ids"]))
-        if story == "UNKNOWN":
-            story = later["story_type"]
+        if story == "UNKNOWN" or story_in(later) in ("GOODS_QUARREL", "WRONG_NUMBER"):
+            story = story_in(later)
     return claim, story
 
 

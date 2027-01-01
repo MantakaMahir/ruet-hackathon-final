@@ -17,7 +17,6 @@ from app.worker.clock import city_now, minutes_left, seconds_per_minute
 from app.worker.caller import ask_caller, claim_and_story, compare_files, deciding_message, files, read_answers, still_waiting
 from app.worker.closing import close_case, prepare_texts
 from app.worker.database import all_rows, db, one, run_sql, the_row
-from app.worker.files import read_file
 from app.worker.money import HOLDING, find_payment, follow_money, live_freezes, same_theft_keys
 from app.worker.records import record_step
 from app.worker.results import frozen_total, save_results
@@ -30,6 +29,7 @@ WHY_NOT = {
     "WRONG_NUMBER": "The money was sent to the wrong person by mistake, which is not a theft.",
     "NOT_A_LOSS": "No loss of the caller's own money was reported.",
 }
+FREEZE_STAYS = "A temporary freeze ends by itself. A permanent one stays until a bank officer or its owner's records lift it."
 LAST_MOMENT = 0.5                                 # only for a case whose confirm is still on its way
 RENEW_BEFORE_END = 20                             # see renew()
 SMALL_PART = 0.02                                 # of the stolen total. Less than this is not worth a freeze
@@ -45,13 +45,18 @@ async def advance(run: RunState, case: dict) -> float | None:
     message = deciding_message(run.key, case_id)
     first = message["read_result"]
 
+    how = None
     if first["read"]["intent"] in ("REPORT_THEFT", "UNCLEAR"):
         # Ask for the statement at once: some banks need it, and it takes 5 city minutes.
-        await ask_caller(run, case_id, "HOW_IT_HAPPENED")
+        how = await ask_caller(run, case_id, "HOW_IT_HAPPENED")
     save_results(run, case_id)
     claim, story = claim_and_story(run.key, case_id, first["read"])
 
-    match = await find_payment(run, claim, first["accounts"])
+    match = await find_payment(run, first["read"]["claims"], first["accounts"])
+    if match["sure"]:
+        claim = first["read"]["claims"]  # later answers only fill gaps, so they can't lose a payment we found
+    elif claim != first["read"]["claims"]:
+        match = await find_payment(run, claim, first["accounts"])
     payments = [row for row in match["rows"] if row["ref"] in match["refs"]]
     compare_files(run.key, case_id, payments)
     if not match["sure"]:
@@ -121,12 +126,16 @@ async def advance(run: RunState, case: dict) -> float | None:
         best = max(best, choice["confidence"])
         if choice["action"] == "TEMPORARY_OR_WATCH":
             await freeze(run, case, choice, account, here, arrived[-1]["transfer_ref"])
-    # The freezes are on their way, so there is time to read files such as a police report.
-    new = all_rows("SELECT evidence_id FROM evidence WHERE run_key = %s AND case_id = %s AND kind = 'FILE'"
-                   " AND NOT read_result ? 'read'", run.key, case_id)
-    if any([await read_file(run, file["evidence_id"]) for file in new]):
-        return 0  # look again, now with what the files say
-    await confirm_temporary(run, case_id, certain)
+    # The freezes are on their way, so there is time to read how it happened, and files such as a police report.
+    if await read_answers(run, case_id):
+        return 0  # look again, now with what they say
+    if story not in WHY_NOT:
+        if not how or not still_waiting(run, how):  # the answer may show that this is no theft
+            await confirm_temporary(run, case_id, certain)
+    elif frozen_total(run.key, case_id):
+        record_step(run.key, case_id, "STORY", "The caller's own words are not about a theft", bank=case["victim_bank"],
+                    reason=f"{WHY_NOT[story]} We freeze nothing more and confirm nothing. {FREEZE_STAYS}", ok=False,
+                    shared_text="The report was checked again.", unsure_about=["The freeze we placed may hurt an honest person"])
     save_results(run, case_id)
     run_sql("UPDATE cases SET confidence = %s WHERE run_key = %s AND case_id = %s", best, run.key, case_id)
     told = [row["message_id"] for row in messages if match["payer"]["account_id"] in row["read_result"]["accounts"]]
@@ -349,15 +358,16 @@ async def close_when_ready(run: RunState, case_id: str, best: int, story: str, t
 
     # Only a permanent freeze counts when the run ends.
     facts = {"stolen_amount": stolen, "frozen_amount": kept, "not_frozen_amount": stolen - kept}
-    if kept >= stolen:
+    if story in WHY_NOT:
+        outcome, facts["why"] = "REJECTED", f"{WHY_NOT[story]} {FREEZE_STAYS if kept else ''}".strip()
+    elif kept >= stolen:
         outcome, facts["why"] = "RECOVERED", "All of the reported money is frozen."
     elif kept:
         outcome, facts["why"] = "PARTIAL", "We could not hold the rest for good."
     elif best >= score.FREEZE_BAR:
         outcome, facts["why"] = "LOST", "The money had left the account, or we could not hold it for good."
     else:
-        outcome, facts["why"] = "REJECTED", WHY_NOT.get(
-            story, "The records do not show clearly enough that this was a theft.")
+        outcome, facts["why"] = "REJECTED", "The records do not show clearly enough that this was a theft."
 
     done = not busy and not frozen and (best < score.ASK_BAR or not still_there)
     if confirming:
