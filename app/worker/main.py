@@ -36,6 +36,7 @@ JOBS = {
     "ADVANCE_CASE": cases.advance_case,
     "ADOPT_ACTION": actions.adopt_action,
     "CHANGE_RULE": rule_change.change_rule,
+    "CHANGE_FREEZE": rule_change.change_freeze_later,
 }
 
 

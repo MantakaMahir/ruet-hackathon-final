@@ -129,12 +129,28 @@ def transfer_seen(conn: Connection, run_key: str, data: dict, _event: dict) -> N
         wake_case(conn, run_key, row["case_id"])
 
 
-def freeze_lapsed(conn: Connection, run_key: str, data: dict, _event: dict) -> None:
-    row = conn.execute("UPDATE freezes SET status = 'LAPSED' WHERE run_key = %s AND freeze_id = %s RETURNING case_id",
-                       [run_key, data["freeze_id"]]).fetchone()
-    if row:
+def freeze_lapsed(conn: Connection, run_key: str, data: dict, event: dict) -> None:
+    change_freeze(conn, run_key, data["freeze_id"], "LAPSED", event["n"])
+
+
+def change_freeze(conn: Connection, run_key: str, freeze_id: str, status: str, n: int) -> None:
+    """LAPSED or UNDER_REVIEW, told by event n. The freeze's own "accepted" can be in the same batch and still wait
+    for its case job. Then this waits too, or the older news would come last and the freeze would look active."""
+    if conn.execute(
+            "SELECT 1 AS yes FROM events LEFT JOIN actions ON actions.run_key = events.run_key"
+            " AND action_id = payload ->> 'action_id' WHERE events.run_key = %s AND kind = 'ACTION_RESULT' AND n < %s"
+            " AND payload -> 'result' ->> 'freeze_id' = %s AND NOT coalesce(actions.result ? 'handled', false) LIMIT 1",
+            [run_key, n, freeze_id]).fetchone():
+        add_job(conn, run_key, "CHANGE_FREEZE", name=f"{status} {freeze_id}", in_seconds=1,
+                payload={"freeze_id": freeze_id, "status": status, "n": n})
+        return
+    row = conn.execute("UPDATE freezes SET status = %s WHERE run_key = %s AND freeze_id = %s"
+                       " AND status NOT IN ('LAPSED', 'RELEASED') RETURNING case_id, amount",  # those two are final
+                       [status, run_key, freeze_id]).fetchone()
+    if row and status == "LAPSED":
         conn.execute("UPDATE cases SET frozen_amount = frozen_amount - %s, message_to_caller = NULL"
-                     " WHERE run_key = %s AND case_id = %s", [data["amount"], run_key, row["case_id"]])
+                     " WHERE run_key = %s AND case_id = %s", [row["amount"], run_key, row["case_id"]])
+    if row:
         wake_case(conn, run_key, row["case_id"])
 
 
