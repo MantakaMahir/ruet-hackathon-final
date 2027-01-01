@@ -10,7 +10,7 @@ import pytest
 from app.ai import checks
 from app.ai.steps import StepResult
 from app.db.connection import load_env
-from app.fraud.score import NOT_CONNECTED
+from app.fraud.score import MAY_BE_HONEST, NOT_CONNECTED, STRONG_BAR
 from app.types import Row
 from app.worker import closing, results, review
 from app.worker.database import all_rows, as_json, run_sql
@@ -72,6 +72,15 @@ def test_a_bank_that_is_not_connected_does_not_make_the_case_unsure(run: RunStat
     record_step(KEY, "K-1", "ACCOUNT_SCORE", "t", bank="SKY", unsure_about=[hidden])
     assert all_rows("SELECT unsure, unsure_reason FROM cases WHERE run_key = %s", KEY) == [{"unsure": False, "unsure_reason": None}]
     assert all_rows("SELECT unsure_about FROM steps WHERE run_key = %s", KEY) == [{"unsure_about": hidden}]  # the step still says it
+
+
+@pytest.mark.parametrize("confidence, other, unsure", [
+    (STRONG_BAR - 1, [], True), (STRONG_BAR, [], False), (STRONG_BAR, ["The SIM on this account changed"], True)])
+def test_a_weak_sign_marks_the_case_only_below_the_strong_bar(run: RunState, confidence: int, other: list[str], unsure: bool) -> None:
+    record_step(KEY, "K-1", "ACCOUNT_SCORE", "t", bank="BCB", confidence=confidence, unsure_about=[*other, MAY_BE_HONEST])
+    assert all_rows("SELECT unsure, unsure_reason FROM cases WHERE run_key = %s", KEY) == [
+        {"unsure": unsure, "unsure_reason": (other or [MAY_BE_HONEST])[0] if unsure else None}]
+    assert MAY_BE_HONEST in all_rows("SELECT unsure_about FROM steps WHERE run_key = %s", KEY)[0]["unsure_about"]  # still readable
 
 
 @pytest.mark.parametrize("stolen, unsure", [(0, True), (5000, False)])

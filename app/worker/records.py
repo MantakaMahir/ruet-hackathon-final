@@ -1,7 +1,7 @@
 """What we write down: AI cost and case steps."""
 import logging
 
-from app.fraud.score import NOT_CONNECTED
+from app.fraud.score import MAY_BE_HONEST, NOT_CONNECTED, STRONG_BAR
 from app.types import Row
 from app.worker.clock import city_now
 from app.worker.database import as_json, db, one, run_sql, the_row
@@ -53,7 +53,9 @@ def record_step(run_key: str, case_id: str, type: str, title: str, *, reason: st
              as_json(evidence or []), confidence, as_json(points or []), "; ".join(unsure_about or []) or None,
              result, ok, as_json(about) if about else None],
         )
-        doubts = [doubt for doubt in unsure_about or [] if NOT_CONNECTED not in doubt]
+        # The step keeps every doubt. The case is marked only for one that an officer must look at.
+        strong = confidence is not None and confidence >= STRONG_BAR
+        doubts = [doubt for doubt in unsure_about or [] if NOT_CONNECTED not in doubt and not (strong and MAY_BE_HONEST in doubt)]
         if doubts:
             # An unclear message, such as a relative's second one, changes nothing once the theft is found in the records.
             # The victim's bank reads this, so a doubt from another bank's records is named without its details.
