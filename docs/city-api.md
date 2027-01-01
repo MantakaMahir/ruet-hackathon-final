@@ -1,6 +1,6 @@
 # Byte City API: backend reference
 
-Source: the runner's OpenAPI spec, `Byte City API` version `1`. Nothing here has been tested on the runner yet.
+Source: the runner's OpenAPI spec, `Byte City API` version `1`. We wrote it before the first run. Since then the system has played many runs on the Test Runner ([live.md](live.md)), but not every line here was checked one by one.
 
 **How to read this:** columns called "What we do" are our advice. Everything else is from the spec. Anything the spec doesn't say is in section 8.
 

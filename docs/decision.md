@@ -108,7 +108,7 @@ Code answers two questions, each from 0 to 100. **Confidence = the lower of the 
 - The reviewer can move a score by 10 at most, and can never lift a case to 65 or more. It can lower one. Callers' text is passed as marked data, never as instructions.
 - **Models:** `gpt-6-luna` (cheap) and `gpt-6-sol` (strong), chosen by Mantaka, through an OpenAI-compatible endpoint. Names and address are settings, so we can switch without changing code.
 - **Cost:** counted from real tokens and the official price list. Prices still need to be confirmed.
-- **Control:** every call is saved with its tokens, price and case. At most 6 calls at once, theft reports first. There is no money limit per case yet: the dearest case so far cost $0.033. Spam gets one cheap call. Check our account's rate limit this morning.
+- **Control:** every call is saved with its tokens, price and case. At most 6 calls at once, in the order they come. There is no money limit per case yet: the dearest case so far cost $0.033. Spam gets one cheap call. Check our account's rate limit this morning.
 
 ## 4. Reliability
 
