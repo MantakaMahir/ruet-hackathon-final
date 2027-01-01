@@ -234,9 +234,15 @@ def apply_changes(card, valid, docs, now):
                     changed_by.append(change["source_id"])
             continue
         city_wide = docs[change["source_id"]]["issuer"] == CITY and target["document"] is None
-        if not city_wide and not (target["document"] == card["source_id"]
+        # An old rule that goes on under a new document's id is still the rule that this document changes.
+        if not city_wide and not (target["document"] in (card["source_id"], card.get("carried_from"))
                                   and covers_section(target["section"], card["section"])):
             continue
+        if target["field"] == "evidence" and len(change["bands"]) == 1:
+            # "Every freeze now needs X": the old amount ranges stay, and each of them needs X too.
+            rule["bands"] = [{**band, "evidence": list(dict.fromkeys(band["evidence"] + change["bands"][0]["evidence"]))}
+                             for band in rule["bands"]]
+            change = {**change, "bands": []}
         for name in CHANGEABLE:
             if change[name] or target["field"] == name:
                 rule[name] = change[name]
@@ -244,7 +250,7 @@ def apply_changes(card, valid, docs, now):
         if change["basis_to_cite"] == change["source_id"]:
             rule["basis_to_cite"] = change["source_id"]
         changed_by.append(change["source_id"])
-    return rule, changed_by
+    return rule, list(dict.fromkeys(changed_by))
 
 
 def in_window(time, channel):

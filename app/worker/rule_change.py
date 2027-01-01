@@ -31,4 +31,4 @@ def keep_old_rules(run: RunState, document: dict, withdrawn: str) -> None:
         for card in cards:
             if card["source_id"] == withdrawn and card["effect"] == "ALLOWS" and card["action"] not in complete:
                 save_card(conn, run.key, {**card, "source_id": document["id"], "basis_to_cite": document["id"],
-                                          "effective": document["effective"], "replaces": []})
+                                          "effective": document["effective"], "replaces": [], "carried_from": withdrawn})

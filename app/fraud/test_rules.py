@@ -264,6 +264,23 @@ def test_rule_change():
     assert choose("DOEL", "FREEZE", 50000, {"TRACE"}).basis == "DW-C11"
 
 
+@pytest.mark.parametrize("bank, old, amount, needed", [
+    ("DOEL", "DW-C11", 30000, ["TRACE", "ACCOUNT_CHECK"]),
+    ("NEON", "NB-M03", 25001, ["TRACE", "POLICE_REPORT", "ACCOUNT_CHECK"])])  # its own range for large amounts stays
+def test_new_evidence_counts_for_the_old_rule_that_goes_on(bank, old, amount, needed):
+    """The new document only says "every freeze now needs X too". The rest of the old rule goes on under its id."""
+    bands = [{"above": 0, "up_to": None, "evidence": ["TRACE", "ACCOUNT_CHECK"], "approval": False}]
+    doc, change = new_document("TEST-1", card_of(old, "FREEZE"), effective="2027-01-01", effect="MODIFIES", bands=bands,
+                               max_per_request=None, modifies={"document": old, "section": None, "field": "evidence"})
+    goes_on = {**card_of(old, "FREEZE"), "source_id": "TEST-1", "basis_to_cite": "TEST-1", "effective": "2027-01-01",
+               "replaces": [], "carried_from": old}
+    changed = change_rule(old, doc, change)
+    # The other freeze rule of the bank, if it has one, is out of this test.
+    cards = [card for card in [*changed["cards"], goes_on] if card["action"] != "TEMPORARY_FREEZE"]
+    choice = choose(bank, "FREEZE", amount, cards=cards, documents=changed["documents"])
+    assert (choice.basis, choice.needed_evidence) == ("TEST-1", needed)
+
+
 def test_permanent_freeze_is_not_confirmed_under_the_temporary_rule():
     doc, card = new_document("TEST-1", card_of("NB-M03", "FREEZE"), effective="2027-01-01")
     changed = change_rule("NB-M03", doc, card)
