@@ -1,0 +1,336 @@
+"""Two scores from 0 to 100: was this money stolen, and is this account part of it?
+
+Pure functions, no network, no database. The same points apply to every bank and account.
+The `facts` dicts are built by app/fraud/facts.py from city API data.
+"""
+
+from dataclasses import dataclass, field
+from datetime import timedelta
+from itertools import combinations
+
+# ---------------------------------------------------------------- points, caps and bars
+# Our assumptions, to tune on the Test Runner. Change them here only.
+
+# Was this money stolen?
+CLAIM_MATCHES = 40          # the bank's own records show the payment
+STOLEN_STORY = 25           # the caller describes a theft or a trick
+FIRST_PAYMENT = 15          # most victims have no past with the thief
+UNUSUAL_AMOUNT = 10         # bigger than this sender normally pays
+OTHER_VICTIM = 20           # a second, separate person reports the same receiver
+GOODS_QUARREL = -40         # a late or bad delivery is a quarrel, not a theft
+RECORDS_DISAGREE = -30      # the claim or a file says something the records do not
+
+# Is this account part of it?
+FIRST_RECEIVER = 50         # the stolen money went straight here
+MOSTLY_STOLEN = 30          # half or more of a later receiver's new money is stolen
+SENT_ON_FAST = 25           # thieves move money before the victim notices
+NEW_ACCOUNT = 15            # no past to compare with
+MANY_ACCOUNTS = 15          # collecting from strangers, or splitting to many
+EMPTIED = 10                # nothing is left, or it became cash
+OTHER_CONFIRMED_CASE = 30   # already part of another confirmed theft in this run
+PAID_BY_SUSPECT = 20        # the money came straight from an account we already scored high
+NO_INNOCENT_RECORD = 15     # we looked for an innocent reason and no record supports one
+SHOP_LIKE = -30             # long, steady trade is hard to fake
+SMALL_SHARE = -20           # the stolen part is tiny next to its normal flow
+
+# Caps: these beat the points.
+INNOCENT_CAP = 29           # below every bar: refuse or just answer
+NO_MATCH_CAP = 49           # no matching payment, so never a freeze, but we may ask
+UNKNOWN_STORY_CAP = 64      # no clear story, so never a permanent freeze
+
+# Bars, used by decide.py.
+FREEZE_BAR = 65             # waiting loses the money, and a wrong freeze can be released
+TEMPORARY_BAR = 50          # a temporary freeze ends by itself, so its bar is lower
+ASK_BAR = 30                # below this there is nothing worth asking
+RELEASE_BAR = 40            # for the worker: under this, lift a freeze we placed ourselves
+REVIEW_LIMIT = 10           # a review may move the score a little, never decide it
+
+# What the words above mean in numbers, used by facts.py and trace.py.
+AMOUNT_TOLERANCE = 0.10     # people round amounts when they are upset
+CLAIM_HOURS = 24            # without a transfer id, only look at the last day
+CLAIM_TRANSFERS = 4         # most payments we add up for one claim
+MAX_HOPS = 5                # further on, too little of the trail is certain
+FAST_MINUTES = 10           # "sends on fast"
+FAST_SHARE = 0.70           # and how much of it has to leave
+MOSTLY_SHARE = 0.50         # "half or more of its new money"
+SMALL_SHARE_OF_MONTH = 0.10 # "small next to its normal flow"
+EMPTY_SHARE = 0.10          # what may stay behind in an emptied account
+UNUSUAL_TIMES = 1.5         # times the sender's largest earlier payment
+NEW_DAYS = 60               # "new account"
+FEW_TRANSFERS = 5           # "almost no history", over all past months
+MANY_COUNT = 3              # one or two strangers is normal, three in a night is a sign
+TONIGHT_HOURS = 12          # "tonight", counted back from the newest transfer
+SHOP_MONTHS = 3             # past months needed before trade counts as steady
+SHOP_COUNT = 10             # transfers a month a working shop or agent has at least
+STEADY_TIMES = 3            # the best month may be this many times the weakest
+USUAL_SHARE_OF_MONTH = 0.5  # one payment above half a normal month is not ordinary trade
+REGULAR_PAYMENTS = 2        # earlier payments from one sender that suggest they know each other
+
+STOLEN_STORIES = ("UNAUTHORISED", "TRICKED")
+INNOCENT_STORIES = ("WRONG_NUMBER", "NOT_A_LOSS")
+TRADE_TYPES = ("BUSINESS", "MERCHANT", "SHOP")
+SCHOOL_WORDS = ("UNIVERSITY", "COLLEGE", "SCHOOL", "INSTITUTE", "EDUCATION",
+                "বিশ্ববিদ্যালয়", "বিশ্ববিদ্যালয়", "কলেজ", "স্কুল")
+FEE_WORDS = ("FEE", "SEMESTER", "TUITION", "ADMISSION", "ফি", "সেমিস্টার", "ভর্তি")
+# ------------------------------------------------------------------------------------
+
+
+@dataclass
+class Score:
+    total: int                                          # 0 to 100, after any cap
+    points: list = field(default_factory=list)          # [{"why", "points"}], for the case page
+    capped_by: str = None                               # the cap that holds the total down, or None
+    unsure_about: list = field(default_factory=list)
+
+
+# ---------------------------------------------------------------- gate 1: find the payment
+
+def match_claim(claim, victim_transfers, now):
+    """Find the payments the caller means. Gate 1: freeze only when "sure" is True.
+
+    claim:            the "claims" the AI read: {"amount", "transfer_ids", "account_ids", ...}.
+                      Add the message's own transfer_ref to transfer_ids first.
+    victim_transfers: rows from facts.transfers_from_list() for the victim's own accounts.
+                      Incoming rows are ignored.
+    now:              city time now.
+
+    "total" is the amount in the records, never the claimed one. When "sure" is False, "refs" is
+    only our best guess (or empty), "why" says what is wrong, and the caller should be asked.
+    """
+    sent = [t for t in victim_transfers if t.get("dir") != "IN" and t["at"] <= now]
+    amount = claim.get("amount")
+    named_ids = claim.get("transfer_ids") or []
+    named = [t for t in sent if t["ref"] in named_ids]
+
+    if named:
+        if not amount:
+            return _match(named, True, "The records show the named transfer")
+        if _close(named, amount):
+            return _match(named, True, "The records show the named transfer and amount")
+
+    if not amount:
+        return _match([], False, "No transfer and no amount to look for")
+
+    # Look for payments that add up to the claim. They must include any named transfer.
+    recent = [t for t in sorted(sent, key=lambda t: t["at"], reverse=True)
+              if t not in named and now - t["at"] <= timedelta(hours=CLAIM_HOURS)]
+    accounts = claim.get("account_ids") or []
+    pool = ([t for t in recent if t["to_account"] in accounts] or recent)[:12]
+    groups = []
+    for size in range(CLAIM_TRANSFERS + 1):
+        for others in combinations(pool, size):
+            group = named + list(others)
+            if not group or not _close(group, amount):
+                continue
+            exact = sum(t["amount"] for t in group) == amount
+            one_receiver = len({t["to_account"] or t["ref"] for t in group}) == 1
+            if exact or one_receiver:       # a rough mix of people is only a coincidence
+                groups.append(((len(group) > 1, not exact, len(group)), group))
+    if groups:
+        best_rank = min(rank for rank, _ in groups)
+        best = [group for rank, group in groups if rank == best_rank]
+        if len(best) > 1:
+            return _match(best[0], False, f"{len(best)} different payments fit this amount")
+        return _match(best[0], True, f"{len(best[0])} payment(s) in the records fit the amount")
+
+    if named:
+        return _match(named, False, "The named transfer has a different amount in the records")
+    return _match([], False, "No payment in the records fits this amount")
+
+
+def _close(transfers, amount):
+    return abs(sum(t["amount"] for t in transfers) - amount) <= amount * AMOUNT_TOLERANCE
+
+
+def _match(transfers, sure, why):
+    return {"refs": [t["ref"] for t in transfers],
+            "total": sum(t["amount"] for t in transfers), "sure": sure, "why": why}
+
+
+# ---------------------------------------------------------------- the two scores
+
+def score_theft(facts):
+    """Was this money stolen? `facts` comes from facts.theft_facts():
+
+    claim_matches (bool)     match_claim() was sure
+    story_type (str)         the AI's story_type, such as "TRICKED"
+    first_payment (bool)     the sender never dealt with this receiver before. None = not known
+    unusual_amount (bool)    larger than this sender normally pays. None = not known
+    other_victims (int)      other separate victims who reported the same receiver
+    records_disagree (bool)  the claim or a file does not fit the records
+    unsure_about (list)      sentences to show on the case page
+    """
+    story = facts.get("story_type") or "UNKNOWN"
+    points = _points([
+        (facts.get("claim_matches"), CLAIM_MATCHES, "The transfer in the records matches the claim"),
+        (story in STOLEN_STORIES, STOLEN_STORY, "The caller describes a theft or a trick"),
+        (facts.get("first_payment"), FIRST_PAYMENT, "First payment ever to this receiver"),
+        (facts.get("unusual_amount"), UNUSUAL_AMOUNT, "Unusual amount for this sender"),
+        (facts.get("other_victims"), OTHER_VICTIM, "Another separate victim paid the same receiver"),
+        (story == "GOODS_QUARREL", GOODS_QUARREL, "A quarrel over goods or a late delivery"),
+        (facts.get("records_disagree"), RECORDS_DISAGREE, "The claim or a file disagrees with the records"),
+    ])
+    caps = []
+    if story in INNOCENT_STORIES:
+        caps.append((INNOCENT_CAP, "The caller's own story is not a theft"))
+    if not facts.get("claim_matches"):
+        caps.append((NO_MATCH_CAP, "No payment in the records matches the claim yet"))
+    if story not in STOLEN_STORIES + INNOCENT_STORIES + ("GOODS_QUARREL",):
+        caps.append((UNKNOWN_STORY_CAP, "The story is not clear"))
+    return _score(points, caps, facts.get("unsure_about"))
+
+
+def score_account(facts):
+    """Is this account part of the theft? `facts` comes from facts.account_facts():
+
+    first_receiver (bool)       the stolen money went straight here
+    mostly_stolen (bool)        half or more of its new money is stolen (later receivers)
+    sent_on_fast (bool)         70% or more left within 10 city minutes
+    is_new (bool)               new, or almost no history
+    many_accounts (bool)        many unrelated senders, or split to many accounts
+    emptied (bool)              emptied or cashed out
+    other_confirmed_case (bool) already in another confirmed case of this run
+    paid_by_suspect (bool)      paid directly by an account that scored 65 or more
+    shop_like (bool)            long, steady trade
+    small_share (bool)          the stolen part is small next to its normal flow
+    innocent (dict)             the result of innocent_check()
+    limited_view (bool)         the bank is not connected, so some records are hidden
+    unsure_about (list)         sentences to show on the case page
+    """
+    innocent = facts.get("innocent") or {}
+    first = facts.get("first_receiver")
+    points = _points([
+        (first, FIRST_RECEIVER, "First receiver of the stolen money"),
+        (not first and facts.get("mostly_stolen"), MOSTLY_STOLEN, "Half or more of its new money is stolen"),
+        (facts.get("sent_on_fast"), SENT_ON_FAST, "Sent most of it on within minutes"),
+        (facts.get("is_new"), NEW_ACCOUNT, "New account, or almost no history"),
+        (facts.get("many_accounts"), MANY_ACCOUNTS, "Many unrelated senders, or split to many accounts"),
+        (facts.get("emptied"), EMPTIED, "Emptied or cashed out"),
+        (facts.get("other_confirmed_case"), OTHER_CONFIRMED_CASE, "Already in another confirmed case"),
+        (facts.get("paid_by_suspect"), PAID_BY_SUSPECT, "Paid directly by an account with a high score"),
+        (innocent.get("unsupported"), NO_INNOCENT_RECORD, "No record supports an innocent explanation"),
+        (facts.get("shop_like"), SHOP_LIKE, "Long, steady, shop-like history"),
+        (facts.get("small_share"), SMALL_SHARE, "The stolen part is small next to its normal flow"),
+    ])
+    caps = [(INNOCENT_CAP, innocent["explanation"])] if innocent.get("proven") else []
+    unsure = list(facts.get("unsure_about") or []) + list(innocent.get("unsure_about") or [])
+    if facts.get("limited_view"):
+        unsure.insert(0, "This bank is not connected, so owner, balance and notes are hidden")
+    return _score(points, caps, unsure)
+
+
+def _points(rows):
+    return [{"why": why, "points": points} for true, points, why in rows if true]
+
+
+def _score(points, caps, unsure_about):
+    total = max(0, min(100, sum(row["points"] for row in points)))
+    capped_by = None
+    if caps:
+        cap, why = min(caps)                # only the lowest cap matters
+        # The two hard caps are named even below the cap, so decide() lets no review lift them.
+        if total > cap or cap <= NO_MATCH_CAP:
+            total, capped_by = min(total, cap), why
+    return Score(total, points, capped_by, list(dict.fromkeys(unsure_about or [])))
+
+
+# ---------------------------------------------------------------- the innocent explanation
+
+def innocent_check(account, transfers):
+    """Look for the best innocent reason for the money, and the record that proves it.
+
+    account:   the account JSON from GET /accounts/{account}
+    transfers: its rows from facts.transfers_from_list(). For a fee paid to a college, pass them
+               through facts.add_receiver_details() first, or the college cannot be checked.
+
+    Returns the contract's four keys, plus "unsupported": True when everything was checked and
+    no record supports an innocent reason. score_account() gives points for that one.
+    """
+    mine = account["account_id"]
+    earlier, tonight = split_tonight(transfers)
+    paid_in = [t for t in tonight if t["to_account"] == mine]
+    paid_out = [t for t in tonight if t["from_account"] == mine]
+    received = sum(t["amount"] for t in paid_in)
+    sent = sum(t["amount"] for t in paid_out)
+
+    # 1. An honest shop keeps tonight's money. An honest agent's moves both ways every month.
+    trades = is_shop_like(account, transfers)
+    if trades:
+        agent = "AGENT" in account["type"].upper()
+        usual = USUAL_SHARE_OF_MONTH * average_month_in(account, transfers)
+        ordinary = all(t["amount"] <= usual for t in (tonight if agent else paid_in))
+        if agent:
+            honest = all(m["out"] >= MOSTLY_SHARE * m["in"] for m in past_months(account, transfers))
+        else:
+            honest = sent < FAST_SHARE * received
+        if ordinary and honest:
+            return _innocent(True, "An honest shop or agent: long, steady trade in its past months",
+                             [mine] + _refs(paid_in))
+
+    # 2. A fee paid on to a college. A personal account may use any name, so its type counts too.
+    to_school = [t for t in paid_out if _has_word(t.get("to_type"), TRADE_TYPES + SCHOOL_WORDS)
+                 and _has_word(f"{t['to_type']} {t['to_owner']}", SCHOOL_WORDS)]
+    if received and sum(t["amount"] for t in to_school) >= FAST_SHARE * received:
+        return _innocent(True, "The money was paid on to a school or college", _refs(to_school))
+
+    # Nothing is proven. Say what supports an innocent reason, or what could not be checked.
+    if trades:
+        return _innocent(False, "Perhaps a shop or agent sale", [mine],
+                         ["It trades steadily, but tonight's money does not look like its usual trade"])
+    biggest = max(paid_in, key=lambda t: t["amount"], default={})
+    sender = biggest.get("from_account")
+    regular = [t for t in earlier if sender and t["from_account"] == sender]
+    if len(regular) >= REGULAR_PAYMENTS or biggest.get("dealt_before"):
+        return _innocent(False, "Perhaps family, rent, a loan or salary", _refs(regular or [biggest]),
+                         ["This sender has dealt with this account before"])
+    unchecked = [t for t in paid_out if not t["to_account"]
+                 or (_has_word(t["memo"], FEE_WORDS) and not t.get("to_type"))]
+    if unchecked:
+        return _innocent(False, "Perhaps a fee or another real payment", _refs(unchecked),
+                         ["We could not check who received the money this account sent on"])
+    return _innocent(False, "We looked for a shop sale, agent work, a fee or earlier payments, "
+                            "and no record supports one", [mine], unsupported=True)
+
+
+def _innocent(proven, explanation, evidence, unsure_about=(), unsupported=False):
+    return {"proven": proven, "explanation": explanation, "evidence": evidence,
+            "unsure_about": list(unsure_about), "unsupported": unsupported}
+
+
+def _refs(transfers):
+    return [t["ref"] for t in transfers]
+
+
+def _has_word(text, words):
+    return any(word in (text or "").upper() for word in words)
+
+
+# ---------------------------------------------------------------- an account's history
+
+def split_tonight(transfers):
+    """Split rows into (earlier, tonight), counted back from the newest one."""
+    if not transfers:
+        return [], []
+    start = max(t["at"] for t in transfers) - timedelta(hours=TONIGHT_HOURS)
+    return [t for t in transfers if t["at"] < start], [t for t in transfers if t["at"] >= start]
+
+
+def past_months(account, transfers):
+    """Monthly totals before this month, so tonight's stolen money is not called history."""
+    this_month = max((t["at"].strftime("%Y-%m") for t in transfers), default="9999")
+    return [m for m in account["monthly"] if m["month"][:7] < this_month]
+
+
+def average_month_in(account, transfers):
+    months = past_months(account, transfers)
+    return sum(m["in"] for m in months) / len(months) if months else 0
+
+
+def is_shop_like(account, transfers):
+    """Long, steady trade. Only for shop and agent accounts: a personal account with a long
+    history may have been sold (the lesson in the library's fraud circular)."""
+    months = past_months(account, transfers)
+    totals = [m["in"] for m in months]
+    return (_has_word(account["type"], TRADE_TYPES + ("AGENT",)) and len(months) >= SHOP_MONTHS
+            and min(m["count"] for m in months) >= SHOP_COUNT
+            and 0 < max(totals) <= STEADY_TIMES * min(totals))
