@@ -22,7 +22,8 @@ def save_results(run: RunState, case_id: str) -> None:
                 if action["body"]["info"] == "ONE_TIME_CODE":
                     result = {**result, "text": None}  # the code stays in the action result only
                 with db() as conn:
-                    save_statement(conn, run.key, case_id, {**result, "info": action["body"]["info"], "at": now})
+                    save_statement(conn, run.key, case_id, {
+                        **result, "info": action["body"]["info"], "message_id": action["body"].get("message_id"), "at": now})
             record_step(run.key, case_id, "CALLER", f"Caller's answer: {action['body']['info']}", result=status,
                         reason="Asked the caller", shared_text="The sender's bank asked its customer.",
                         evidence=[result["evidence_id"]] if result.get("evidence_id") else [], ok=status == "AVAILABLE")

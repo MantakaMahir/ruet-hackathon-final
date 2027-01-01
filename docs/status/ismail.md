@@ -34,3 +34,7 @@ Each AI step gets 20 seconds and one retry. Then code finds the ids and amounts 
 In: nothing new. What happens: the same decisions, with checked types; the main files are `app/worker/money.py` and `app/ai/steps.py`. Out: the same results. If it fails: a missing database row now stops that step with a clear error.
 09:58 | REQUEST | Mantaka: the branch also changes types in your `app/ai/` and `app/fraud/`. Please say yes or no, pause changes in `app/`, and tell us when the live runs are finished. The merge restarts the app.
 09:58 | REQUEST | Mobin: the branch also changes `app/web/main.py`, `app/web/page_data.py`, `app/web/test_privacy.py` and `tests/run_cases.py`, types only. Please say yes or no.
+
+10:12 | READY | Branch `fix/misleading`: five ways to mislead the app, three fixed and two flagged | `python -m pytest app/worker` | 341 passed, 8 skipped. Sample cases: 12 of 12. Not tested: a Test Runner run
+In: several callers in one case, or a request to lift a freeze. What happens: the owner of the account decides the story, and only one code counts (`app/worker/caller.py`, `release.py`). Out: the same decisions, plus a doubt on the case page when proof is weak. If it fails: an account that does not exist no longer stops the case.
+10:12 | REQUEST | Mantaka: please review `fix/misleading`. A freeze that rests only on a new account, other reports or a police report is still made, but now marked unsure. Is that what you want?
