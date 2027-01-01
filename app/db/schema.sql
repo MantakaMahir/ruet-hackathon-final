@@ -280,7 +280,7 @@ CREATE TABLE IF NOT EXISTS sessions (
 -- Wrong passwords and new sign-ups of the last minutes, to slow down guessing.
 CREATE TABLE IF NOT EXISTS door_tries (
     ip      text NOT NULL,
-    what    text NOT NULL,             -- the email, or 'sign-up'
+    what    text NOT NULL,             -- the email, 'sign-up', or the mark of a known browser
     at_real timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS door_tries_by_ip ON door_tries (ip, at_real);

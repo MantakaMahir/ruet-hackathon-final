@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 
 from app.db.connection import connect
 from app.db.sample import insert
-from app.web.main import app
+from app.web.main import TRIES_PER_EMAIL, TRIES_PER_IP, app
 from app.web.test_privacy import PASSWORD, PASSWORD_HASH, form_token, records, try_password  # noqa: F401
 
 ADMIN_EMAIL = "admin@test.invalid"
@@ -70,3 +70,26 @@ def test_approving_a_bank_lets_nobody_in_and_an_officer_does_not_open_a_suspende
     assert "is paused" in officer.get("/cases").text
     click(admin, "/admin/banks/TEST-N/approve")
     assert officer.get("/cases").status_code == 200
+
+
+def test_many_addresses_cannot_guess_one_password_and_cannot_lock_out_its_owner(records):  # noqa: F811
+    owner = TestClient(app)
+    assert try_password(owner, PASSWORD) == 303  # this browser is known from now on
+    with connect() as db:
+        for n in range(TRIES_PER_EMAIL):
+            insert(db, "door_tries", dict(ip=f"test-{n}", what="a@test.invalid"))
+        for _ in range(TRIES_PER_IP):
+            insert(db, "door_tries", dict(ip="testclient", what="someone@test.invalid"))
+    stranger = TestClient(app, client=("test-new", 1))
+    assert try_password(stranger, PASSWORD) == 429
+    assert try_password(stranger, PASSWORD, "b@test.invalid") == 303  # other accounts still work
+    assert try_password(owner, PASSWORD) == 303
+
+
+def test_a_known_browser_has_a_limit_too_and_its_mark_cannot_be_made_up(records):  # noqa: F811
+    owner = TestClient(app)
+    assert try_password(owner, PASSWORD) == 303
+    name, = (cookie for cookie in owner.cookies if cookie.startswith("known_"))
+    forger = TestClient(app, client=("test-new", 1), cookies={name: "0" * 64})
+    assert [try_password(forger, "wrong") for _ in range(6)] == [422] * 5 + [429]
+    assert [try_password(owner, "wrong") for _ in range(6)] == [422] * 5 + [429]

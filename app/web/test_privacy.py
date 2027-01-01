@@ -24,7 +24,7 @@ PRIVATE = ["PRIVATE-MESSAGE", "PRIVATE-REPLY", "PRIVATE-REPORT", "PRIVATE-UNSURE
 
 def clean(db):
     db.execute("DELETE FROM runs WHERE run_key = %s", [RUN])
-    db.execute("DELETE FROM door_tries WHERE ip = 'testclient'")
+    db.execute("DELETE FROM door_tries WHERE ip LIKE 'test%%'")
     for table in ("notices", "users", "banks"):
         db.execute(f"DELETE FROM {table} WHERE bank LIKE 'TEST-%%'")
 
