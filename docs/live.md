@@ -6,7 +6,7 @@
 | Event API | https://golden-hour.160-236-58-81.sslip.io/events |
 | Health check | https://golden-hour.160-236-58-81.sslip.io/health |
 
-Healthy looks like this: `{"ok":true,"database":true,"worker_seen_seconds_ago":0}`. If `worker_seen_seconds_ago` is `null` or keeps growing, the worker is down.
+Healthy looks like this: `{"ok":true,"database":true,"worker_seen_seconds_ago":0}`. If `ok` is `false`, the worker was not seen for 60 seconds (`null` means it is not connected at all), or the database is down.
 
 Everything runs on one server. Log in with `ssh bdix-vps` (a name in your own SSH settings). The code is in `/opt/golden-hour`, and the settings are in `/opt/golden-hour/.env`.
 
@@ -21,7 +21,7 @@ sudo systemctl restart golden-hour-web golden-hour-worker
 systemctl is-active golden-hour-web golden-hour-worker    # should say "active" twice
 ```
 
-Nothing else is needed after a restart. The worker continues its unfinished jobs and asks the city for the events it missed. Both services also start again by themselves after a crash.
+Nothing else is needed after a restart. The worker continues its unfinished jobs, tries failed ones again, and asks the city for the events it missed. Both services also start again by themselves after a crash.
 
 Do not restart during a test run, unless the restart is the test.
 
@@ -47,6 +47,73 @@ git push
 
 The deploy script refuses every deploy after 4:00 PM on 1 January. After that we may only restart.
 
+## Repair
+
+| What you see | What to do |
+| --- | --- |
+| `/health` says `"ok":false,"database":true` | The worker is down. Read its log (above), then `sudo systemctl restart golden-hour-worker` |
+| `/health` says `"database":false` | `sudo systemctl restart postgresql`. Our services connect again by themselves |
+| `/health` gives `502` | The web service is down: `sudo systemctl restart golden-hour-web` |
+| The address does not answer at all | `sudo nginx -t && sudo systemctl restart nginx` |
+| The browser says the certificate is old | `sudo certbot renew`. It normally renews by itself |
+| The admin page shows a job as FAILED | Read its error, then restart the worker. It tries again while the run goes on |
+| The city was away | Nothing. The worker asks again every few seconds |
+| The server is lost | Set up a new one (below) and restore the last backup |
+
+## Back up and restore the database
+
+The backup holds customers' messages and password hashes. Keep it private and never put it in git.
+
+```bash
+# Back up. This can run at any time.
+sudo -u postgres pg_dump -Fc golden > ~/golden.dump
+
+# Restore. This replaces everything in the database, in one step: if it fails, nothing changes.
+sudo systemctl stop golden-hour-web golden-hour-worker && sudo -u postgres pg_restore --clean --if-exists --single-transaction -d golden < ~/golden.dump; sudo systemctl start golden-hour-web golden-hour-worker
+```
+
+Copy the file to your own computer too: `scp bdix-vps:golden.dump .`
+
+## Set up a new server
+
+For Ubuntu 24.04, as root, from a copy of this repo. The address contains the server's IP, so on another server change `160-236-58-81` in `deploy/nginx-golden-hour.conf`, in step 5 and in the links above.
+
+1. Install the packages, and make the user and its folder:
+   ```bash
+   apt install postgresql nginx certbot python3-venv
+   useradd --system --user-group --home-dir /opt/golden-hour --shell /usr/sbin/nologin golden-hour
+   install -d /opt/golden-hour && install -d -o golden-hour -g golden-hour /opt/golden-hour/.venv
+   runuser -u golden-hour -- python3 -m venv /opt/golden-hour/.venv
+   ```
+2. Make the database. It asks for a new password, which goes into `DATABASE_URL` in the next step:
+   ```bash
+   sudo -u postgres createuser --pwprompt golden && sudo -u postgres createdb -O golden golden
+   ```
+3. Write the settings. Only root and the app may read them:
+   ```bash
+   install -m 640 -g golden-hour .env.example /opt/golden-hour/.env && nano /opt/golden-hour/.env
+   ```
+4. Install the two services. They start at the first deploy:
+   ```bash
+   cp deploy/golden-hour-web.service deploy/golden-hour-worker.service /etc/systemd/system/
+   systemctl daemon-reload && systemctl enable golden-hour-web golden-hour-worker
+   ```
+5. Get the certificate with only the first half of the site file, because the second half needs it. Then put the whole file there:
+   ```bash
+   mkdir -p /var/www/golden-acme
+   sed '/^}/q' deploy/nginx-golden-hour.conf > /etc/nginx/sites-available/zz-golden-hour
+   ln -s /etc/nginx/sites-available/zz-golden-hour /etc/nginx/sites-enabled/ && systemctl reload nginx
+   certbot certonly --webroot -w /var/www/golden-acme -d golden-hour.160-236-58-81.sslip.io --deploy-hook "systemctl reload nginx"
+   cp deploy/nginx-golden-hour.conf /etc/nginx/sites-available/zz-golden-hour && nginx -t && systemctl reload nginx
+   ```
+6. Install the deploy script, and let GitHub's key run only that script:
+   ```bash
+   install -m 755 deploy/deploy.sh /usr/local/sbin/golden-hour-deploy
+   echo 'command="/usr/local/sbin/golden-hour-deploy",restrict <the public deploy key>' >> /root/.ssh/authorized_keys
+   ```
+   In GitHub, set the secrets `VPS_HOST`, `VPS_KNOWN_HOSTS` (from `ssh-keyscan <host>`) and `VPS_SSH_KEY` (the private key).
+7. In GitHub, open Actions, choose "Test and deploy" and press "Run workflow". It makes the tables and the admin, and starts both services.
+
 ## Switch to the Evaluator
 
 Do this once, when the organisers email the address and key, and only when no test run is active. Never put the key in chat or in git.
@@ -65,7 +132,7 @@ Do this once, when the organisers email the address and key, and only when no te
    ```
 4. Open `/health` and check that it looks healthy.
 
-`401` means the key is wrong. Old runs stay in the database and do not mix with new ones, because each run is saved with its city address and our own id.
+`401` means the key is wrong. Old runs stay in the database and do not mix with new ones, because each run is saved with its city address and our own id. The worker only works on runs of the address in `CITY_URL`.
 
 ## What we checked
 
@@ -77,6 +144,8 @@ Do this once, when the organisers email the address and key, and only when no te
 | Services start again after a deploy | Yes, seen at 9:44 |
 | `deploy.sh` on the server is the same as in the repo | Yes |
 | Restart in the middle of a run | A deploy restarted both services during R-4 and R-5. Both runs ended with every event saved and handled |
-| Services stopped for several minutes during a run | Not tested |
-| Automatic rollback | Not tested |
+| Both services stopped for 2 minutes during a run | Done at 11:02, while R-36 and R-37 were playing. After the start, 8 missed events were fetched within 5 seconds. Both runs ended with every event handled and no account frozen twice |
+| Automatic rollback | Done at 10:39 with a version that crashes on purpose. The old version was back after 25 seconds |
+| Backup and restore | The same two commands worked on a local copy, also over existing data. Not tried on the server |
+| Setup of a new server | Written down from the running server. Not tried on an empty one |
 | Switch to the Evaluator | Not tested, no key yet |
