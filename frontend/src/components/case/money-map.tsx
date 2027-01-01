@@ -58,6 +58,7 @@ export function MoneyMap({ map, onPath }: { map: Drawing; onPath: boolean }) {
 
   return (
     <Part id="map-title" title="Money map">
+      {width > 300 && <p className="-mt-1 mb-2.5 text-[0.9375rem] text-muted-foreground sm:hidden">Swipe the map sideways to follow the money.</p>}
       <Panel tabIndex={0} role="region" aria-labelledby="map-title" className="overflow-x-auto">
         <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} aria-hidden="true" className="block text-[15px] tabular-nums">
           {lines.map((line) => <Arrow key={line.key} line={line} delay={opening ? line.from[0] * each : 0} seconds={each} size={[width, height]} />)}
