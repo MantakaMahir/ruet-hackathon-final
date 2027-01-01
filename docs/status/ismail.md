@@ -8,6 +8,7 @@
 09:47 | REQUEST | Mantaka: shorten app/ai/instructions/read_message.md | docs/speed.md, improvement 3 | gain not measured, run the 12 sample cases first
 09:47 | READY | STEP 4: six backend answers, below | read them, then open each file | bank without an answer, a long stop and AI down were read in the code, not seen live
 09:47 | REQUEST | Mantaka: when working out free money on an account, also subtract other cases' waiting freeze requests | freeze() in app/worker/theft.py | found by reading, not seen live
+09:47 | READY | STEP 5: docs/submission.md, draft of the form | fill in the team name and reference | logins not tried, repository still private, officer corrections not built
 
 ## Backend: 6 questions a judge may ask
 
