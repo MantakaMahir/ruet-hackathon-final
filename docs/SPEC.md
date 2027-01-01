@@ -87,7 +87,7 @@ Prepare closing texts by 6, with a template if the AI is slow. Keep cases that h
 
 ## 8. Not building
 
-Customer pages, email or SMS checks, payments, a mobile app, a separate React app, model training, returning money to victims, and an approve-freeze button.
+Customer pages, email or SMS checks, payments, a mobile app, model training, returning money to victims, and an approve-freeze button.
 
 All four optional tasks and the strong-model review were built on 1 January, after the core worked.
 

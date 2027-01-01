@@ -25,7 +25,7 @@ from app.db.connection import connect, load_env
 from app.db.passwords import check_password, hash_password
 from app.fraud import score
 from app.private_logs import start_logs
-from app.web import corrections, method, page_data
+from app.web import corrections, method, page_data, site
 from app.web.events import router as events_router
 
 load_env()
@@ -80,15 +80,16 @@ app.include_router(events_router)
 @app.middleware("http")
 async def safety_headers(request, call_next):
     response = await call_next(request)
-    response.headers["Content-Security-Policy"] = (
-        "default-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'")
+    response.headers.setdefault("Content-Security-Policy", site.POLICY)  # a built page brings its own, with script hashes
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "same-origin"
     response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
     if SECURE:
         response.headers["Strict-Transport-Security"] = "max-age=31536000"
-    if not request.url.path.startswith("/static"):
+    if request.url.path.startswith("/_next/static/") and response.status_code == 200:
+        response.headers["Cache-Control"] = "public, max-age=31536000, immutable"  # the name changes with the content
+    elif not request.url.path.startswith("/static"):
         response.headers["Cache-Control"] = "no-store"
     return response
 
@@ -246,6 +247,9 @@ templates.env.filters["sureness"] = sureness
 def page(request, name, status_code=200, **data):
     data["viewer"] = getattr(request.state, "viewer", None)
     data["csrf"] = csrf_token(request)
+    built = site.page(request, name, status_code, data)  # the new front end, if it was built
+    if built:
+        return built
     return templates.TemplateResponse(request, name, data, status_code=status_code)
 
 
@@ -539,3 +543,12 @@ def delete_notice(viewer: Officer, notice_id: int):
                       [notice_id, viewer["bank"]]).rowcount == 0:
             raise HTTPException(404)
     return go("/notices")
+
+
+# --- The new front end: its data and its files. Last, because api.py uses the routes above. ---
+
+from app.web import api  # noqa: E402
+
+app.include_router(api.router)
+app.include_router(site.router)
+site.add_files(app)

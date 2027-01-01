@@ -7,3 +7,4 @@ city_key.txt
 __pycache__/
 *.pyc
 .pytest_cache/
+app/web/site/

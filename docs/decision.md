@@ -156,13 +156,13 @@ A bank sees a case only if its customer is the victim, or its account is on the 
 | --- | --- | --- |
 | Backend | Python, FastAPI | No new runtime on the server |
 | Database | PostgreSQL on the same server | Survives restarts, and two processes can write safely |
-| Screens | Server-made pages (Jinja, and one small script for live updates) in the same app | No second app, no build step, and the server controls what is sent |
+| Screens | React pages (Next.js, shadcn/ui), built into plain files and sent by the same app. We began with server-made pages (Jinja), and they stay as the way back | Smoother live pages, still one app, and the server controls what is sent |
 | Running | Two systemd services, web and worker, with automatic restart | No Docker needed. `systemctl restart` is our restart answer for the form |
 | Address | A new nginx site on its own subdomain, with https | Submit the final https address, because redirects are not allowed |
 
 - **Care:** the server is shared. Use free local ports, add one new nginx file, run `nginx -t`, then reload. Never restart nginx or edit existing sites. Allow large request bodies for PDFs.
 - **Testing the live version:** a Test Runner already runs on the same server, reachable only from the server itself. Set `CITY_URL=http://127.0.0.1:12027`. The runner is inside Docker, so register an event address it can reach: our public https address.
-- **Rejected:** serverless hosting (stops long work), a separate React app (more to build and deploy), and SQLite (fine as a fallback, but weaker with two writers).
+- **Rejected:** serverless hosting (stops long work), a second app on the server only for the pages (more to run and to break), and SQLite (fine as a fallback, but weaker with two writers).
 - **Limit:** one server is one point of failure. We accept that, and rely on automatic restart and catch-up.
 
 ## 8. Attack, as a strict judge
