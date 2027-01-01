@@ -12,6 +12,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from app.db.connection import connect
+from app.fraud.rules import TRUSTED_ISSUERS
 
 CITY_TIME = ZoneInfo("Asia/Dhaka")
 LIBRARY = Path(__file__).resolve().parents[1] / "fraud" / "data" / "library.json"
@@ -376,7 +377,7 @@ def all_documents():
 
     now = (run and run["clock_city"]) or datetime.now(timezone.utc)
     today = now.astimezone(CITY_TIME).date().isoformat()
-    started = [d for d in documents.values() if d["effective"] <= today]
+    started = [d for d in documents.values() if d["effective"] <= today and d["issuer"] in TRUSTED_ISSUERS]
     replaced = {d["replaces"] for d in started if d.get("replaces")}
     for document in documents.values():
         document["in_force"] = (document in started and not document["withdrawn"]
