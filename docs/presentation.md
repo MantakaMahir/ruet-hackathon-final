@@ -347,7 +347,7 @@ Answer in one breath, under 40 words. First the answer, then the reason. Then st
 20. **Why no Kafka or Redis?** PostgreSQL saves the event and its job in one step. A second system is one more thing that can lose data.
 21. **The bank did not answer your freeze. Was the money frozen?** We don't know, so we count it as frozen, look in the bank's own list, and ask again only if it is not there.
 22. **Your worker dies right after sending a freeze?** We saved the request before sending it. After the restart it counts as "unknown" and we look it up first.
-23. **Your whole server burns down?** Then we are off until a new one is set up. Restoring a backup took 5 seconds in a test. We have no automatic backup yet, and never tried a new server.
+23. **Your whole server burns down?** Then we are off until a new one is set up. Restoring a backup took 5 seconds in a test. The server makes one every hour. They still lie on the same server, so we copy one away by hand. That is a gap.
 24. **Can you handle 10,000 messages a minute?** We have not measured that. One worker is our limit. The next step is several workers, with each run given to only one of them.
 25. **What if the AI company is down all night?** Code goes on alone. It finds amounts and ids, traces the money and uses fixed replies. It does not freeze for good from a story that no AI has read.
 26. **Can one bank see another bank's customers?** No. The server removes it before it sends the page. A hidden case looks exactly like one that does not exist.
@@ -365,7 +365,7 @@ Answer in one breath, under 40 words. First the answer, then the reason. Then st
 ### About cost, code and teamwork (Ismail, or anybody)
 
 34. **Why two AI models?** The cheap one is good enough for reading and writing. The strong one costs about 50 times more per call, so we ask it only when its answer could change something.
-35. **What would you do with one more week?** Real labelled cases to tune the points, automatic backups, a load test, and a second sign-in step.
+35. **What would you do with one more week?** Real labelled cases to tune the points, backups on a second server, several workers, and a second sign-in step.
 36. **Show us a case that you get wrong.** A man buys a used motorbike, regrets it and says he was hacked. We froze 2,000 Tk of the honest seller, because he spent the money within an hour. Our rule does not look at whom he paid: a hospital. That is the next thing to fix.
 37. **What went wrong today?** One case stayed open after a two-minute stop, and once the AI service told us to wait and we waited too long. Both are fixed and written down.
 

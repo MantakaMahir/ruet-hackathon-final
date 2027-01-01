@@ -87,7 +87,16 @@ sudo systemctl stop golden-hour-web golden-hour-worker && sudo -u postgres pg_re
 
 Copy the file to your own computer too: `scp bdix-vps:golden.dump .`
 
-Tried on the live server on 1 January at 12:07: a fresh backup restored into a spare database in 5 seconds, and all 7 tables we counted had the same number of rows (1,302 steps, 977 events, 118 cases). There is no automatic backup yet.
+Tried on the live server on 1 January at 12:07: a fresh backup restored into a spare database in 5 seconds, and all 7 tables we counted had the same number of rows (1,302 steps, 977 events, 118 cases).
+
+**Automatic backup:** the server makes one every hour and keeps the newest 24, in `/var/lib/golden-hour-backup`. Only the database user can read them. They are on the same server, so copy one to another computer now and then.
+
+```bash
+systemctl list-timers golden-hour-backup                     # when is the next one?
+sudo systemctl start golden-hour-backup                      # make one now
+```
+
+To install it: copy `deploy/golden-hour-backup.service` and `deploy/golden-hour-backup.timer` to `/etc/systemd/system/`, then `sudo systemctl daemon-reload && sudo systemctl enable --now golden-hour-backup.timer`.
 
 ## Set up a new server
 

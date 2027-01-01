@@ -82,7 +82,7 @@ Answer in under 40 words. If you do not know, say so.
 9. **Why does another bank see this much?** It must trust a freeze on its own customer. It gets the amount, its account, the rule and a short reason. No name, phone or message of the victim.
 10. **How do you know it works?** All 12 practice problems came out right by the bank's records, and a full run with nine cases closed in time at real speed. What went wrong is listed too ([scores.md](scores.md)). It is no accuracy figure for real life.
 11. **Why did you change the front end so late?** The old pages worked, so we could compare. Same addresses, same checks on the server, every page tested again. And one setting brings the old pages back.
-12. **Your server is gone. What now?** We set up a new one and restore the last backup. On the live server the restore took 5 seconds, all 7 tables equal. Two honest gaps: no automatic backup yet, and a new server is not tried.
+12. **Your server is gone. What now?** We set up a new one and restore the last backup. On the live server the restore took 5 seconds, all 7 tables equal. The server makes a backup every hour and keeps 24. Honest gap: they are on the same server, so we copy one away by hand.
 
 ## 4. Do not say
 
