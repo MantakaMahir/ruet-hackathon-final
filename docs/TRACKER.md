@@ -10,7 +10,8 @@ Status: TODO, DOING, DONE, BLOCKED. Ids in brackets point to `docs/question.md`.
 | City API map from the Test Runner docs | 9:15 | DONE, not tested on the runner yet | `docs/city-api.md` |
 | MA2 Compare designs and choose | 9:20 | DONE, stack needs Mantaka's yes | `docs/decision.md` |
 | MA3 Attack the choice | 9:25 | DONE, verdict SHRINK | `docs/decision.md` |
-| MA4 Spec and contract | 9:45 | DOING, contract drafted, spec waits for bank rules | `docs/SPEC.md`, `docs/CONTRACT.md` |
+| Bank rules library | 9:15 | DONE, not tested on the runner yet |
+| MA4 Spec and contract | 9:45 | DRAFT READY, Mantaka and Ismail read it, then freeze | `docs/SPEC.md`, `docs/CONTRACT.md` |
 | MA5 AI instructions (M1 to M13) | 10:15 | TODO | AI instructions folder |
 | MA6 Judge us | 12:30 | TODO | 3 fixes |
 | MA7 Pitch, 4 minutes live plus 4 minutes of questions | 2:30 | TODO | `docs/pitch.md` |
