@@ -19,6 +19,10 @@
       <h2>Our reply{% if message.reply and message.reply_status %} <span class="muted">({{ message.reply_status | words | lower }})</span>{% endif %}</h2>
       {% if message.reply %}<p class="text" dir="auto">{{ message.reply }}</p>
       {% else %}<p class="muted">{{ message.reply_status | words if message.reply_status else 'No reply yet' }}.</p>{% endif %}
+      {% if message.final %}
+      <h2>Final message <span class="muted">(when the case closed)</span></h2>
+      <p class="text" dir="auto">{{ message.final }}</p>
+      {% endif %}
     </div>
   </div>
   <dl class="facts">

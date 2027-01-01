@@ -447,19 +447,28 @@ def linked_cases(db, viewer, ids):
 # --- Messages ------------------------------------------------------------------------------
 
 def list_messages(viewer):
-    """Every message and our reply, also those without a case. Own customers only."""
+    """Every message and what its writer got from us, also those without a case. Own customers only.
+
+    A case has one closing text, and the city does not say if each of its writers gets it. An owner who got the
+    result alone has it as the reply.
+    As on the case page, only the bank of the customer who lost the money may read the closing text."""
     if not may_see(viewer):
         return []
     with connect() as db:
         rows = db.execute(
             """SELECT m.*, (SELECT COALESCE(SUM(l.cost_usd), 0) FROM llm_calls l
-                             WHERE l.run_key = m.run_key AND l.message_id = m.message_id) AS cost
-                 FROM messages m"""
-            + ("" if is_admin(viewer) else " WHERE m.bank = %(bank)s")
+                             WHERE l.run_key = m.run_key AND l.message_id = m.message_id) AS cost,
+                      c.message_to_caller AS final
+                 FROM messages m LEFT JOIN cases c ON c.run_key = m.run_key AND c.case_id = m.case_id
+                      AND c.status = 'CLOSED'"""
+            + ("" if is_admin(viewer) else """
+                      AND EXISTS (SELECT 1 FROM case_banks cb WHERE cb.run_key = c.run_key AND cb.case_id = c.case_id
+                                     AND cb.bank = %(bank)s AND cb.role = 'VICTIM')
+                WHERE m.bank = %(bank)s""")
             + " ORDER BY m.at DESC NULLS LAST, m.message_id DESC LIMIT 300", {"bank": viewer["bank"]}
         ).fetchall()
         return hide_foreign_accounts(db, viewer, [{
-            "at": clock(m["at"]), "bank": m["bank"], "text": m["text"], "reply": m["reply_text"],
+            "at": clock(m["at"]), "bank": m["bank"], "text": m["text"], "reply": m["reply_text"], "final": m["final"],
             "reply_status": m["reply_status"], "reason": m["reply_reason"], "sources": m["reply_sources"] or [],
             "run_key": m["run_key"], "case_id": m["case_id"], "llm_cost_usd": float(m["cost"]),
         } for m in rows])

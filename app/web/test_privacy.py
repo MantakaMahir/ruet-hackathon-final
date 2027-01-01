@@ -268,6 +268,26 @@ def test_a_case_that_is_no_loss_of_its_own_says_reported(outcome):
         assert "at-risk" not in page and "Money map" not in page
 
 
+def test_messages_show_what_each_writer_got_when_the_case_closed():
+    """The owner at TEST-A got the result alone. A helper at TEST-B wrote about the same case."""
+    with connect() as db:
+        db.execute("UPDATE messages SET reply_text = 'RESULT-FOR-OWNER', reply_status = 'SENT' WHERE run_key = %s", [RUN])
+        insert(db, "messages", dict(run_key=RUN, message_id="M-2", bank="TEST-B", case_id="K-1", text="From a helper",
+                                    reply_text="FIRST-ANSWER", reply_status="SENT"))
+
+    def got(who):
+        return {(m["text"][:6], m["reply"], m["final"]) for m in page_data.list_messages(who) if m["run_key"] == RUN}
+
+    owner, helper = ("PRIVAT", "RESULT-FOR-OWNER", "PRIVATE-REPLY"), ("From a", "FIRST-ANSWER", "PRIVATE-REPLY")
+    assert got(ADMIN) == {owner, helper}
+    assert got(viewer("TEST-A")) == {owner}
+    assert got(viewer("TEST-B")) == {("From a", "FIRST-ANSWER", None)}  # on the path: the closing text stays hidden
+    assert "PRIVATE-REPLY" in sign_in("A").get("/messages").text
+    with connect() as db:
+        db.execute("UPDATE cases SET status = 'OPEN' WHERE run_key = %s", [RUN])
+    assert "PRIVATE-REPLY" not in str(got(ADMIN))
+
+
 def test_unrelated_bank_gets_404():
     client = sign_in("D")
     assert client.get(f"/cases/{RUN}/K-1").status_code == 404

@@ -230,6 +230,7 @@ a.case-row.is-urgent:hover { background: #fae2df; }
 blockquote { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; max-width: 75ch; }
 .talk { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem 2.5rem; }
 .talk h2 { font-size: .9375rem; margin-bottom: .2rem; }
+.talk p + h2 { margin-top: .8rem; }
 .talk + .facts { border-top: 1px solid var(--line); padding-top: .75rem; margin-top: 1rem; }
 
 /* Tables */
