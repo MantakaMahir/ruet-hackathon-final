@@ -98,7 +98,8 @@ async def reply_without_case(run: RunState, message: dict, read: MessageRead) ->
 
 
 def documents_for_answers(run: RunState, bank: str) -> list[dict]:
-    """Documents of this bank and the city that are in force, and the bank's own notices.
+    """Documents of this bank and the city that are in force, and the bank's own notices. A document that starts
+    later is there too, with its date: "where is the branch moving?" is asked before the move.
 
     Documents with freeze rules are for staff, so they stay out.
     """
@@ -106,9 +107,10 @@ def documents_for_answers(run: RunState, bank: str) -> list[dict]:
     for_staff = {card["source_id"] for card in run.cards() if card["action"]}
     replaced = {doc["replaces"] for doc in run.documents if doc["replaces"] and doc["effective"] <= today}
     found = [
-        {"document_id": doc["id"], "title": doc["title"], "issuer": doc["issuer"], "text": doc["text"]}
+        {"document_id": doc["id"], "title": doc["title"], "issuer": doc["issuer"], "text": doc["text"],
+         **({"starts_later": doc["effective"]} if doc["effective"] > today else {})}
         for doc in run.documents
-        if doc["issuer"] in (bank, CITY) and doc["id"] not in for_staff | replaced and not document_problem(doc, today)
+        if doc["issuer"] in (bank, CITY) and doc["id"] not in for_staff | replaced and not document_problem(doc, max(today, doc["effective"]))
     ]
     notices = all_rows("SELECT * FROM notices WHERE bank = %s ORDER BY id", bank)
     return found + [

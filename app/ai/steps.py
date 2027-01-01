@@ -141,7 +141,7 @@ async def answer_question(question: str, language: str, documents: list[dict]) -
     """Question + documents in force -> Answer.
 
     Each document is {"document_id", "title", "issuer", "text"}. Code picks them: only the caller's
-    bank and the city, only those in force, plus that bank's notices. Leave out staff-only ones.
+    bank and the city, plus that bank's notices. One that is not in force yet also has "starts_later". Leave out staff-only ones.
     """
     # The documents come first and in a fixed order, so the provider can reuse them between questions.
     fields = {
