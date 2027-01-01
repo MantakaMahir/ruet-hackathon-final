@@ -17,8 +17,11 @@ export const STEPS_ON_A_PAGE = 6;
 export function Steps({ found, drafts, path, reload, page, setPage }:
   { found: Case; drafts: Drafts; path: string; reload: () => Promise<void>; page: number | null; setPage: (page: number) => void }) {
   const [wasOpen] = useState(!found.outcome);
-  const { rows, ...at } = pageOf(found.steps, page ?? (wasOpen ? Infinity : 1), STEPS_ON_A_PAGE);
-  const before = (at.now - 1) * STEPS_ON_A_PAGE;
+  const [held, setHeld] = useState<number | null>(null); // where the list stood when the officer began to work in a step
+  const at = pageOf(found.steps, page ?? (wasOpen ? Infinity : 1), STEPS_ON_A_PAGE);
+  const newest = page === null && wasOpen;
+  const before = newest ? held ?? Math.max(0, found.steps.length - STEPS_ON_A_PAGE) : (at.now - 1) * STEPS_ON_A_PAGE;
+  const rows = found.steps.slice(before, before + STEPS_ON_A_PAGE);
   // A form stays at the step where the officer opened it, even when a later step now holds the newest decision.
   const decisions = new Map<number, NonNullable<Step["decision"]>>();
   for (const step of found.steps) {
@@ -31,9 +34,9 @@ export function Steps({ found, drafts, path, reload, page, setPage }:
     <Part id="steps-title" title={<>What we did, step by step {found.steps.length > 0 && <span className="font-normal text-muted-foreground tabular-nums">{found.steps.length}</span>}</>}>
       {found.steps.length ? (
         <>
-          <Panel className="sm:px-6" onFocusCapture={() => { if (page === null) setPage(at.now); }}>
+          <Panel className="sm:px-6" onFocusCapture={() => { if (newest) setHeld(before); }}>
             <ol start={before + 1}>
-              <AnimatePresence key={at.now} initial={false}>
+              <AnimatePresence key={newest ? "newest" : at.now} initial={false}>
                 {rows.map((step, index) => (
                   <StepItem key={step.id} step={step} number={before + index + 1} last={index === rows.length - 1}>
                     {step.used && <Used used={step.used} />}
@@ -43,7 +46,7 @@ export function Steps({ found, drafts, path, reload, page, setPage }:
               </AnimatePresence>
             </ol>
           </Panel>
-          <Pager what="steps" top="steps-title" {...at} onPage={setPage} />
+          <Pager what="steps" top="steps-title" now={at.now} pages={at.pages} onPage={setPage} />
         </>
       ) : <Empty>{found.outcome ? "No steps were recorded." : "No steps yet. The first one appears in a few seconds."}</Empty>}
     </Part>
