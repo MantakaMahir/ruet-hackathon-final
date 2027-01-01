@@ -47,3 +47,33 @@ Together: 401,776 of 422,000 stolen Tk frozen (95%), and nothing in an account t
 **What the first table does not cover:** the AI did not read the messages. We typed in what it should read. Replies, timing, real bank answers and the 9-second clock were not tested. The cases were written by us, so this is not an accuracy figure for real life.
 
 **If the AI misreads the story:** the 4 theft cases depend on it. Read as unclear, a quarrel or a wrong number, none of them gets a permanent freeze.
+
+## Ten unseen cases
+
+Written by a tester who had not seen the points. The cases and the expected results were committed (398e8f0) before the run, then run once, at 12:32 on that same commit. Nothing was changed afterwards. The app code is the one of f1c1f80.
+
+**Result: 9 of 10 right.** All 5 real thefts right. 4 of 5 honest or false reports right, and **1 honest seller wrongly frozen, 2,000 Tk**.
+
+"Hard" marks the three cases that the tester expected to be really difficult. Cases 1 to 5 are real thefts. In 6 to 10 nothing may be frozen for good.
+
+| # | Case in plain words | Expected | Our result | Right? | Reason for a miss |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Caller gave a code to a false "wallet office". 38,000 Tk runs through three new accounts in 11 minutes | Freeze the 37,000 at the end. The 500 left in each of the other two may be frozen too | All 38,000 frozen | Right | |
+| 2 | SIM swapped, 90,000 Tk split to three accounts, one at a bank that is not connected. 35,000 is already cash | Freeze 20,000, 30,000 and 5,000 | The same three amounts | Right | |
+| 3 | Hard. A mother pays 25,000 Tk after a false hospital call, into a wallet that is six years old | Freeze 25,000 | 25,000 frozen | Right | |
+| 4 | A student is robbed of 20,400 Tk. All of it was cash within 9 minutes, before he wrote | Lost, freeze nothing | Lost, nothing frozen | Right | |
+| 5 | Hard. A stolen phone, 48,000 Tk taken, and the thief buys a phone for 42,000 in a real shop | Freeze the 6,000 left with the thief, never the shop | 6,000 frozen, the shop is free | Right, see below | |
+| 6 | A sofa is late, and the buyer calls the young online shop a fraud | Not a theft | Rejected, nothing frozen | Right, see below | |
+| 7 | A man says that a stranger took 20,000 Tk. He pays this person the same amount every month | Not a theft | Rejected, nothing frozen | Right | |
+| 8 | The report says 50,000 Tk. The record shows the 5,000 coaching fee that the family pays every month | Not a theft | Rejected, nothing frozen | Right | |
+| 9 | A garment worker's salary is frozen by mistake, and she asks for it back | Release it | Released | Right | |
+| 10 | Hard. A man buys a used motorbike for 60,000 Tk, regrets it and says that he was hacked | Not a theft, freeze nothing | **2,000 Tk of the seller frozen for good** | **Wrong** | Our rule has a gap, in two places. The seller's only warning sign is that he spent the money within an hour, but he paid a hospital, and the points do not look at who got it. And the buyer had paid him an advance two days earlier, with the notes "bike advance" and "pulsar bike final", but one payment of 5,000 is too little for "knows the receiver", and the points do not use the notes. The other side: a note is only a claim, and thieves also ask for a small payment first |
+
+**What this does not prove**
+
+- The AI's reading was given by hand, as in `tests/run_cases.py`. So case 6 is only right if the AI reads the message as a quarrel: the seller's wallet alone had 80 points, and a freeze needs 65.
+- In case 5 the shop had 60 points, enough for a temporary freeze, because it paid its supplier soon after and sold to three new customers that day. That is normal for a shop, so this was a near miss. It stayed free because our tracing says that the stolen part left with that payment. Played again without the supplier payment, only to explain this after the run, the shop has 15 points.
+- Bank documents, identity checks, replies and timing are not compared here.
+- Before the run the tester read `tests/run_cases.py`, so they knew the names of the steps and that a freeze bar exists, but no number. They also saw the field names and account types of the 12 sample cases.
+
+Play it again: `python tests/run_unseen.py`.
