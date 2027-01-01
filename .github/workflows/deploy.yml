@@ -21,7 +21,7 @@ jobs:
         options: --health-cmd pg_isready --health-interval 2s --health-retries 15
     env:
       DATABASE_URL: postgresql://postgres:test@127.0.0.1:5432/golden
-      SESSION_SECRET: only-for-tests
+      SESSION_SECRET: only-for-tests-not-a-real-secret-000000
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
