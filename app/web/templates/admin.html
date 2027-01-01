@@ -114,13 +114,17 @@
   </section>
   <section aria-labelledby="cost-title">
     <h2 id="cost-title">AI cost per case</h2>
-    {% if cases %}
+    {% if llm_calls_without_price %}<p class="hint">{{ llm_calls_without_price }} AI calls have no known price, so these sums leave them out.</p>{% endif %}
+    {% if cases or llm_cost_without_case %}
     <div class="scroll">
     <table class="list">
       <thead><tr><th>Case</th><th>Result</th><th class="number">AI cost</th></tr></thead>
       <tbody>
       {% for case in cases %}
         <tr><td class="nowrap"><a href="/cases/{{ case.run_key | urlencode }}/{{ case.case_id | urlencode }}">{% if case.run_id %}{{ case.run_id }}, {% endif %}{{ case.case_id }}</a> {{ sample_tag(case.run_key) }}</td><td>{{ outcome_tag(case.outcome) }}</td><td class="number">{{ case.llm_cost_usd | usd }}</td></tr>
+      {% endfor %}
+      {% for row in llm_cost_without_case %}
+        <tr><td class="nowrap">Not tied to a case</td><td>{{ row.what }}</td><td class="number">{{ row.usd | usd }}</td></tr>
       {% endfor %}
       </tbody>
     </table>

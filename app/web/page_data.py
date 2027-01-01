@@ -496,6 +496,11 @@ NEXT_STEP = {
 }
 
 
+NO_CASE_COST = {
+    "read_document": "Reading bank documents",
+    "read_message": "Reading messages without a case",
+    "answer_question": "Answering questions",
+}
 RUN_AND_CASE = "(SELECT concat_ws(', ', r.city_run_id, c.case_id) FROM runs r WHERE r.run_key = c.run_key)"
 
 
@@ -534,7 +539,14 @@ def admin_overview():
         calls = db.execute(
             f"SELECT at_real, {RUN_AND_CASE} AS case_id, purpose FROM llm_calls c WHERE NOT ok ORDER BY id DESC LIMIT 40"
         ).fetchall()
-        total = db.execute("SELECT COALESCE(SUM(cost_usd), 0) AS total FROM llm_calls").fetchone()
+        total = db.execute("SELECT COALESCE(SUM(cost_usd), 0) AS total, count(*) FILTER (WHERE cost_usd IS NULL) AS no_price"
+                           " FROM llm_calls").fetchone()
+        no_case = db.execute(
+            """SELECT purpose, COALESCE(SUM(cost_usd), 0) AS cost FROM llm_calls l
+                WHERE case_id IS NULL AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.run_key = l.run_key
+                                                         AND m.message_id = l.message_id AND m.case_id IS NOT NULL)
+                GROUP BY purpose ORDER BY cost DESC, purpose"""
+        ).fetchall()
 
     failures = [{
         "at": clock(a["at"]), "bank": a["bank"], "case_id": a["case_id"],
@@ -561,6 +573,9 @@ def admin_overview():
         "activity": [{**step, "title": plain(step["title"]), "at": clock(step["at"])} for step in activity],
         "failures": failures,
         "llm_cost_usd_total": float(total["total"] if total else 0),
+        "llm_calls_without_price": total["no_price"] if total else 0,
+        "llm_cost_without_case": [{"what": NO_CASE_COST.get(row["purpose"]) or words(row["purpose"]), "usd": float(row["cost"])}
+                                  for row in no_case],
     }
 
 

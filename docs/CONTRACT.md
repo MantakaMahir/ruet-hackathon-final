@@ -111,7 +111,8 @@ admin_overview() -> {
   "users": [{"id": 1, "email": "officer@example.com", "bank": "BCB", "approved": False}],
   "activity": [{"at": "23:13", "bank": "DOEL", "case_id": "K-1", "title": "...", "ok": True}],
   "failures": [{"at": "23:14", "bank": "OHB", "case_id": "K-2", "what": "...", "next": "Checking before retry"}],
-  "llm_cost_usd_total": 0.19}
+  "llm_cost_usd_total": 0.19, "llm_calls_without_price": 2,       # a price we do not know is NULL, not 0
+  "llm_cost_without_case": [{"what": "Reading bank documents", "usd": 0.0134}]}
 
 list_notices(viewer) -> [{"id": 1, "title": "...", "body": "...", "updated_at": "..."}]
 list_documents(viewer) -> [{"document_id": "...", "issuer": "...", "title": "...", "effective": "...", "in_force": True}]
