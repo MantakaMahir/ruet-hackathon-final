@@ -7,7 +7,7 @@ Status: TODO, DOING, DONE, BLOCKED. Ids in brackets point to `docs/question.md`.
 | Step | By | Status | Output |
 | --- | --- | --- | --- |
 | MA1 Break down the question | 9:05 | DONE | `docs/question.md` |
-| City API map from the Test Runner docs | 9:15 | DOING | `docs/city-api.md` |
+| City API map from the Test Runner docs | 9:15 | DONE, not tested on the runner yet | `docs/city-api.md` |
 | MA2 Compare designs and choose | 9:20 | DONE, stack needs Mantaka's yes | `docs/decision.md` |
 | MA3 Attack the choice | 9:25 | DONE, verdict SHRINK | `docs/decision.md` |
 | MA4 Spec and contract | 9:45 | TODO | `docs/SPEC.md`, `docs/CONTRACT.md` |
