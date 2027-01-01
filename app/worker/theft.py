@@ -19,7 +19,7 @@ from app.worker.caller import ask_caller, claim_and_story, compare_files, decidi
 from app.worker.closing import close_case, prepare_texts, tell_it_is_frozen
 from app.worker.corrections import about_decision, correction_for
 from app.worker.database import all_rows, db, one, run_sql, the_row
-from app.worker.money import HOLDING, find_payment, follow_money, live_freezes, same_theft_keys
+from app.worker.money import HOLDING, find_payment, follow_money, holding_since, live_freezes, same_theft_keys
 from app.worker.records import record_step
 from app.worker.results import frozen_total, save_results
 from app.worker.review import second_opinion
@@ -144,12 +144,13 @@ def facts_on_the_trail(run: RunState, case_id: str, trace: TraceResult, seen: di
     """Facts and score of every account the money reached. First receivers first, because a suspect makes the next
     account suspect too. A release request uses the same facts as the theft case."""
     victims = other_victims(run.key, case_id)
+    freezes = holding_since(run.key)
     found: dict[str, tuple[dict, score.Score]] = {}
     for account_id in sorted(seen, key=lambda a: min((h["hop"] for h in trace.hops if h["to_account"] == a), default=99)):
         account, rows = seen[account_id]
         facts = account_facts(account, rows, trace, city_now(run.row()), {a: s.total for a, (_, s) in found.items()},
                               other_confirmed_case=frozen_by_another_case(run.key, case_id, account_id),
-                              other_victims=victims)
+                              other_victims=victims, freezes=freezes)
         facts["correction"] = correction_for(run.key, case_id, account, facts)
         found[account_id] = facts, score.score_account(facts)
     return found

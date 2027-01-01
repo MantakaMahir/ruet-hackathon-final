@@ -37,6 +37,12 @@ def live_freezes(account: dict) -> list[dict]:
     return [f for f in account.get("freezes", account.get("own_freezes", [])) if f["status"] in HOLDING]
 
 
+def holding_since(run_key: str) -> list[dict]:
+    """Our freezes that hold money now, and since when. What an account spends after that is its own money."""
+    return all_rows("SELECT account_id, amount, since FROM freezes WHERE run_key = %s AND since IS NOT NULL"
+                    " AND status IN ('ACTIVE', 'UNDER_REVIEW')", run_key)
+
+
 async def find_payment(run: RunState, claim: dict, accounts: list[str]) -> dict:
     """match_claim() over the caller's own accounts, and the payer's account if they name a transfer.
 
@@ -114,8 +120,7 @@ async def follow_money(run: RunState) -> tuple[TraceResult, dict[str, tuple[dict
 async def trace_thefts(run: RunState, thefts: list[dict]) -> tuple[TraceResult, dict[str, tuple[dict, list[dict]]]]:
     transfers = [transfer_from_lookup(row) for row in await asyncio.gather(
         *[run.get(f"/transfers/{theft['transfer_ref']}") for theft in thefts])]
-    freezes = all_rows("SELECT account_id, amount, since FROM freezes WHERE run_key = %s AND since IS NOT NULL"
-                       " AND status IN ('ACTIVE', 'UNDER_REVIEW')", run.key)
+    freezes = holding_since(run.key)
     seen: dict[str, tuple[dict, list[dict]]] = {}
     innocent: set[str] = set()
     for _ in range(MAX_HOPS + 1):
