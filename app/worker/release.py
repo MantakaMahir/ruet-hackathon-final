@@ -173,7 +173,8 @@ async def check_source(run: RunState, account: dict, rows: list[dict], freeze: d
         return {**result, "why": "We could not find the payment that was frozen.",
                 "unsure_about": ["Which payment the freeze is about"]}
     result["evidence"] = [mine, payment["ref"]]
-    if reported and has_strong_sign(facts_on_the_trail(run, reported["case_id"], trace, seen)[mine][0]):
+    signs = facts_on_the_trail(run, reported["case_id"], trace, seen)[mine][0] if reported else {}
+    if has_strong_sign(signs):
         return {**result, "why": "A customer reported this money as stolen, and the records show more warning signs."}
     if claim["amount"] and claim["amount"] not in (payment["amount"], freeze["amount"]):
         return {**result, "why": "The amount in the caller's statement does not match the records."}
@@ -184,7 +185,7 @@ async def check_source(run: RunState, account: dict, rows: list[dict], freeze: d
     innocent = innocent_check(account, add_receiver_details(near, receivers))
     # Regular payments only prove the money of that same sender.
     regular = innocent["regular_sender"] and {row["from_account"] for row in rows if row["ref"] in innocent["evidence"]} == \
-        {row["from_account"] for row in questioned}
+        {row["from_account"] for row in questioned} and not signs.get("paid_by_suspect")  # a thief pays his helper regularly too
     proven = innocent["proven"] or regular
     why, unsure = innocent["explanation"] + ".", innocent["unsure_about"]
     if not proven:

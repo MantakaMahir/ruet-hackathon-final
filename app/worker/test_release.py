@@ -71,6 +71,7 @@ RENT = [payment("R1", 62, 20000, "TENANT"), payment("R2", 31, 20000, "TENANT")]
 @pytest.mark.parametrize("rows, stolen, signs, proven", [
     (RENT + [payment("T1", 0, 20000, "TENANT")], ["T1"], {"split_at_start": True}, True),     # the usual rent
     (RENT + [payment("T1", 0, 20000, "TENANT")], ["T1"], {"many_accounts": True}, False),     # a strong sign
+    (RENT + [payment("T1", 0, 20000, "TENANT")], ["T1"], {"paid_by_suspect": True}, False),   # a helper of the thief
     (RENT + [payment("T1", 0, 20000, "TENANT")], ["T1"], {"sent_on_fast": True}, False),      # money was sent on
     (RENT + [payment("T1", 0, 90000, "TENANT")], ["T1"], {"split_at_start": True}, False),    # far more than the rent
     ([payment("T1", 0, 20000, "STRANGER")], ["T1"], {"split_at_start": True}, False),         # never paid before
