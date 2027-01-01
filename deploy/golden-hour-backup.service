@@ -1,0 +1,12 @@
+[Unit]
+Description=Golden Hour database backup
+After=postgresql.service
+
+# One file for each hour of the day, so the newest 24 stay. A backup that fails does not replace the old file.
+[Service]
+Type=oneshot
+User=postgres
+StateDirectory=golden-hour-backup
+StateDirectoryMode=0700
+UMask=0077
+ExecStart=/bin/sh -ec 'cd "$$STATE_DIRECTORY"; f=golden-$$(date +%%H).dump; pg_dump -Fc golden > $$f.new; mv $$f.new $$f'
