@@ -281,11 +281,21 @@ def test_ai_cost_outside_cases_and_unknown_prices_are_shown() -> None:
     assert now_unknown == unknown + 1
 
 
-def links(who: Row) -> list[tuple[str, str]]:
-    case = open_case(who)
+def links(who: Row, case_id: str = "K-1") -> list[tuple[str, str]]:
+    case = page_data.get_case(who, RUN, case_id)
+    assert case
     marked = {row["case_id"] for row in page_data.list_cases(who) if row["run_key"] == RUN and row["linked"]}
-    assert ("K-1" in marked) == bool(case["linked_cases"])  # the list and the case page agree
+    assert (case_id in marked) == bool(case["linked_cases"])  # the list and the case page agree
     return [(link["case_id"], link["account"]) for link in case["linked_cases"]]
+
+
+def test_a_request_to_lift_a_freeze_is_linked_to_the_theft() -> None:
+    add_case("K-3", "TEST-B")
+    with connect() as db:
+        insert(db, "messages", dict(run_key=RUN, message_id="M-3", case_id="K-3", bank="TEST-B", text="Please lift it",
+                                    read_result=Jsonb({"accounts": ["TB-222222"]})))
+    assert links(ADMIN, "K-3") == links(viewer("TEST-B"), "K-3") == [("K-1", "TB-222222")]
+    assert links(ADMIN) == []  # one victim and one suspect, not two victims
 
 
 def test_linked_cases_only_for_a_bank_that_may_open_both() -> None:

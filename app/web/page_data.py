@@ -223,8 +223,8 @@ def list_cases(viewer: Row) -> list[Row]:
             {"bank": viewer["bank"]},
         ).fetchall()
         linked = {(row["run_key"], row["case_id"]) for row in db.execute(
-            f"WITH seen AS ({seen_arrivals(viewer)}) SELECT DISTINCT one.run_key, one.case_id FROM seen one"
-            " JOIN seen two USING (run_key, to_account) WHERE one.case_id <> two.case_id", {"bank": viewer["bank"]})}
+            f"WITH seen AS ({seen_arrivals(viewer)}), own AS ({own_accounts(viewer)}) SELECT DISTINCT own.run_key, own.case_id FROM own"
+            " JOIN seen other USING (run_key, to_account) WHERE own.case_id <> other.case_id", {"bank": viewer["bank"]})}
         return hide_foreign_accounts(db, viewer, [
             {**case_summary(row), "linked": (row["run_key"], row["case_id"]) in linked} for row in rows])
 
@@ -464,19 +464,23 @@ def seen_arrivals(viewer: Row) -> LiteralString:
                WHERE h.to_account <> 'CASH' AND (cb.role = 'VICTIM' OR cb.bank IN (h.from_bank, h.to_bank))"""
 
 
+def own_accounts(viewer: Row) -> LiteralString:
+    """SQL, after `seen`: the accounts of each case. A request to lift a freeze has no hops, so its message names them."""
+    return ("SELECT run_key, case_id, to_account FROM seen"
+            " UNION SELECT run_key, case_id, jsonb_array_elements_text(read_result->'accounts') FROM messages WHERE case_id IS NOT NULL"
+            + ("" if is_admin(viewer) else " AND bank = %(bank)s"))
+
+
 def linked_cases(db: Connection, viewer: Row, ids: Row) -> list[Row]:
     """Other cases in this run whose stolen money reached the same account. The viewer must be allowed to open
     the other case, and to see the money arrive in both. Otherwise a link would tell a bank something new."""
     rows = db.execute(
-        f"WITH seen AS ({seen_arrivals(viewer)})"
+        f"WITH seen AS ({seen_arrivals(viewer)}), own AS ({own_accounts(viewer)})"
         " SELECT other.case_id, c.victim_bank, other.to_account, other.to_bank, SUM(other.stolen_amount)::bigint AS amount"
         "   FROM seen other JOIN cases c USING (run_key, case_id)"
         "  WHERE other.run_key = %(run)s AND other.case_id <> %(case)s AND other.to_account IN ("
-        "        SELECT to_account FROM seen WHERE run_key = %(run)s AND case_id = %(case)s"
-        "        UNION SELECT jsonb_array_elements_text(read_result->'accounts') FROM messages"
-        "               WHERE run_key = %(run)s AND case_id = %(case)s"  # a request to lift a freeze has no hops
-        + ("" if is_admin(viewer) else " AND bank = %(bank)s")
-        + ") GROUP BY 1, 2, 3, 4 ORDER BY 1, 3", ids
+        "        SELECT to_account FROM own WHERE run_key = %(run)s AND case_id = %(case)s)"
+        "  GROUP BY 1, 2, 3, 4 ORDER BY 1, 3", ids
     ).fetchall()
     return [{"case_id": row["case_id"], "victim_bank": row["victim_bank"], "amount": row["amount"],
              "account": show_account(viewer, row["to_account"], row["to_bank"]), "bank": row["to_bank"]}
