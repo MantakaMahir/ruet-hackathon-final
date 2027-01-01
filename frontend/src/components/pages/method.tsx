@@ -20,7 +20,7 @@ function HowWeDecide() {
   return (
     <>
       <PageHead title="How we decide"
-        lead={`AI reads the message and can misread it. Code checks the bank's records, adds these points and decides. From the same facts it always gives the same points. Only for an unclear account, a second AI gives its view. It can move the result by ${bars.review} points at most, and it can never cause a permanent freeze.`} />
+        lead={`AI reads the message and can misread it. Code checks the bank's records, adds these points and decides. The same facts always give the same points. Only for an unclear account, a second AI gives its view. It can move the result by ${bars.review} points at most, and it can never cause a permanent freeze.`} />
 
       <Section title="From points to action">
         <Panel className="grid gap-5">
@@ -31,7 +31,7 @@ function HowWeDecide() {
             <Bar name="Ask and watch" from={bars.ask} />
           </dl>
           <p className="max-w-[75ch]">
-            A caller&apos;s word is never enough. Without a warning sign in the bank&apos;s own records, an account stops at {bars.no_sign}. Such signs are a new account, many strangers, money sent on, or far more money than usual. A changed SIM alone is no sign. An honest person can still be hit, for example by one very large first payment, so such a freeze is marked unsure for an officer.
+            A caller&apos;s report alone is never enough. Without a warning sign in the bank&apos;s own records, the score of an account stops at {bars.no_sign}. Such signs are a new account, many strangers, money sent on, or far more money than usual. A changed SIM alone is no sign. We can still freeze an honest person, for example after one very large first payment. So we mark such a freeze as unsure, for an officer to check.
           </p>
         </Panel>
       </Section>
@@ -63,7 +63,7 @@ function HowWeDecide() {
       </Section>
 
       <Section title={`Why ${bars.freeze} and not another number?`}
-        lead="A lower bar made one case wrong. A higher bar would have let most of the stolen money go. Worked out from the scores our system recorded on 1 January.">
+        lead="A lower bar made one case wrong. With a higher bar, we would not have frozen most of the stolen money. We worked this out from the scores our system recorded on 1 January.">
         <Panel className="overflow-hidden p-0 sm:p-0">
           <Table>
             <TableHeader>
@@ -84,7 +84,7 @@ function HowWeDecide() {
 
       <Section title="What we do not claim">
         <Alert variant="unsure">
-          <AlertDescription className="max-w-[75ch]">Research gave us the ideas, not the exact points. The points are our own, and we tested them only on sample and practice cases. No real customer data was used.</AlertDescription>
+          <AlertDescription className="max-w-[75ch]">Research gave us the ideas, not the exact points. The points are our own, and we tested them only on sample and practice cases. We used no real customer data.</AlertDescription>
         </Alert>
       </Section>
 

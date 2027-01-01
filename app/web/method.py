@@ -21,8 +21,8 @@ THEFT = [  # points, sign, why
     (score.FIRST_PAYMENT, "First payment to this receiver", "People know their family, landlord and shops"),
     (score.UNUSUAL_AMOUNT, "Bigger than the sender normally pays", "It does not fit the customer's habits"),
     (score.OTHER_VICTIM, "Another person reports the same receiver", "Two separate people tell the same story"),
-    (score.RECORDS_DISAGREE, "The claim or a file does not fit the records", "The records are stronger than words"),
-    (score.GOODS_QUARREL, "A quarrel about goods", "Late delivery is for the shop, not for a freeze"),
+    (score.RECORDS_DISAGREE, "The claim or a file does not fit the records", "We trust the bank's records more than a claim"),
+    (score.GOODS_QUARREL, "A quarrel about goods", "The shop has to solve a late delivery. We do not freeze for it"),
 ]
 ACCOUNT = [  # points, sign, why, source number or None for our own choice
     (score.FIRST_RECEIVER, "The stolen money went straight here", "Shown by the bank's own records", None),

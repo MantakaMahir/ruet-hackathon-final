@@ -111,7 +111,7 @@ export function Linked({ found }: { found: Case }) {
           </Panel>
           <Hint>Money from these cases reached {isForRelease(found) ? "this customer's account" : "the same account as in this case"}.</Hint>
         </>
-      ) : <Empty>Another report names the same account. Its details stay with the banks in that case.</Empty>}
+      ) : <Empty>Another report names the same account. Only the banks in that case can see its details.</Empty>}
     </Part>
   );
 }

@@ -33,7 +33,7 @@ export function Waiting() {
       {suspended ? (
         <div>
           <h1>Access for {viewer.bank} is paused</h1>
-          <p className="mt-1.5 text-muted-foreground">The admin suspended this bank, so no cases are shown. Contact the admin to get access back.</p>
+          <p className="mt-1.5 text-muted-foreground">The admin suspended this bank, so you see no cases. Contact the admin to get access back.</p>
         </div>
       ) : (
         <>

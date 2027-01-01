@@ -17,7 +17,7 @@ function whatToDo(found: Case, bank: string | null) {
   if (found.frozen_amount > 0 && found.unsure) return !bank || found.freezes.some((freeze) => freeze.bank === bank)
     ? "Check the account we froze. If its owner is honest, open its Freeze step and tell us that the decision is wrong."
     : "Nothing. The bank that holds the money checks the frozen account.";
-  return found.outcome ? "Nothing. This case is finished." : "Nothing yet. We are still following the money.";
+  return found.outcome ? "Nothing. This case is finished." : "Nothing yet. We are still tracing the money.";
 }
 
 /** "49,615 Tk at NEON, 35,000 Tk at DOEL": the freezes that this bank may see and that still hold money. */
@@ -32,7 +32,7 @@ export const isForRelease = (found: Case) => found.outcome === "RELEASED" || fou
 
 /** What matters first: what came of it, how much is saved, and how much is still at risk. */
 export function Summary({ found, onLatest }: { found: Case; onLatest: () => void }) {
-  const title = found.outcome_text ?? (found.run_over ? "Not closed before the run ended" : "Open: we are still working on it");
+  const title = found.outcome_text ?? (found.run_over ? "Not closed before the run ended" : "Open. We are still working on it");
   const first = found.hops[0];
   const told = found.steps.flatMap((step) => step.unsure_about || []);
   const allTold = told.join("");
