@@ -1,8 +1,11 @@
 {% extends "base.html" %}
-{% from "parts.html" import case_tags %}
+{% from "parts.html" import attention, sample_tag, outcome_tag, frozen_bar %}
 {% block title %}Case {{ case.case_id }}{% endblock %}
 {% block live %}data-live{% endblock %}
 {% block main %}
+{% set not_frozen = [(case.stolen_amount or 0) - case.frozen_amount, 0] | max %}
+{% set first = case.hops[0] if case.hops else none %}
+{% set doubts = case.steps | map(attribute='unsure_about') | select | reject('equalto', case.unsure_reason) | unique | list %}
 <p class="back"><a href="/cases">All cases</a></p>
 
 <section class="summary" aria-label="Summary">
@@ -10,39 +13,55 @@
     <div>
       <p class="muted">Case {{ case.case_id }}, {{ case.victim_bank or 'bank not known' }} customer, opened {{ case.opened_at or 'time not known' }}</p>
       <h1>{{ case.outcome | outcome if case.outcome else 'Open: we are still working on it' }}</h1>
+      {% if first and first.stolen_amount == case.stolen_amount %}
+      <p class="lead">{% if first.at %}At {{ first.at }}, {% endif %}{{ first.stolen_amount | taka }} went from {{ first.from_bank or 'a bank we do not know' }} to {{ 'cash' if first.to_bank == 'CASH' else first.to_bank or 'a bank we do not know' }}.</p>
+      {% endif %}
     </div>
-    <p class="tags">{{ case_tags(case) }}</p>
+    <p class="tags">{{ attention(case) }}{% if case.outcome %}{{ outcome_tag(case.outcome) }}{% endif %}{{ sample_tag(case.run_key) }}</p>
   </div>
   <dl class="figures">
     <div><dt>Stolen</dt><dd>{% if case.stolen_amount %}{{ case.stolen_amount | taka }}{% else %}{{ 'None found' if case.outcome else 'Not known yet' }}{% endif %}</dd></div>
     <div><dt>Frozen</dt><dd>{{ case.frozen_amount | taka }}</dd></div>
+    {% if case.stolen_amount %}<div><dt>Not frozen</dt><dd{% if not_frozen %} class="at-risk"{% endif %}>{{ not_frozen | taka }}</dd></div>{% endif %}
     <div>
       <dt>How sure</dt>
       <dd>{% if case.confidence is not none %}{{ case.confidence }} <small>of 100</small>{% else %}-{% endif %}</dd>
       <dd class="note">{{ case.confidence | sureness }}</dd>
     </div>
-    <div><dt>AI cost</dt><dd>{{ case.llm_cost_usd | usd }}</dd></div>
   </dl>
-  {% if case.stolen_amount %}
-  <p class="bar"><progress value="{{ [case.frozen_amount, case.stolen_amount] | min }}" max="{{ case.stolen_amount }}" aria-label="Share of the stolen money that is frozen"></progress>
-    <span>{{ (100 * case.frozen_amount / case.stolen_amount) | round | int }}% of the stolen money is frozen</span></p>
+  {% if case.stolen_amount %}<p class="bar">{{ frozen_bar(case) }}</p>{% endif %}
+  {% if case.unsure_reason or doubts %}
+  <div class="callout unsure">
+    <h2>What we are unsure about</h2>
+    <ul>
+      {% if case.unsure_reason %}<li>{{ case.unsure_reason }}</li>{% endif %}
+      {% for doubt in doubts %}<li>{{ doubt }}</li>{% endfor %}
+    </ul>
+  </div>
   {% endif %}
-  {% if case.unsure_reason %}<p class="callout unsure"><strong>Unsure:</strong> {{ case.unsure_reason }}</p>{% endif %}
-  {% if case.hidden_note %}<p class="callout hidden"><strong>Some details are hidden.</strong> {{ case.hidden_note }}</p>{% endif %}
+  {% if case.hidden_note %}<p class="callout info"><strong>Some details are hidden.</strong> {{ case.hidden_note }}</p>{% endif %}
+  <p class="summary-foot">
+    {% if case.steps and not case.outcome %}{% set latest = case.steps[-1] %}<span><strong>Latest step{% if latest.at %}, {{ latest.at }}{% endif %}:</strong> <a href="#step-{{ case.steps | length }}">{{ latest.title }}</a>{% if latest.result %}. {{ latest.result }}{% endif %}</span>{% endif %}
+    <span class="muted">AI cost {{ case.llm_cost_usd | usd }}</span>
+  </p>
 </section>
+
+<nav class="jump" aria-label="On this page">
+  <a href="#steps-title">Steps</a><a href="#path-title">Money path</a><a href="#freezes-title">Freezes</a>{% if case.your_role != 'ON_PATH' %}<a href="#messages-title">Customer</a>{% endif %}
+</nav>
 
 <div class="columns">
   <section aria-labelledby="steps-title">
-    <h2 id="steps-title">What we did, step by step</h2>
+    <h2 id="steps-title">What we did, step by step {% if case.steps %}<span class="count">{{ case.steps | length }}</span>{% endif %}</h2>
     {% if case.steps %}
-    <ol class="steps">
+    <ol class="steps card">
       {% for step in case.steps %}
-      <li class="{{ 'failed' if step.ok is false else 'done' if step.ok else 'waiting' }}">
+      <li id="step-{{ loop.index }}" class="{{ 'failed' if step.ok is false else 'done' if step.ok else 'waiting' }}">
         <p class="step-time">{{ step.at or '--:--' }}</p>
         <div>
           <h3>{{ step.title }}</h3>
-          {% if step.reason %}<p>{{ step.reason }}</p>{% endif %}
           {% if step.result %}<p class="result"><strong>{{ 'Did not work' if step.ok is false else 'Result' if step.ok else 'Waiting' }}:</strong> {{ step.result }}</p>{% endif %}
+          {% if step.reason %}<p class="reason">{{ step.reason }}</p>{% endif %}
           {% if step.unsure_about %}<p class="step-unsure"><strong>Unsure about:</strong> {{ step.unsure_about }}</p>{% endif %}
           {% if step.document_id or step.evidence or step.confidence is not none %}
           <dl class="facts">
@@ -63,37 +82,36 @@
       </li>
       {% endfor %}
     </ol>
-    {% else %}<p class="empty">No steps yet. The first one appears in a few seconds.</p>{% endif %}
+    {% else %}<p class="empty">{{ 'No steps were recorded.' if case.outcome else 'No steps yet. The first one appears in a few seconds.' }}</p>{% endif %}
   </section>
 
   <div>
     <section aria-labelledby="path-title">
       <h2 id="path-title">Where the money went</h2>
-      {% if case.your_role == 'ON_PATH' %}<p class="muted">Only transfers that touch {{ viewer.bank }}.</p>{% endif %}
       {% if case.hops %}
-      <ol class="hops">
+      <ol class="hops card">
         {% for hop in case.hops %}
-        <li>
+        <li class="hop">
           <p class="hop-time">{{ hop.at or '--:--' }}</p>
-          <div class="hop">
-            <p class="end"><strong>{{ hop.from_bank or 'Not known' }}</strong><span>{{ hop.from or 'Not known' }}</span></p>
-            <p class="move"><strong>{{ hop.stolen_amount | taka }}</strong> <span aria-hidden="true" class="arrow"></span><span class="sr">went to</span>
-              {% if hop.amount != hop.stolen_amount %}<small>stolen, of {{ hop.amount | taka }} sent</small>{% else %}<small>stolen</small>{% endif %}</p>
-            <p class="end{% if hop.to_bank == 'CASH' %} cash{% endif %}"><strong>{{ 'Cash' if hop.to_bank == 'CASH' else hop.to_bank or 'Not known' }}</strong><span>{{ 'Withdrawn' if hop.to_bank == 'CASH' else hop.to or 'Not known' }}</span></p>
-          </div>
+          <p class="end"><strong>{{ hop.from_bank or 'Not known' }}</strong><span>{{ hop.from or 'Not known' }}</span></p>
+          <p class="move"><strong>{{ hop.stolen_amount | taka }}</strong> <span aria-hidden="true" class="arrow"></span><span class="sr">stolen money went to</span>
+            {% if hop.amount != hop.stolen_amount %}<small>of {{ hop.amount | taka }} sent</small>{% endif %}</p>
+          <p class="end{% if hop.to_bank == 'CASH' %} cash{% endif %}"><strong>{{ 'Cash' if hop.to_bank == 'CASH' else hop.to_bank or 'Not known' }}</strong><span>{{ 'Withdrawn' if hop.to_bank == 'CASH' else hop.to or 'Not known' }}</span></p>
         </li>
         {% endfor %}
       </ol>
+      <p class="hint">Amounts are the stolen part of each transfer.{% if case.your_role == 'ON_PATH' %} You see only transfers that touch {{ viewer.bank }}.{% endif %}</p>
       {% else %}<p class="empty">No stolen transfer has been traced.</p>{% endif %}
     </section>
 
     <section aria-labelledby="freezes-title">
       <h2 id="freezes-title">Freezes</h2>
       {% if case.freezes %}
-      <ul class="freezes">
+      <ul class="freezes card">
         {% for freeze in case.freezes %}
         <li>
-          <p><strong>{{ freeze.amount | taka }}</strong> at {{ freeze.bank }}, <span class="id">{{ freeze.account }}</span></p>
+          <p><strong>{{ freeze.bank }}</strong> <span class="id">{{ freeze.account }}</span></p>
+          <p class="number"><strong>{{ freeze.amount | taka }}</strong></p>
           <p class="muted">{{ freeze.kind | words }}. {{ freeze.status | words }}.{% if freeze.expires_at %} Ends at {{ freeze.expires_at }} if not confirmed.{% endif %}</p>
         </li>
         {% endfor %}
@@ -108,33 +126,32 @@
         {% for other in case.linked_cases %}<a href="/cases/{{ case.run_key | urlencode }}/{{ other | urlencode }}">{{ other }}</a>{{ ', ' if not loop.last }}{% endfor %}</p>
     </section>
     {% endif %}
+
+    {% if case.your_role != 'ON_PATH' %}
+    <section aria-labelledby="messages-title">
+      <h2 id="messages-title">What the customer wrote</h2>
+      {% for message in case.messages %}
+      <div class="card">
+        <p class="muted">{{ message.at or '--:--' }}</p>
+        <blockquote dir="auto">{{ message.text }}</blockquote>
+        {% for file in message.files %}
+        <p class="file"><strong>File {{ file.name }}:</strong> {{ file.what_it_says }}.
+          {% if file.matches_records is true %}Matches our records.{% elif file.matches_records is false %}<strong class="step-unsure">Does not match our records, so it was not used as evidence.</strong>{% else %}Not checked against our records yet.{% endif %}</p>
+        {% endfor %}
+      </div>
+      {% else %}<p class="empty">No message from one of your customers is in this case.</p>{% endfor %}
+    </section>
+
+    <section aria-labelledby="caller-title">
+      <h2 id="caller-title">What we told the customer</h2>
+      {% if case.message_to_caller %}<p class="text card" dir="auto">{{ case.message_to_caller }}</p>{% else %}<p class="empty">Written when the case closes.</p>{% endif %}
+    </section>
+
+    <section aria-labelledby="report-title">
+      <h2 id="report-title">Report to the bank</h2>
+      {% if case.report_to_bank %}<p class="text card" dir="auto">{{ case.report_to_bank }}</p>{% else %}<p class="empty">Written when the case closes.</p>{% endif %}
+    </section>
+    {% endif %}
   </div>
 </div>
-
-{% if case.your_role != 'ON_PATH' %}
-<section aria-labelledby="messages-title">
-  <h2 id="messages-title">What the customer wrote</h2>
-  {% for message in case.messages %}
-  <div class="message">
-    <p class="muted">{{ message.at or '--:--' }}</p>
-    <blockquote dir="auto">{{ message.text }}</blockquote>
-    {% for file in message.files %}
-    <p class="file"><strong>File {{ file.name }}:</strong> {{ file.what_it_says }}.
-      {% if file.matches_records is true %}Matches our records.{% elif file.matches_records is false %}<strong>Does not match our records, so it was not used as evidence.</strong>{% else %}Not checked against our records yet.{% endif %}</p>
-    {% endfor %}
-  </div>
-  {% else %}<p class="empty">No message from one of your customers is in this case.</p>{% endfor %}
-</section>
-
-<div class="columns even">
-  <section aria-labelledby="caller-title">
-    <h2 id="caller-title">What we told the customer</h2>
-    {% if case.message_to_caller %}<p class="text">{{ case.message_to_caller }}</p>{% else %}<p class="empty">Written when the case closes.</p>{% endif %}
-  </section>
-  <section aria-labelledby="report-title">
-    <h2 id="report-title">Report to the bank</h2>
-    {% if case.report_to_bank %}<p class="text">{{ case.report_to_bank }}</p>{% else %}<p class="empty">Written when the case closes.</p>{% endif %}
-  </section>
-</div>
-{% endif %}
 {% endblock %}

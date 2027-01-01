@@ -1,38 +1,57 @@
 {% extends "base.html" %}
-{% from "parts.html" import case_tags %}
+{% from "parts.html" import attention, sample_tag, outcome_tag, frozen_bar %}
 {% block title %}Cases{% endblock %}
 {% block live %}data-live{% endblock %}
 {% block main %}
 {% set open = cases | rejectattr('outcome') | list %}
-<div class="page-head">
-  <h1>Cases</h1>
-  <p class="lead">
-    {{ open | length }} open, {{ open | selectattr('urgent') | list | length }} urgent, {{ open | selectattr('unsure') | list | length }} unsure.
-    {% if viewer.role == 'OFFICER' %}Only cases that involve {{ viewer.bank }}.{% else %}All banks.{% endif %}
+{% set urgent = open | selectattr('urgent') | list | length %}
+{% set unsure = open | selectattr('unsure') | list | length %}
+<div class="page-head split">
+  <div>
+    <h1>Cases</h1>
+    <p class="lead">{% if viewer.role == 'OFFICER' %}Only cases that involve {{ viewer.bank }}.{% else %}All banks.{% endif %} Urgent ones come first. This page updates by itself.</p>
+  </div>
+  {% if cases %}
+  <p class="tags counts">
+    <span class="tag {{ 'urgent' if urgent else 'zero' }}">{{ urgent }} urgent</span>
+    <span class="tag {{ 'unsure' if unsure else 'zero' }}">{{ unsure }} unsure</span>
+    <span class="tag zero">{{ open | length }} open</span>
   </p>
+  {% endif %}
 </div>
-{% if cases %}
-<ul class="case-list">
-  {% for case in cases %}
-  <li>
-    <a class="case-row{% if case.urgent and not case.outcome %} is-urgent{% endif %}" href="/cases/{{ case.run_key | urlencode }}/{{ case.case_id | urlencode }}">
-      <span class="case-time">{{ case.opened_at or '--:--' }}</span>
-      <span class="case-name">
-        <span class="case-id">{{ case.case_id }} <span class="muted">{{ case.victim_bank or 'Bank not known' }} customer</span></span>
-        <span class="tags">{{ case_tags(case) }}</span>
-        {% if case.unsure_reason %}<span class="muted">{{ case.unsure_reason }}</span>{% endif %}
-      </span>
-      <span class="case-state">{{ case.outcome | outcome if case.outcome else 'Open, still working' }}</span>
-      <span class="case-money">{% if case.stolen_amount %}<strong>{{ case.frozen_amount | taka }}</strong> frozen<br> <span class="muted">of {{ case.stolen_amount | taka }} stolen</span>{% else %}<span class="muted">{{ 'No theft found' if case.outcome else 'Amount not known yet' }}</span>{% endif %}</span>
-      <span class="case-cost muted">AI cost {{ case.llm_cost_usd | usd }}</span>
-    </a>
-  </li>
-  {% endfor %}
-</ul>
+{% for title, group in [('Open', open), ('Closed', cases | selectattr('outcome') | list)] if group %}
+<section>
+  <h2>{{ title }} <span class="count">{{ group | length }}</span></h2>
+  <div class="case-list">
+    <p class="case-row case-head" aria-hidden="true"><span>Attention</span><span>Case</span><span>Result</span><span class="number">Stolen</span><span class="number">Frozen</span><span class="number">AI cost</span></p>
+    <ul>
+      {% for case in group %}
+      <li>
+        <a class="case-row{% if case.urgent and not case.outcome %} is-urgent{% endif %}" href="/cases/{{ case.run_key | urlencode }}/{{ case.case_id | urlencode }}">
+          <span class="tags case-attention">{{ attention(case) }}</span>
+          <span class="case-name">
+            <span><strong class="case-id">{{ case.case_id }}</strong> {{ sample_tag(case.run_key) }}</span>
+            <span class="muted">{{ case.victim_bank or 'Bank not known' }} customer, opened {{ case.opened_at or 'time not known' }}</span>
+          </span>
+          <span class="case-state">
+            {{ outcome_tag(case.outcome) }}
+            <span class="muted">{{ case.outcome | outcome if case.outcome else 'Still working on it' }}</span>
+            {% if case.unsure_reason %}<span class="step-unsure">Unsure: {{ case.unsure_reason }}</span>{% endif %}
+          </span>
+          <span class="case-stolen number"><span class="label">Stolen</span>{% if case.stolen_amount %}<strong>{{ case.stolen_amount | taka }}</strong>{% else %}<span class="muted">{{ 'None found' if case.outcome else 'Not known yet' }}</span>{% endif %}</span>
+          <span class="case-frozen number"><span class="label">Frozen</span>{% if case.stolen_amount or case.frozen_amount %}<strong>{{ case.frozen_amount | taka }}</strong>{% else %}<span class="muted">Nothing</span>{% endif %}
+            {% if case.stolen_amount %}{{ frozen_bar(case) }}{% endif %}</span>
+          <span class="case-cost number muted"><span class="label">AI cost</span>{{ case.llm_cost_usd | usd }}</span>
+        </a>
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+</section>
 {% else %}
 <div class="empty">
   <h2>No cases yet</h2>
   <p>A case appears here when a customer reports stolen money that touches {{ viewer.bank or 'any bank' }}. This page updates by itself.</p>
 </div>
-{% endif %}
+{% endfor %}
 {% endblock %}
