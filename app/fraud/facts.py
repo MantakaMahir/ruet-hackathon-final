@@ -59,6 +59,28 @@ def stop_at_innocent(transfers, innocent_accounts):
 
 # ---------------------------------------------------------------- facts for score_theft
 
+def caller_fits(claim, payer, own_accounts, words):
+    """The light check that city notice CN-02 asks for before a freeze: may this caller report this payment?
+
+    Anyone may report a theft from somebody else's account, and a family member often writes first. But the number
+    of a transfer alone proves nothing. So a caller who does not own the account must say that it is somebody
+    else's, and must also know the amount, the account or its owner.
+
+    claim:         the AI's "claims", and "for_somebody_else" (its "claims_to_be_someone_else"). match_claim() was
+                   sure, so a claimed amount fits the records
+    payer:         the account JSON of the account that paid
+    own_accounts:  the accounts of the login, which is always true
+    words:         everything this caller wrote
+    """
+    if payer["account_id"] in own_accounts:
+        return True
+    # The login leaves out accounts at banks that are not connected, so such an account may be the caller's own.
+    if not claim.get("for_somebody_else") and payer["view"] != "LIMITED":
+        return False
+    return bool(claim["amount"] or payer["account_id"] in (claim.get("account_ids") or [])
+                or payer.get("owner") and payer["owner"].lower() in words.lower())
+
+
 def theft_facts(claim, match, story_type, sender, sender_transfers, other_victims=0, files=()):
     """Facts for score_theft().
 

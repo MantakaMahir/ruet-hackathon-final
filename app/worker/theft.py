@@ -15,7 +15,8 @@ from app.fraud.rules import RuleChoice, choose_rule
 from app.fraud.trace import TraceResult
 from app.worker.actions import OPEN_STATUSES, ask_city, case_actions
 from app.worker.clock import city_now, minutes_left, seconds_per_minute
-from app.worker.caller import ask_caller, claim_and_story, compare_files, deciding_message, files, read_answers, still_waiting
+from app.worker.caller import (
+    ask_caller, caller_words, claim_and_story, compare_files, deciding_message, files, read_answers, still_waiting)
 from app.worker.closing import close_case, prepare_texts, tell_it_is_frozen
 from app.worker.corrections import about_decision, correction_for
 from app.worker.database import all_rows, db, one, run_sql, the_row
@@ -58,11 +59,13 @@ async def advance(run: RunState, case: dict) -> float | None:
     save_results(run, case_id)
     claim, story = claim_and_story(run.key, case_id, first["read"])
 
-    match = await find_payment(run, first["read"]["claims"], first["accounts"])
+    words = caller_words(run.key, case_id)
+    told_first = first["read"]["claims"] | {"for_somebody_else": claim["for_somebody_else"]}
+    match = await find_payment(run, told_first, first["accounts"], words)
     if match["sure"]:
-        claim = first["read"]["claims"]  # later answers only fill gaps, so they can't lose a payment we found
-    elif claim != first["read"]["claims"]:
-        match = await find_payment(run, claim, first["accounts"])
+        claim = told_first  # later answers only fill gaps, so they can't lose a payment we found
+    elif claim != told_first:
+        match = await find_payment(run, claim, first["accounts"], words)
     payments = [row for row in match["rows"] if row["ref"] in match["refs"]]
     compare_files(run.key, case_id, payments)
     if not match["sure"]:
@@ -87,7 +90,8 @@ async def advance(run: RunState, case: dict) -> float | None:
     record_step(run.key, case_id, "THEFT_SCORE", "Checked the report against the records", bank=case["victim_bank"],
                 reason=f"{match['why']}. Total in the records: {match['total']:,} Tk. Score {theft.total}.",
                 shared_text="The sender's bank checked the report against its records.",
-                evidence=match["refs"], confidence=theft.total, points=theft.points, unsure_about=theft.unsure_about)
+                evidence=match["refs"], confidence=theft.total, points=theft.points, unsure_about=theft.unsure_about +
+                ["The caller named a payment from an account that they do not own"] * match["stranger"])
 
     best, unclear = 0, []
     certain: set[str] = set()
@@ -212,14 +216,14 @@ async def ask_for_payment(run: RunState, case: dict, match: dict, first: dict) -
     record_step(run.key, case["case_id"], "NO_PAYMENT", "Could not find the payment yet", bank=case["victim_bank"],
                 reason=match["why"], evidence=match["refs"], ok=False,
                 shared_text="The sender's bank is looking for the payment.", unsure_about=[match["why"]])
+    # Who asks about somebody else's payment hears nothing about it, not even that it exists.
+    told = [] if first["claims_to_be_someone_else"] or match["stranger"] else None
     if first["intent"] not in ("REPORT_THEFT", "UNCLEAR"):
-        return await close_case(run, case["case_id"], "REJECTED", {"why": WHY_NOT.get(first["story_type"], match["why"])},
-                                [] if first["claims_to_be_someone_else"] else None)
+        return await close_case(run, case["case_id"], "REJECTED", {"why": WHY_NOT.get(first["story_type"], match["why"])}, told)
     asked = [await ask_caller(run, case["case_id"], info) for info in ("TRANSACTION_ID", "AMOUNT_AND_TIME")]
     if any([still_waiting(run, action) for action in asked]):
         return LOOK_AGAIN_MINUTES * seconds_per_minute(run.row())
-    return await close_case(run, case["case_id"], "REJECTED", {"why": match["why"]},
-                            [] if first["claims_to_be_someone_else"] else None)
+    return await close_case(run, case["case_id"], "REJECTED", {"why": match["why"]}, told)
 
 
 # --- Watching ---
