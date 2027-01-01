@@ -113,7 +113,8 @@ def admin(viewer: Admin):
         "users": [pick(user, "id", "email", "bank", "approved") for user in overview["users"]],
         "activity": [pick(step, "at", "bank", "case_id", "title", "ok") for step in overview["activity"]],
         "failures": [pick(failure, "at", "bank", "case_id", "what", "next") for failure in overview["failures"]],
-        "llm_cost_usd_total": overview["llm_cost_usd_total"],
+        **pick(overview, "llm_cost_usd_total", "llm_calls_without_price"),
+        "llm_cost_without_case": [pick(row, "what", "usd") for row in overview["llm_cost_without_case"]],
         "cases": [pick(case, "run_key", "run_id", "case_id", "llm_cost_usd") | outcome(case)
                   for case in page_data.list_cases(viewer)],
     }
@@ -202,6 +203,7 @@ def case(viewer: Viewer, run_key: str, case_id: str):
     return summary(found) | {
         "on_path": found["your_role"] == "ON_PATH",
         "sureness": main.sureness(found["confidence"]),
+        "doubts": made["doubts"],  # of the corrections. The other doubts stand in the steps
         **pick(found, "hidden_note", "confidence", "message_to_caller", "report_to_bank", "hidden_link"),
         "messages": [pick(message, "at", "text", "reply") | {
             "files": [pick(file, "name", "what_it_says", "matches_records") for file in message["files"]],

@@ -98,6 +98,8 @@ export type CaseMessage = {
 export type Case = CaseSummary & {
   on_path: boolean;
   sureness: string;
+  /** Doubts that come from corrections. The others are in `steps[].unsure_about`. */
+  doubts: string[];
   hidden_note: string | null;
   confidence: number | null;
   message_to_caller: string | null;
@@ -140,12 +142,14 @@ export type Admin = {
   activity: { at: string | null; bank: string | null; case_id: string | null; title: string; ok: boolean | null }[];
   failures: { at: string | null; bank: string | null; case_id: string | null; what: string; next: string }[];
   llm_cost_usd_total: number;
+  llm_calls_without_price: number;
+  llm_cost_without_case: { what: string; usd: number }[];
   cases: (Outcome & { run_key: string; run_id: string | null; case_id: string; llm_cost_usd: number })[];
 };
 
 /** GET /api/method. The last item of an account or design row is the number of its source, or null for our own choice. */
 export type Method = {
-  bars: { freeze: number; temporary: number; ask: number; no_sign: number };
+  bars: { freeze: number; temporary: number; ask: number; no_sign: number; review: number };
   theft: [points: number, sign: string, why: string][];
   account: [points: number, sign: string, why: string, source: number | null][];
   design: [choice: string, found: string, source: number | null][];

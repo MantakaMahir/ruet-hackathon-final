@@ -20,7 +20,7 @@ function HowWeDecide() {
   return (
     <>
       <PageHead title="How we decide"
-        lead="AI reads the message and can misread it. Code checks the bank's records, adds these points and decides. From the same facts it always decides the same." />
+        lead={`AI reads the message and can misread it. Code checks the bank's records, adds these points and decides. From the same facts it always gives the same points. Only for an unclear account, a second AI gives its view. It can move the result by ${bars.review} points at most, and it can never cause a permanent freeze.`} />
 
       <Section title="From points to action">
         <Panel className="grid gap-5">

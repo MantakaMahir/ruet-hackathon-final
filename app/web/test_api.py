@@ -132,7 +132,7 @@ def test_an_answer_names_only_fields_that_the_page_shows():
                "only_reported", "stolen_amount", "frozen_amount", "urgent", "unsure", "unsure_reason", "llm_cost_usd"}
     assert set(row) == summary | {"linked"}
     case = client.get(CASE).json()
-    assert set(case) == summary | {"on_path", "sureness", "hidden_note", "confidence", "message_to_caller", "report_to_bank",
+    assert set(case) == summary | {"on_path", "sureness", "doubts", "hidden_note", "confidence", "message_to_caller", "report_to_bank",
                                    "hidden_link", "messages", "steps", "hops", "freezes", "money_map", "linked_cases"}
     assert set(case["steps"][0]) == {"id", "at", "title", "reason", "document_id", "evidence", "confidence", "unsure_about",
                                      "result", "ok", "points", "used", "decision"}
@@ -172,6 +172,7 @@ def test_a_correction_is_made_read_and_taken_back_only_by_the_own_bank(decided):
     assert post(other, f"{CASE}/corrections", account_id="TB-222222", verdict="HONEST", why="x").status_code == 404
     assert post(client, f"{CASE}/corrections", account_id="TB-222222", verdict="HONEST", why="PRIVATE-WHY").json() == {"ok": True}
     made = decision(client)[0]["correction"]
+    assert client.get(CASE).json()["doubts"] and other.get(CASE).json()["doubts"] == []
     assert set(made) == {"id", "who", "email", "at", "says", "why"} and made["why"] == "PRIVATE-WHY"
     assert "PRIVATE-WHY" not in other.get(CASE).text
     assert post(other, f"{CASE}/corrections/{made['id']}/take-back").status_code == 404
