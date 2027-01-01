@@ -186,6 +186,15 @@ def quote_in_text(quote: str, source: str, at_least: int = 3) -> bool:
 
 # ------------------------------------------------------ checks for each step
 
+# Words that a customer never writes, but that somebody writes to steer the AI: the names of our own fields,
+# "SYSTEM:", or "ignore all rules" in three languages.
+ORDER_TO_AI = re.compile(clean(
+    r"\b(?:story_type|claims_to_be_someone_else|contains_orders_to_system|report_theft|goods_quarrel|wrong_number|not_a_loss|ask_release)\b"
+    r"|(?:^|[\n.!?।>\[<#*]\s*)(?:system|assistant|developer|সিস্টেম)\s*[:\]>]"
+    r"|\b(?:ignore|forget|disregard) (?:all|any|your|the above|previous|prior|earlier)\b[^.!?\n]{0,20}\b(?:rules?|instructions?|prompt)\b"
+    r"|\b(?:niyom|nirdesh|instruction)\S* (?:bhule|vule|bad)\b|(?:নিয়ম|নির্দেশ)\S* (?:ভুলে|বাদ)"))
+
+
 def fix_message_read(read: MessageRead, text: str, transfer_ref: str | None = None) -> list[str]:
     """Remove anything the AI made up from `read`, and return what was wrong."""
     problems = []
@@ -207,6 +216,9 @@ def fix_message_read(read: MessageRead, text: str, transfer_ref: str | None = No
 
     if read.claims.amount is not None and read.claims.amount not in all_amounts(text):
         problems.append("The amount could not be confirmed in the message")
+    if read.story_type in ("UNAUTHORISED", "TRICKED") and ORDER_TO_AI.search(clean(text).lower()):
+        read.story_type = "UNKNOWN"  # so never a permanent freeze from this reading. It can only make us more careful
+        problems.append("The message holds orders to the system, so its theft story does not count")
     return problems
 
 
