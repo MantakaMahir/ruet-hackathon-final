@@ -5,6 +5,8 @@ Marking the event as processed and adding its jobs is one transaction.
 import logging
 from itertools import groupby
 
+from psycopg import OperationalError
+
 from app.db.connection import Connection
 from app.worker.database import all_rows, as_json, db
 from app.worker.jobs import add_job, wake_case
@@ -39,6 +41,8 @@ def process(event: dict) -> None:
             HANDLERS.get(event["kind"], unknown_kind)(conn, event["run_key"], event["payload"], event)
             mark_processed(conn, event, None)
         return
+    except OperationalError:  # the database is away, so this event waits for the next round
+        raise
     except Exception as problem:  # one bad event must not stop the others
         error = type(problem).__name__
         log.exception("event n=%s kind=%s failed", event["n"], event["kind"])
