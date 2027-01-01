@@ -142,7 +142,7 @@ A bank sees a case only if its customer is the victim, or its account is on the 
 ## 6. Documents
 
 1. **Before any run:** read the whole library once. Save one rule card per document: id, issuer, dates, what it replaces, what it allows, evidence needed, limits, approval needed, and the exact source sentence. A teammate checks every freeze card by eye.
-2. **Choosing:** code keeps cards from the right bank that are valid at city time, not replaced, and about this action. If two remain, the newest wins and the case says so. If none remain, no freeze.
+2. **Choosing:** code keeps cards from the right bank that are valid at city time, not replaced, and about this action. If two remain, a circular wins over a manual, then the newest wins, and the case says so. If none remain, no freeze.
 3. **Rule change in a run:** read the new document at once and save it for that run only. Then recheck every open freeze made under the old rule, and confirm again if needed [M7].
    - Code checks each new card against the document itself: the kind of document, every amount, the length of a freeze, the channel and its hours, and every document it names [M7]. Nobody checks by eye during a run [X1]. A card that fails allows nothing, and the old rule does not go on in its place, so we do not freeze under it.
 4. **API disagrees:** believe the API. Read the rejection reason, fix the request, and retry once [M8].
