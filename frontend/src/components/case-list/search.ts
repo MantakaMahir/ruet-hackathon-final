@@ -4,7 +4,7 @@ import type { CaseRow } from "@/lib/types";
 const shownText = (row: CaseRow) => [
   row.run_id, row.case_id, row.victim_bank ?? "Bank not known", row.opened_at,
   row.run_key === "SAMPLE" && "SAMPLE DATA", row.linked && "Linked", row.urgent && !row.outcome && "Urgent", row.unsure && "Unsure",
-  row.outcome ? "Closed" : "Open", row.outcome_word, row.outcome_text, row.unsure_reason,
+  row.outcome ? "Closed" : row.run_over ? "Not closed" : "Open", row.outcome_word, row.outcome_text, row.unsure_reason,
   row.stolen_amount, row.frozen_amount || null,
 ].filter(Boolean).join(" ");
 

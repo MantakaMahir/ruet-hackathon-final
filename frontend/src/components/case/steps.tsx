@@ -56,7 +56,7 @@ function StepItem({ step, number, last, children }: { step: Step; number: number
       </span>
       <div className={cn("grid min-w-0 gap-1", !last && "pb-6")}>
         <h3 className="wrap-anywhere decoration-2 underline-offset-4 group-target/step:underline">{step.title}</h3>
-        {step.result && !/^MSG-\d+$/.test(step.result) && (
+        {step.result && !/^MSG-[\d*]+$/.test(step.result) && (
           <p className="wrap-anywhere"><strong className={cn("font-semibold", failed && "text-risk")}>{failed ? "Refused or failed" : answer ? "Answer" : step.ok ? "Result" : "Waiting"}:</strong> {step.result}</p>
         )}
         {step.reason && <p dir="auto" className="max-w-[75ch] text-pretty wrap-anywhere text-muted-foreground">{step.reason}</p>}
