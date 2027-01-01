@@ -184,13 +184,14 @@ def case_summary(row):
 
 
 def list_cases(viewer):
-    """Open cases first. Among them, urgent, then unsure, then newest."""
+    """The run that plays now first. In it, open cases, then urgent, then unsure, then newest."""
     if not may_see(viewer):
         return []
     with connect() as db:
         rows = db.execute(
             cases_for(viewer) + """
-             ORDER BY c.status = 'CLOSED', c.urgent DESC, c.unsure DESC, c.opened_at DESC NULLS LAST""",
+             ORDER BY (SELECT status = 'ENDED' FROM runs WHERE runs.run_key = c.run_key),
+                      c.status = 'CLOSED', c.urgent DESC, c.unsure DESC, c.opened_at DESC NULLS LAST""",
             {"bank": viewer["bank"]},
         ).fetchall()
         linked = {(row["run_key"], row["case_id"]) for row in db.execute(
