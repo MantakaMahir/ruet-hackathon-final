@@ -19,7 +19,7 @@ Status: TODO, DOING, DONE, BLOCKED. Ids in brackets point to `docs/question.md`.
 | MA4 Spec and contract | 9:45 | DONE, frozen |
 | Bank rule choice, `choose_rule()` | 10:00 | DONE, 77 tests, no live run yet |
 | Gates, score, tracing, amounts [M12 M13] | 9:45 | DOING | `docs/SPEC.md`, `docs/CONTRACT.md` |
-| MA5 AI instructions (M1 to M13) | 10:15 | TODO | AI instructions folder |
+| MA5 AI instructions (M1 to M13) | 10:15 | DONE, first version works live. Repeat after each score | `app/ai/` |
 | MA6 Judge us | 12:30 | TODO | 3 fixes |
 | MA7 Pitch, 4 minutes live plus 4 minutes of questions | 2:30 | TODO | `docs/pitch.md` |
 | MA8 Question practice | 4:00 | TODO | |
@@ -49,7 +49,7 @@ Status: TODO, DOING, DONE, BLOCKED. Ids in brackets point to `docs/question.md`.
 | **One theft from message to close** | 10:00 | DOING |
 | Watch, confirm, release, rule change, restart [M6 M7 M8 F4] | 11:00 | TODO |
 
-## Screens: Mantaka, with an agent
+## Product and user experience: Mantaka owns it, Mobin shows the flow in the demo
 
 | Step | By | Status |
 | --- | --- | --- |

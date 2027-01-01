@@ -152,6 +152,8 @@ Ids above are made-up examples. Sample data shows a "SAMPLE DATA" label.
 }
 ```
 
+**Answer a question:** `{"answer", "answered", "document_ids", "quotes", "unsure_about"}`. **Read a bank document:** `{"rules": [...]}`, several rules per document. All values are in `app/ai/shapes.py`.
+
 **Write texts:** `{"message_to_caller", "report_to_bank"}`, from facts that code supplies.
 
 **Code checks after every call:** the shape is valid, every id exists in our records, amounts match the records, `adjust` is between -10 and 10, and a review never lifts a case to 65 or more. A file that does not match the records never counts as evidence. If a check fails or the AI is down, use the code-only path and mark the case unsure.
@@ -184,7 +186,8 @@ decide_release(identity_ok, source_proven, evidence_complete) -> {"action": "REL
 # rules.py
 choose_rule(...)                       # built and tested
 
-# app/ai/steps.py      every function returns (result, usage). usage goes to llm_calls
+# app/ai/steps.py      every async function returns StepResult(data, usage, problems, used_fallback)
+#                      usage is a list: one llm_calls row each, two after a retry. problems: mark the case unsure
 read_message, read_file, write_texts, answer_question, review_case, read_document
 
 # app/db/connection.py
