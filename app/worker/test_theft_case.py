@@ -12,6 +12,7 @@ import pytest
 from app.city.client import CityClient, CityError
 from app.db.connection import load_env
 from app.types import Row
+from app.web import page_data
 from app.worker.cases import advance_case
 from app.worker.database import all_rows, as_json, run_sql
 from app.worker.run_state import RunState
@@ -68,6 +69,29 @@ def test_a_stranger_gets_nobody_frozen(own: bool, for_other: bool, amount: int |
         assert freezes or {"HOW_IT_HAPPENED", "AMOUNT_AND_TIME"} <= asked  # an honest helper can still answer
         traced = all_rows("SELECT 1 FROM hops WHERE run_key = %s", KEY)
         assert bool(traced) is freezes  # so a stranger's report also adds no "other victim" to another case
+    finally:
+        run_sql("DELETE FROM runs WHERE run_key = %s", KEY)
+
+
+def test_two_victims_of_one_account_are_linked_on_both_pages() -> None:
+    event = CASE["event"]
+    first = next(t for t in CASE["transfers"] if t["ref"] == event["transfer_ref"])
+    victim = next(a for a in CASE["accounts"] if a["account_id"] == first["from_account"])
+    case = {**CASE, "accounts": [*CASE["accounts"], {**victim, "account_id": "BC-0001", "owner": "Second Victim"}],
+            "transfers": [*CASE["transfers"], {**first, "ref": "TX-SECOND", "from_account": "BC-0001"}]}
+    city = City(case)
+    try:
+        report(city, event["customer"]["accounts"])
+        run_sql("INSERT INTO cases (run_key, case_id, victim_bank) VALUES (%s, 'K-2', %s)", KEY, event["bank"])
+        run_sql("INSERT INTO messages (run_key, message_id, case_id, at, bank, text, read_result)"
+                " SELECT run_key, 'M-2', 'K-2', at, bank, text, jsonb_set(jsonb_set(read_result, '{accounts}', '[\"BC-0001\"]'),"
+                " '{read,claims,transfer_ids}', '[\"TX-SECOND\"]') FROM messages WHERE run_key = %s", KEY)
+        asyncio.run(advance_case(RunState(KEY, cast(CityClient, city)), {"case_id": "K-2"}))
+        admin = {"role": "ADMIN", "bank": None, "approved": True}
+        assert {row["case_id"] for row in page_data.list_cases(admin) if row["run_key"] == KEY and row["linked"]} == {"K-1", "K-2"}
+        for case_id, other in (("K-1", "K-2"), ("K-2", "K-1")):
+            shown = page_data.get_case(admin, KEY, case_id)
+            assert shown and (other, first["to_account"]) in [(link["case_id"], link["account"]) for link in shown["linked_cases"]]
     finally:
         run_sql("DELETE FROM runs WHERE run_key = %s", KEY)
 
