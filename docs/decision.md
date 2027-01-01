@@ -1,0 +1,161 @@
+# Decision: how Golden Hour decides and is built
+
+Ids in brackets point to `docs/question.md`. **(A)** = our assumption, to tune on the Test Runner. **(API)** = check in `city-api.md`. Nothing here has been built or tested yet.
+
+## 1. Three designs
+
+- **A. Free agent.** One strong LLM gets every tool and decides everything itself.
+- **B. Fixed workflow.** Code runs fixed steps and decides by points. The LLM only reads and writes text.
+- **C. Hybrid.** B, plus one strong LLM review for unclear cases only. The reviewer can look things up but cannot act.
+
+Scores are our estimates, not measurements.
+
+| Marks | A | B | C | Why |
+| --- | --- | --- | --- | --- |
+| Fraud decisions (30) | 19 | 23 | 26 | A gives different answers to the same facts. B is weak on odd stories |
+| Backend (20) | 10 | 18 | 17 | A is hard to resume after a restart |
+| Design (15) | 9 | 11 | 14 | C has a clear reason for each part |
+| Product (15) | 11 | 12 | 12 | B and C record neat steps for the officer |
+| Live run (10) | 5 | 9 | 8 | A makes many slow calls while the clock runs |
+| Cost and code (10) | 3 | 9 | 8 | A pays a strong model for every message |
+| **Total** | **57** | **82** | **85** | |
+
+**Recommended: C, built as B first.** The review step is added last. If we run late, we drop it and still have a complete B.
+
+- **Rejected A:** a message could talk it into a freeze [M11], and its amounts cannot be trusted.
+- **Rejected B alone:** points cannot judge a strange but honest story. The gap is small, so B is our safe fallback.
+
+## 2. How fraud is decided
+
+Code answers two questions, each from 0 to 100. **Confidence = the lower of the two.** It is a score, not a probability.
+
+**First, two gates.** The transfer must exist in the bank records. The caller must own the account or pass the one-time code [M9]. If not, no freeze and no private facts.
+
+| Was this money stolen? (A) | | Is this account part of it? (A) | |
+| --- | --- | --- | --- |
+| Transfer matches the claim | +40 | First receiver of the stolen money | +50 |
+| Story is theft or a trick | +25 | Later receiver, half or more of its new money is stolen | +30 |
+| First payment ever to this receiver | +15 | Sends on 70% or more within 10 city minutes | +25 |
+| Unusual amount for this sender | +10 | New, or almost no history | +15 |
+| Another separate victim, same receiver | +20 | Many unrelated senders, or splits to many accounts | +15 |
+| Quarrel over goods or late delivery | -40 | Emptied or cashed out | +10 |
+| Claim or file disagrees with the records | -30 | Already in another confirmed case of this run | +30 |
+| | | Long, steady, shop-like history | -30 |
+| | | Stolen part is small next to its normal flow | -20 |
+
+**Tracing.** Each account has a stolen part and an honest part, kept per case. Only transfers after the theft count. When money leaves, the stolen part leaves first. So the honest balance stays untouched, and the stolen total never grows. We rejected sharing by percentage, because it marks a little of everyone's money as stolen. Follow up to 5 hops (A), and watch accounts that still hold stolen money. Banks that are not connected show less, so the trail there is marked unsure.
+
+**How much to freeze.** The smallest of: stolen part there now, free balance if visible, and the bank rule's limit. Look up again just before freezing. All freezes in a case together never exceed the stolen amount.
+
+**Innocent explanation.** Before every freeze, write the best innocent reason (shop sale, salary, family, loan repaid) and the record that would prove it. Code checks that record. If it cannot be checked, it goes under "unsure about".
+
+| Confidence (A) | Action |
+| --- | --- |
+| 80 or more | Freeze and confirm, if the bank rule's evidence is complete |
+| 50 to 79 | Freeze temporarily, and ask for what is missing at the same time |
+| 30 to 49 | Do not freeze. Ask and watch |
+| Under 30 | Refuse or just answer, with a polite reason |
+| Falls under 40 after a freeze | Release. Also release any amount above the stolen part (API) |
+
+- A temporary freeze ends by itself, so its bar is low. A confirmed freeze hurts longer, so its bar is high.
+- If a temporary freeze never reaches 80, let it end and close the case as unsure. No case waits for a person [X1].
+- A complaint alone never releases money. Only bank records or checked files change the score.
+- The same points apply to everyone. No account, name or test problem is in the code [X5].
+
+## 3. LLM or code
+
+| Job | Who |
+| --- | --- |
+| Read a message or PDF into fixed fields (intent, claims, ids, story type) | Cheap model |
+| Write the reply and bank report from facts that code gives | Cheap model |
+| Answer questions from current notices and documents | Cheap model |
+| Turn library documents into rule cards, once, before any run | Strong model |
+| Review cases at 40 to 79, or with conflicting facts | Strong model, 4 lookups at most |
+| Gates, points, tracing, amounts, rule choice, every action | Code only |
+
+- The reviewer can move a score by 10 at most, and can never lift a case to 80. Callers' text is passed as marked data, never as instructions.
+- **Models:** `claude-haiku-5-5` (cheap, $0.10 in and $0.50 out per million tokens) and `claude-opus-5-6` (strong, $4 and $20). Prices are from a 10 December 2026 list. Opus 5.6 keeps data for 30 days, and our data is fictional. Test Haiku on Bangla scans first. If it misreads, use the strong model for scans.
+- **Rough cost (A):** about $0.001 to $0.003 for a simple case, about $0.05 with a review.
+- **Control:** every call is saved with its tokens, price and case. At most 6 calls at once, theft reports first. Soft limit of $0.10 a case, then cheap model only. Spam gets one cheap call. Check our account's rate limit this morning.
+
+## 4. Reliability
+
+- **Event log.** The route checks the key, saves the event, and answers 200. A separate worker does the rest. No LLM call happens in the route [B2].
+- **Duplicates.** A unique key on run and event id. The second copy is ignored [F1].
+- **Order.** One case is handled one event at a time. Different cases run in parallel.
+- **Same theft.** The same transfer or victim account joins one case. Different victims of one criminal account get separate, linked cases [F3, O1].
+- **Unknown freeze result.** Save the action before sending it. No answer means "unknown", not "failed". Check the real state first, then retry (API). Until then, count the money as frozen, so we never freeze twice [F2].
+- **Restart.** On start, and every 20 seconds (A), fetch missed events from the city (API) and save them the same way. Timers live in the database, not in memory [F4].
+- **LLM down.** 20-second limit (A), one retry, then code only: find ids and amounts by pattern, including Bangla digits. Freeze temporarily at most, reply from a template, and mark the case unsure.
+- **Repeated run ids.** Each run gets our own unique id. A start with new bank tokens on an old `R-1` is a new run. The same tokens again are a duplicate [B11] (API: what marks a new run). Every row carries our run id.
+
+## 5. What each bank sees
+
+A bank sees a case only if its customer is the victim, or its account is on the money's path.
+
+| | Own customer | Other bank's side |
+| --- | --- | --- |
+| Shown | Everything we recorded | Bank name, masked account, stolen amount, time, freeze status, rule used |
+| Hidden | Nothing | Name, phone, message, files, balance, other transfers |
+
+**Why:** the other bank needs enough to trust the freeze and follow the money. It does not need a stranger's private life. Shared reasons are written without personal details. The server filters every query by the signed-in bank, and a pending or suspended bank gets nothing [U10, U11]. Admin sees all.
+
+## 6. Documents
+
+1. **Before any run:** read the whole library once. Save one rule card per document: id, issuer, dates, what it replaces, what it allows, evidence needed, limits, approval needed, and the exact source sentence. A teammate checks every freeze card by eye.
+2. **Choosing:** code keeps cards from the right bank that are valid at city time, not replaced, and about this action. If two remain, the newest wins and the case says so. If none remain, no freeze.
+3. **Rule change in a run:** read the new document at once and save it for that run only. Then recheck every open freeze made under the old rule, and confirm again if needed [M7].
+4. **API disagrees:** believe the API. Read the rejection reason, fix the request, and retry once [M8].
+5. **Bank notices** are in a separate table that the freeze code never reads [X2]. They are read fresh for each answer [U8].
+
+## 7. Stack (needs Mantaka's yes, except hosting)
+
+**Hosting is decided: our own always-on Ubuntu 24.04 server.** Python is already there.
+
+| Part | Choice | Why |
+| --- | --- | --- |
+| Backend | Python, FastAPI | No new runtime on the server |
+| Database | PostgreSQL on the same server | Survives restarts, and two processes can write safely |
+| Screens | Server-made pages (Jinja and HTMX) in the same app | No second app, no build step, and the server controls what is sent |
+| Running | Two systemd services, web and worker, with automatic restart | No Docker needed. `systemctl restart` is our restart answer for the form |
+| Address | A new nginx site on its own subdomain, with https | Submit the final https address, because redirects are not allowed |
+
+- **Care:** the server is shared. Use free local ports, add one new nginx file, run `nginx -t`, then reload. Never restart nginx or edit existing sites. Allow large request bodies for PDFs.
+- **Testing the live version:** a Test Runner already runs on the same server, reachable only from the server itself. Set `CITY_URL=http://127.0.0.1:12027`. The runner is inside Docker, so register an event address it can reach: our public https address.
+- **Rejected:** serverless hosting (stops long work), a separate React app (more to build and deploy), and SQLite (fine as a fallback, but weaker with two writers).
+- **Limit:** one server is one point of failure. We accept that, and rely on automatic restart and catch-up.
+
+## 8. Attack, as a strict judge
+
+**Three strongest reasons this loses**
+
+1. **The numbers look invented.** "Why 80?" needs an answer. Keep a small table of test runs, with wrong freezes and missed thefts at two or three thresholds.
+2. **One wrong rule card breaks many freezes.** The rejections would be visible in our own records. Check the cards by eye before tuning any points.
+3. **It was never run at real speed online.** The judged run comes after 4:00 PM, when we cannot fix anything. Test at 9 seconds per city minute, with a restart in the middle, before 3:15 PM.
+
+**Most likely unfinished:** the rule change during a run, with old freezes confirmed again.
+
+**Smallest version that still scores well**
+
+- Event log, duplicates, catch-up, and run isolation
+- Read message, two gates, points, tracing to 3 hops, freeze, confirm, release, refuse, reply, close
+- Checked rule cards, and a simple rule change
+- Admin: approve banks, activity, failures, cost
+- Bank: case list, one clear case page, notices, documents, with the bank filter tested
+
+**Without AI?** It fails. Code cannot read Bangla stories, scans or the library.
+
+**Verdict: SHRINK.** Build B first, get one real case working online by 11:00, and add the review step only after that works.
+
+## 9. What to cut first, in order
+
+1. Officer corrections [O3]
+2. Money map drawing [O2]. Keep the hops as a table
+3. Strong-model review. Unclear cases stay temporary and marked unsure
+4. Live page updates. Use refresh
+5. Hops 4 and 5
+6. Linked cases page [O1]. Keep the link in the record
+
+Cheap to keep: private logs [O4], by never logging message text or phone numbers.
+
+**Never cut:** the two gates, the rule on every freeze, unknown-result checks, catch-up, the bank filter, and case records with cost.
