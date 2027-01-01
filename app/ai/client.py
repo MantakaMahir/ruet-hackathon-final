@@ -45,6 +45,8 @@ INSTRUCTIONS = Path(__file__).parent / "instructions"
 _slots = asyncio.Semaphore(MAX_CALLS_AT_ONCE)
 _client: openai.AsyncOpenAI | None = None
 # When the work that asks must go on without the AI, in the event loop's time. Each job sets its own.
+QUIET_S = 60  # after two models that did not answer in time, the code goes on alone for so long
+_quiet_until = 0.0
 answer_by: ContextVar[float | None] = ContextVar("answer_by", default=None)
 
 
@@ -105,12 +107,15 @@ async def call_model[T: BaseModel](
     instruction = (INSTRUCTIONS / f"{purpose}.md").read_text(encoding="utf-8")
     data, error, tokens_in, tokens_out, price = None, "", 0, 0, None
 
+    global _quiet_until
     started = time.monotonic()
     try:
         async with asyncio.timeout_at(answer_by.get()), _slots:  # waiting for a slot is not counted in `ms`
             started = time.monotonic()
             # A busy provider can answer "come back in 60 seconds", and the library would wait that long. A case cannot.
             # So we do the second try ourselves, at once, with the strong model: it has its own limit.
+            if started < _quiet_until:
+                raise TimeoutError
             for model in (model, STRONG_MODEL):
                 try:
                     async with asyncio.timeout(timeout_s + 2):
@@ -152,6 +157,9 @@ async def call_model[T: BaseModel](
                     # Log only the name: a ValidationError message can contain customer text.
                     error = type(problem).__name__
                     break
+            else:
+                if "Timeout" in error:  # both hang. Every next look at a case would wait as long again
+                    _quiet_until = time.monotonic() + QUIET_S
     except TimeoutError:
         error = "NoTimeLeft"
     ms = int((time.monotonic() - started) * 1000)

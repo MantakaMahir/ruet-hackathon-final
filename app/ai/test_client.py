@@ -53,3 +53,20 @@ def test_a_hanging_ai_stops_when_the_case_must_go_on(monkeypatch):
     result = asyncio.run(ask())
     assert time.monotonic() - started < 5
     assert result.data is None and result.error == "NoTimeLeft"
+
+
+def test_an_ai_that_hangs_is_left_alone_for_a_minute(monkeypatch):
+    asked = []
+
+    async def hang(_request):
+        asked.append(1)
+        await asyncio.sleep(30)
+
+    monkeypatch.setattr(client, "_quiet_until", 0.0)
+    monkeypatch.setattr(client, "_client", openai.AsyncOpenAI(
+        base_url="http://test", api_key="test", max_retries=0,
+        http_client=openai.DefaultAsyncHttpxClient(transport=httpx2.MockTransport(hang))))
+    for _ in range(2):
+        started = time.monotonic()
+        assert asyncio.run(client.call_model("write_texts", {}, Word, client.CHEAP_MODEL, timeout_s=-1.8)).data is None
+    assert len(asked) == 2 and time.monotonic() - started < 0.1  # both models once, then nobody
