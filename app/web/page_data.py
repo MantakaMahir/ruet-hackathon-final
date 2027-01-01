@@ -305,6 +305,7 @@ def show_step(viewer, role, row):
     own = (is_admin(viewer) or row["bank"] == viewer["bank"]
            or (row["bank"] is None and role == "VICTIM"))
     return {
+        "id": row["id"],
         "at": clock(row["at"]),
         "title": plain(row["title"] if own else hide_ids(row["title"])),
         "reason": plain(row["reason"] if own else hide_ids(row["shared_text"]) or HIDDEN_REASON),

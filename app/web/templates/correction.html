@@ -1,0 +1,49 @@
+{# Inside one step: the officer's correction it used, and the form to call this decision wrong #}
+{% from "parts.html" import field_error %}
+{% set used = corrections.used.get(step.id) %}
+{% if used %}
+<div class="callout info">
+  <p><strong>An officer's correction was used here.</strong> {{ used.who }} wrote on {{ used.at }} (real time): {{ used.says }}.</p>
+  <p dir="auto">Reason: {{ used.why }}</p>
+  {% if used.may_open %}<p><a href="/cases/{{ used.run_key | urlencode }}/{{ used.case_id | urlencode }}">Open the corrected case {{ used.case_id }}{% if used.run_id %} of run {{ used.run_id }}{% endif %}</a></p>{% endif %}
+  {% if used.taken_back %}<p>It is no longer in use. It was taken back or replaced, or an account like this later showed stronger signs.</p>{% endif %}
+</div>
+{% endif %}
+{% set decision = corrections.open.get(step.id) %}
+{% if decision and decision.correction %}
+<div class="callout unsure" id="correct-{{ decision.account_id }}">
+  <p><strong>Marked as wrong.</strong> {{ decision.correction.who }}{% if decision.correction.email %} ({{ decision.correction.email }}){% endif %} wrote on {{ decision.correction.at }} (real time): {{ decision.correction.says }}.</p>
+  <p dir="auto">Reason: {{ decision.correction.why }}</p>
+  <p>Later decisions on accounts like this one use it.</p>
+  <form method="post" action="/cases/{{ case.run_key | urlencode }}/{{ case.case_id | urlencode }}/corrections/{{ decision.correction.id }}/take-back">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <button class="second">Take it back</button>
+  </form>
+</div>
+{% elif decision %}
+{% set wrong = form.account_id == decision.account_id %}
+{% set errors = form.errors if wrong else {} %}
+<details id="correct-{{ decision.account_id }}"{% if wrong %} open{% endif %}>
+  <summary>Is this decision wrong?</summary>
+  <form class="stack" method="post" action="/cases/{{ case.run_key | urlencode }}/{{ case.case_id | urlencode }}/corrections">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="account_id" value="{{ decision.account_id }}">
+    <div>
+      <label for="verdict-{{ step.id }}">What is wrong?</label>
+      <select id="verdict-{{ step.id }}" name="verdict" required>
+        <option value="">Choose</option>
+        <option value="HONEST"{% if wrong and form.verdict == 'HONEST' %} selected{% endif %}>This account is honest</option>
+        <option value="FREEZE"{% if wrong and form.verdict == 'FREEZE' %} selected{% endif %}>This account should have been frozen</option>
+      </select>
+      {{ field_error(errors, 'verdict') }}
+    </div>
+    <div>
+      <label for="why-{{ step.id }}">Why?</label>
+      <textarea id="why-{{ step.id }}" name="why" rows="2" maxlength="300" required>{{ form.why if wrong }}</textarea>
+      {{ field_error(errors, 'why') }}
+    </div>
+    <p class="hint">Later decisions on accounts like this one will use it. It does not lift a freeze.</p>
+    <button>Mark as wrong</button>
+  </form>
+</details>
+{% endif %}

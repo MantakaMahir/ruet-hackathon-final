@@ -10,6 +10,7 @@ import os
 import secrets
 from pathlib import Path
 from typing import Annotated
+from urllib.parse import quote
 
 import psycopg
 from fastapi import Depends, FastAPI, Form, HTTPException, Request
@@ -24,7 +25,7 @@ from app.db.connection import connect, load_env
 from app.db.passwords import check_password, hash_password
 from app.fraud import score
 from app.private_logs import start_logs
-from app.web import method, page_data
+from app.web import corrections, method, page_data
 from app.web.events import router as events_router
 
 load_env()
@@ -374,12 +375,40 @@ def cases(request: Request, viewer: Viewer):
     return page(request, "cases.html", cases=page_data.list_cases(viewer))
 
 
-@app.get("/cases/{run_key}/{case_id}")
-def case(request: Request, viewer: Viewer, run_key: str, case_id: str):
+def case_page(request, viewer, run_key, case_id, status_code=200, **form):
     found = page_data.get_case(viewer, run_key, case_id)
     if found is None:
         raise HTTPException(404)
-    return page(request, "case.html", case=found)
+    return page(request, "case.html", status_code, case=found, form=form,
+                corrections=corrections.for_case(viewer, run_key, case_id))
+
+
+@app.get("/cases/{run_key}/{case_id}")
+def case(request: Request, viewer: Viewer, run_key: str, case_id: str):
+    return case_page(request, viewer, run_key, case_id)
+
+
+@app.post("/cases/{run_key}/{case_id}/corrections", dependencies=CSRF)
+def correct(request: Request, viewer: Viewer, run_key: str, case_id: str, account_id: Annotated[str, Form()] = "",
+            verdict: Annotated[str, Form()] = "", why: Annotated[str, Form()] = ""):
+    """An officer marks the decision on an account of their own bank as wrong. No case waits for this."""
+    why = why.strip()
+    if not corrections.may_correct(viewer, run_key, case_id, account_id):
+        raise HTTPException(404)
+    errors = corrections.errors(verdict, why)
+    if errors:
+        return case_page(request, viewer, run_key, case_id, 422, account_id=account_id, verdict=verdict, why=why, errors=errors)
+    corrections.save(viewer, run_key, case_id, account_id, verdict, why)
+    log.warning("decision corrected: case=%s verdict=%s by user=%s", case_id, verdict, viewer["id"])
+    return go(f"/cases/{quote(run_key, safe='')}/{quote(case_id, safe='')}#correct-{quote(account_id, safe='')}")
+
+
+@app.post("/cases/{run_key}/{case_id}/corrections/{correction_id}/take-back", dependencies=CSRF)
+def take_back_correction(viewer: Viewer, run_key: str, case_id: str, correction_id: int):
+    if not corrections.take_back(viewer, run_key, case_id, correction_id):
+        raise HTTPException(404)
+    log.warning("correction taken back: case=%s correction=%s by user=%s", case_id, correction_id, viewer["id"])
+    return go(f"/cases/{quote(run_key, safe='')}/{quote(case_id, safe='')}#steps-title")
 
 
 @app.get("/messages")
