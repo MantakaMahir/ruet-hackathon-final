@@ -60,8 +60,9 @@ async def advance(run: RunState, case: dict) -> float | None:
                          [run.key, ref, case_id])
 
     trace, seen = await follow_money(run)
+    victims = other_victims(run.key, case_id)
     theft = score.score_theft(theft_facts(claim, match, story, match["payer"], match["rows"],
-                                          other_victims(run.key, case_id), files(run.key, case_id)))
+                                          victims, files(run.key, case_id)))
     run_sql("UPDATE cases SET stolen_amount = %s, urgent = true WHERE run_key = %s AND case_id = %s",
             match["total"], run.key, case_id)
     record_step(run.key, case_id, "THEFT_SCORE", "Checked the report against the records", bank=case["victim_bank"],
@@ -74,7 +75,8 @@ async def advance(run: RunState, case: dict) -> float | None:
         account, rows = seen[account_id]
         arrived = [hop for hop in trace.hops if hop["to_account"] == account_id and hop["case_id"] == case_id]
         facts = account_facts(account, rows, trace, city_now(run.row()), scores,
-                              other_confirmed_case=frozen_by_another_case(run.key, case_id, account_id))
+                              other_confirmed_case=frozen_by_another_case(run.key, case_id, account_id),
+                              other_victims=victims)
         account_score = score.score_account(facts)
         scores[account_id] = account_score.total
         if not arrived:

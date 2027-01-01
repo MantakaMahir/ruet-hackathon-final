@@ -24,6 +24,7 @@ RECORDS_DISAGREE = -30      # the claim or a file says something the records do 
 FIRST_RECEIVER = 50         # the stolen money went straight here
 MOSTLY_STOLEN = 30          # half or more of a later receiver's new money is stolen
 SENT_ON_FAST = 25           # thieves move money before the victim notices
+SENT_ON_IN_AN_HOUR = 15     # in real mule accounts over half had left within an hour (RUSI, 2025)
 NEW_ACCOUNT = 15            # no past to compare with
 MANY_ACCOUNTS = 15          # collecting from strangers, or splitting to many
 EMPTIED = 10                # nothing is left, or it became cash
@@ -37,6 +38,7 @@ SMALL_SHARE = -20           # the stolen part is tiny next to its normal flow
 INNOCENT_CAP = 29           # below every bar: refuse or just answer
 NO_MATCH_CAP = 49           # no matching payment, so never a freeze, but we may ask
 KNOWN_RECEIVER_CAP = 49     # paid this receiver regularly before: rent or family, so ask, never freeze
+NO_SIGN_CAP = 64            # only the caller points at this account, so never a permanent freeze
 UNKNOWN_STORY_CAP = 64      # no clear story, so never a permanent freeze
 
 # Bars, used by decide.py.
@@ -52,6 +54,7 @@ CLAIM_HOURS = 24            # without a transfer id, only look at the last day
 CLAIM_TRANSFERS = 4         # most payments we add up for one claim
 MAX_HOPS = 5                # further on, too little of the trail is certain
 FAST_MINUTES = 10           # "sends on fast"
+SLOWER_MINUTES = 60         # "within an hour"
 FAST_SHARE = 0.70           # and how much of it has to leave
 MOSTLY_SHARE = 0.50         # "half or more of its new money"
 SMALL_SHARE_OF_MONTH = 0.10 # "small next to its normal flow"
@@ -67,6 +70,9 @@ STEADY_TIMES = 3            # the best month may be this many times the weakest
 USUAL_SHARE_OF_MONTH = 0.5  # one payment above half a normal month is not ordinary trade
 REGULAR_PAYMENTS = 2        # earlier payments from one sender that suggest they know each other
 
+# Warning signs in the bank's records. A caller who lies about a real payment cannot make these up.
+RECORD_SIGNS = ("is_new", "many_accounts", "emptied", "other_confirmed_case", "other_victims", "paid_by_suspect",
+                "sim_changed")
 STOLEN_STORIES = ("UNAUTHORISED", "TRICKED")
 INNOCENT_STORIES = ("WRONG_NUMBER", "NOT_A_LOSS")
 TRADE_TYPES = ("BUSINESS", "MERCHANT", "SHOP")
@@ -190,6 +196,9 @@ def score_account(facts):
     first_receiver (bool)       the stolen money went straight here
     mostly_stolen (bool)        half or more of its new money is stolen (later receivers)
     sent_on_fast (bool)         70% or more left within 10 city minutes
+    sent_on_in_an_hour (bool)   the same within 60 city minutes, when it was not fast
+    sim_changed (bool)          the SIM changed in the last 72 hours. No points, but a warning sign
+    other_victims (int)         other separate victims paid it. No points here: the theft score has them
     is_new (bool)               new, or almost no history
     many_accounts (bool)        many unrelated senders, or split to many accounts
     emptied (bool)              emptied or cashed out
@@ -203,20 +212,25 @@ def score_account(facts):
     """
     innocent = facts.get("innocent") or {}
     first = facts.get("first_receiver")
+    moved_on = facts.get("sent_on_fast") or facts.get("sent_on_in_an_hour")
     points = _points([
         (first, FIRST_RECEIVER, "First receiver of the stolen money"),
         (not first and facts.get("mostly_stolen"), MOSTLY_STOLEN, "Half or more of its new money is stolen"),
         (facts.get("sent_on_fast"), SENT_ON_FAST, "Sent most of it on within minutes"),
+        (facts.get("sent_on_in_an_hour"), SENT_ON_IN_AN_HOUR, "Sent most of it on within an hour"),
         (facts.get("is_new"), NEW_ACCOUNT, "New account, or almost no history"),
         (facts.get("many_accounts"), MANY_ACCOUNTS, "Many unrelated senders, or split to many accounts"),
         (facts.get("emptied"), EMPTIED, "Emptied or cashed out"),
         (facts.get("other_confirmed_case"), OTHER_CONFIRMED_CASE, "Already in another confirmed case"),
         (facts.get("paid_by_suspect"), PAID_BY_SUSPECT, "Paid directly by an account with a high score"),
         (innocent.get("unsupported"), NO_INNOCENT_RECORD, "No record supports an innocent explanation"),
-        (facts.get("shop_like"), SHOP_LIKE, "Long, steady, shop-like history"),
+        # An account that passes stolen money on gets nothing for its age: most real mule accounts are old.
+        (facts.get("shop_like") and not moved_on, SHOP_LIKE, "Long, steady, shop-like history"),
         (facts.get("small_share"), SMALL_SHARE, "The stolen part is small next to its normal flow"),
     ])
     caps = [(INNOCENT_CAP, innocent["explanation"])] if innocent.get("proven") else []
+    if not moved_on and not any(facts.get(sign) for sign in RECORD_SIGNS):
+        caps.append((NO_SIGN_CAP, "The bank's records show no warning sign on this account"))
     unsure = list(facts.get("unsure_about") or []) + list(innocent.get("unsure_about") or [])
     if facts.get("limited_view"):
         unsure.insert(0, "This bank is not connected, so owner, balance and notes are hidden")

@@ -141,10 +141,21 @@ def test_file_that_does_not_match_the_records():
 
 # ---------------------------------------------------------------- is the account part of it?
 
-def test_first_receiver_still_holding_the_money_reaches_65():
-    score = account_score(account("mule"), item("T1", 0, "IN", 50000, "victim"))
-    assert score.total == 65
-    assert decide(theft_score(), score)["action"] == "FREEZE"
+def test_a_caller_alone_can_never_cause_a_permanent_freeze():
+    """A liar reports a real payment to an honest person as a theft. Only the caller points at the account."""
+    paid = item("T1", 0, "IN", 50000, "victim")
+    assert account_score(account("honest"), paid).total == 64
+    assert account_score(account("mule"), paid, other_victims=1).total == 65
+    assert account_score(account("mule", sim_changed=clock(-60)), paid).total == 65
+    assert account_score(account("mule", opened="2026-12-20"), paid).total == 80
+    assert decide(theft_score(), account_score(account("honest"), paid))["action"] == "TEMPORARY_OR_WATCH"
+
+
+def test_old_account_that_sends_stolen_money_on_gets_nothing_for_its_age():
+    shop = account("shop", kind="BUSINESS", month_in=400000, month_out=390000, count=200)
+    paid = item("T1", 0, "IN", 350000, "victim")
+    fast, slow = [account_score(shop, paid, item("T2", m, "OUT", 340000, "x")) for m in (5, 30)]
+    assert fast.total >= 65 and slow.total >= 65
 
 
 def test_mule_that_sends_on_scores_high():

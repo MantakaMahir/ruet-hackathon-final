@@ -12,7 +12,7 @@ from datetime import date, datetime, timedelta
 
 from app.fraud.score import (
     AMOUNT_TOLERANCE, EMPTY_SHARE, FAST_MINUTES, FAST_SHARE, FEW_TRANSFERS, FREEZE_BAR, MANY_COUNT,
-    MOSTLY_SHARE, NEW_DAYS, REGULAR_PAYMENTS, SMALL_SHARE_OF_MONTH, UNUSUAL_TIMES,
+    MOSTLY_SHARE, NEW_DAYS, REGULAR_PAYMENTS, SLOWER_MINUTES, SMALL_SHARE_OF_MONTH, UNUSUAL_TIMES,
     average_month_in, innocent_check, is_shop_like, past_months, split_tonight)
 from app.fraud.trace import CASH
 
@@ -110,7 +110,7 @@ def theft_facts(claim, match, story_type, sender, sender_transfers, other_victim
 
 # ---------------------------------------------------------------- facts for score_account
 
-def account_facts(account, transfers, trace, now, account_scores=None, other_confirmed_case=False):
+def account_facts(account, transfers, trace, now, account_scores=None, other_confirmed_case=False, other_victims=0):
     """Facts for score_account().
 
     account, transfers:   the account JSON, and its rows from transfers_from_list()
@@ -119,6 +119,7 @@ def account_facts(account, transfers, trace, now, account_scores=None, other_con
     now:                  city time now
     account_scores:       {account_id: total} for accounts already scored in this run
     other_confirmed_case: True if it was already part of another confirmed case of this run
+    other_victims:        how many other separate victims paid this case's first receivers
     """
     mine = account["account_id"]
     scores = account_scores or {}
@@ -136,7 +137,9 @@ def account_facts(account, transfers, trace, now, account_scores=None, other_con
     }
     changed = account.get("sim_changed")
     if changed and now - datetime.fromisoformat(changed) <= timedelta(hours=72):
+        facts["sim_changed"] = True
         facts["unsure_about"].append("The SIM on this account changed in the last 72 hours")
+    facts["other_victims"] = facts["first_receiver"] and other_victims
     if not arrivals:
         return facts
 
@@ -147,9 +150,11 @@ def account_facts(account, transfers, trace, now, account_scores=None, other_con
     sent = sum(t["amount"] for t in new_out)
     cashed = sum(t["amount"] for t in new_out if t["to_account"] == CASH)
 
-    def left_fast(hop):
-        end = hop["at"] + timedelta(minutes=FAST_MINUTES)
+    def left_within(minutes, hop):
+        end = hop["at"] + timedelta(minutes=minutes)
         return sum(t["amount"] for t in new_out if hop["at"] <= t["at"] <= end) >= FAST_SHARE * hop["stolen_amount"]
+
+    fast = any(left_within(FAST_MINUTES, hop) for hop in arrivals)
 
     earlier, tonight = split_tonight(transfers)
     known = ({t["from_account"] for t in earlier} | {t["to_account"] for t in earlier} | {CASH}) - {None}
@@ -164,7 +169,8 @@ def account_facts(account, transfers, trace, now, account_scores=None, other_con
     return {
         **facts,
         "mostly_stolen": stolen >= MOSTLY_SHARE * sum(t["amount"] for t in new_in),
-        "sent_on_fast": any(left_fast(hop) for hop in arrivals),
+        "sent_on_fast": fast,
+        "sent_on_in_an_hour": not fast and any(left_within(SLOWER_MINUTES, hop) for hop in arrivals),
         "many_accounts": strangers([t for t in tonight if t["dir"] == "IN"], "from_account") >= MANY_COUNT
                          or strangers(new_out, "to_account") >= MANY_COUNT,
         "emptied": empty or cashed >= MOSTLY_SHARE * stolen,
