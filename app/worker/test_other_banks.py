@@ -1,13 +1,16 @@
 """What the victim's bank and the AI get to read about other banks. They need the local database."""
 import asyncio
+import json
 from types import SimpleNamespace
 from typing import cast
 
 import pytest
 
+from app.ai import checks
 from app.db.connection import load_env
-from app.worker import results
+from app.worker import closing, results, review
 from app.worker.database import all_rows, as_json, run_sql
+from app.worker.records import record_step
 from app.worker.run_state import RunState
 
 load_env()
@@ -51,3 +54,44 @@ def test_every_step_names_the_bank_whose_records_it_used(run, type, body, result
     asyncio.run(results.save_results(run, "K-1"))
     assert [step["bank"] for step in all_rows("SELECT bank FROM steps WHERE run_key = %s", KEY)] == [bank]
 
+
+def test_the_report_keeps_other_banks_records_out(run, monkeypatch):
+    record_step(KEY, "K-1", "THEFT_SCORE", "Checked the report", bank="BCB", reason="OWN-REASON", evidence=["TX-0"],
+                shared_text="S", unsure_about=["OWN-DOUBT"])
+    record_step(KEY, "K-1", "ACCOUNT_SCORE", "Freeze: NB-7702", bank="NEON", reason="PRIVATE-REASON of Ashraful",
+                evidence=["TX-1", "PRIVATE-EVIDENCE"], shared_text="50,000 Tk is in an account at NEON.", unsure_about=["PRIVATE-DOUBT"])
+    record_step(KEY, "K-1", "FREEZE_RESULT", "Freeze rejected by NEON", bank="NEON", reason="PRIVATE-REASON", ok=False,
+                result="PRIVATE-RESULT", shared_text="Freeze rejected.")
+    record_step(KEY, "K-1", "RELEASE_DECISION", "Release", bank="NEON", reason="PRIVATE-REASON", shared_text="The source is proven.")
+    run_sql("INSERT INTO freezes (run_key, freeze_id, case_id, bank, account_id, amount, kind, status, document_id)"
+            " VALUES (%s, 'FZ-1', 'K-1', 'NEON', 'NB-7702', 50000, 'PERMANENT', 'ACTIVE', 'NB-M03')", KEY)
+    seen = {}
+
+    async def write_texts(language, for_caller, for_bank, **_):
+        seen.update(for_bank)
+        return closing.ai.StepResult(checks.fixed_texts(language, for_caller, for_bank, True), [])
+
+    monkeypatch.setattr(closing.ai, "write_texts", write_texts)
+    asyncio.run(closing.prepare_texts(run, "K-1", "RELEASED", {"why": "PRIVATE-WHY"}))
+    report = all_rows("SELECT report_to_bank FROM cases WHERE run_key = %s", KEY)[0]["report_to_bank"]
+    for text in (json.dumps(seen), report):
+        assert "PRIVATE" not in text and "NB-7702" not in text
+        for useful in ("OWN-REASON", "OWN-DOUBT", "TX-1", "BC-5501", "NB-***", "NB-M03", "50,000 Tk is in an account at NEON.",
+                       "Freeze rejected.", "The source is proven."):
+            assert useful in text
+
+
+def test_the_second_opinion_gets_no_names_and_no_phone_numbers(run, monkeypatch):
+    seen = []
+
+    async def review_case(facts):
+        seen.append(facts)
+        return SimpleNamespace(data=None, usage=[], problems=["down"])
+
+    monkeypatch.setattr(review.ai, "review_case", review_case)
+    rows = [{"ref": "TX-1", "to_owner": "Ashraful Alam", "to_type": "PERSONAL", "memo": "rent, call 01711-111111"}]
+    account = {"account_id": "NB-7702", "bank": "NEON", "owner": "Ashraful Alam", "phone": "01711111111", "balance": 5}
+    asyncio.run(review.second_opinion(run, "K-1", account, {"account_transfers": rows, "payments": rows, "caller_words": ["01711111111"]}))
+    sent = json.dumps(seen)
+    assert "Ashraful" not in sent and "01711" not in sent
+    assert "rent" in sent and "PERSONAL" in sent and "TX-1" in sent

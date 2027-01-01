@@ -35,6 +35,7 @@ JSON with `language` (the caller's language), `caller_is_owner`, `caller_text` (
 - Simple English, fewer than 120 words, for a busy fraud officer.
 - In this order: what was reported, what the records show, what was done and under which document, what was not done and why, what we are unsure about.
 - Put the evidence ids from the facts next to the statements they support.
+- `other_banks` says what happened at other banks. Their account ids are partly hidden, such as EX-***41. Copy them exactly like that.
 - Leave out phone numbers, one-time codes and the caller's exact words.
 
 ## Examples (invented)

@@ -1,10 +1,13 @@
 """Close a case: an outcome, a message to the caller and a report to the bank."""
 import asyncio
+import json
 import logging
 
 from app.ai import checks
 from app.ai import steps as ai
 from app.city.client import CityError
+from app.fraud.trace import CASH
+from app.web.page_data import mask
 from app.worker.caller import deciding_message
 from app.worker.clock import city_now, minutes_left
 from app.worker.database import all_rows, db, run_sql, the_row
@@ -37,32 +40,55 @@ async def prepare_texts(run: RunState, case_id: str, outcome: str, for_caller: d
     read = message["read_result"]["read"]
     freezes = all_rows("SELECT * FROM freezes WHERE run_key = %s AND case_id = %s AND status = 'ACTIVE'", run.key, case_id)
     steps = all_rows("SELECT * FROM steps WHERE run_key = %s AND case_id = %s ORDER BY id", run.key, case_id)
-    unsure = list(dict.fromkeys(step["unsure_about"] for step in steps if step["unsure_about"]
-                                and not (step["type"] == "MESSAGE" and case["stolen_amount"])))  # see theft.advance()
     came = {name for row in all_rows(
         "SELECT read_result->>'info' AS info, read_result->'read'->>'file_kind' AS kind FROM evidence"
         " WHERE run_key = %s AND case_id = %s AND kind = 'FILE'", run.key, case_id) for name in row.values()}
+    hops = all_rows("SELECT * FROM hops WHERE run_key = %s AND case_id = %s ORDER BY at", run.key, case_id)
     for_caller = {"outcome": outcome} | for_caller
     for_bank = for_caller | {
         "payments": case_refs(run.key, case_id),
         "path": [f"{hop['transfer_ref']}: {hop['amount']} Tk from {hop['from_account']} to {hop['to_account']}"
-                 for hop in all_rows("SELECT * FROM hops WHERE run_key = %s AND case_id = %s ORDER BY at", run.key, case_id)],
+                 for hop in hops],
         "freezes": [f"{f['amount']} Tk in {f['account_id']} at {f['bank']}, {f['kind']}, under {f['document_id']}"
                     for f in freezes],
-        "checks": [f"{step['title']}: {step['reason']} ({', '.join(step['evidence'])})" for step in steps
-                   if step["evidence"] and step["type"] not in ("MESSAGE", "WATCH")],  # a watch says "may still move"
-        # "The police report comes later" is no longer true once it came.
-        "not_done": [f"{step['title']}: {step['result'] or step['reason']}" for step in steps if not step["ok"]
-                     and not (step["type"] == "CALLER" and step["title"].split(": ")[-1] in came)],
-        "confidence": case["confidence"],
-        "unsure_about": list(dict.fromkeys(unsure + [case["unsure_reason"]] * case["unsure"])),
+        **report_steps(steps, case, came), "confidence": case["confidence"],
     }
+    others = {hop[f"{side}_account"] for hop in hops for side in ("from", "to") if hop[f"{side}_bank"] != case["victim_bank"]} \
+        | {f["account_id"] for f in freezes if f["bank"] != case["victim_bank"]}
+    text = json.dumps(for_bank, ensure_ascii=False)
+    for account_id in sorted(others - {None, CASH}, key=len, reverse=True):  # longest first: NB-12 is also inside NB-123
+        text = text.replace(account_id, mask(account_id))
+    for_bank = json.loads(text)
     texts = await ai.write_texts(read["language"], for_caller, for_bank, caller_is_owner=may_know, caller_text=message["text"])
     save_usage(run.key, texts.usage, case_id)
     run_sql("UPDATE cases SET outcome = %s, message_to_caller = %s, report_to_bank = %s, unsure = unsure OR %s,"
             " unsure_reason = coalesce(unsure_reason, %s) WHERE run_key = %s AND case_id = %s",
             outcome, texts.data.message_to_caller, texts.data.report_to_bank, bool(texts.problems),
             "; ".join(texts.problems) or None, run.key, case_id)
+
+
+def report_steps(steps: list[dict], case: dict, came: set[str]) -> dict:
+    """What the report may say about the steps. The report goes to the victim's bank, so a step that used another bank's
+    records gives only its shared_text. The portal follows the same rule (docs/decision.md, section 5).
+
+    `came`: what the caller has sent. "The police report comes later" is no longer true once it came."""
+    own = [step for step in steps if step["bank"] == case["victim_bank"]]
+    other = [step for step in steps if step["bank"] != case["victim_bank"]]
+    decided = [step["shared_text"] for step in other if step["type"] == "RELEASE_DECISION"]
+    doubts = [step["unsure_about"] for step in own if step["unsure_about"]
+              and not (step["type"] == "MESSAGE" and case["stolen_amount"])]  # see theft.advance()
+    return {
+        "checks": [f"{step['title']}: {step['reason']} ({', '.join(step['evidence'])})" for step in own
+                   if step["evidence"] and step["type"] not in ("MESSAGE", "WATCH")],  # a watch says "may still move"
+        "other_banks": list(dict.fromkeys(f"{step['bank']}: {step['shared_text']}" for step in other
+                                          if step["ok"] and step["shared_text"] and step["type"] != "WATCH")),
+        "not_done": [f"{step['title']}: {step['result'] or step['reason']}" for step in own if not step["ok"]
+                     and not (step["type"] == "CALLER" and step["title"].split(": ")[-1] in came)]
+        + list(dict.fromkeys(f"{step['bank']}: {step['shared_text']}" for step in other if not step["ok"])),
+        "unsure_about": list(dict.fromkeys(doubts + [case["unsure_reason"]] * case["unsure"] + [
+            f"A check at {step['bank']} left a doubt. The details stay with that bank" for step in other if step["unsure_about"]])),
+        **({"why": decided[-1]} if decided else {}),  # the caller's own reason is about that bank's account
+    }
 
 
 def case_refs(run_key: str, case_id: str) -> list[str]:
