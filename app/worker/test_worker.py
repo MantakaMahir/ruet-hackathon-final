@@ -14,6 +14,7 @@ from app.city import client
 from app.city.client import BankDown, CityClient, CityError, RunOver, UnknownResult
 from app.db.connection import connect, load_env
 from app.web.main import app
+from app.worker import handle
 from app.worker.clock import minutes_left
 from app.worker.inbox import save_event
 from app.worker.money import add_second_payments, look_up
@@ -62,6 +63,22 @@ def test_a_repeated_run_id_with_a_new_token_is_a_new_run(conn):
     save_event(conn, URL, joined(1, "T-1"))
     save_event(conn, URL, joined(1, "T-NEW"))
     assert sorted(run["status"] for run in runs(conn)) == ["ENDED", "JOINING"]
+
+
+# --- Private data ---
+
+def test_phone_numbers_stay_in_the_raw_event(conn):
+    """The officer still reads the message, and so does the AI, but without the number."""
+    text = "amar 9000 taka 01711-111111 e gese, TX-4471"
+    customer = {"id": "C-1", "name": "N", "accounts": ["NB-1"]}
+    save_event(conn, URL, joined())
+    key = runs(conn)[0]["run_key"]
+    handle.message(conn, key, {"id": "M-1", "at": "2027-01-01T22:50:00+06:00", "bank": "NEON", "customer": customer, "text": text,
+                               "transfer_ref": None, "attachments": []}, {})
+    handle.caller_update(conn, key, {"message_id": "M-1", "evidence_id": "ST-1", "info": "HOW_IT_HAPPENED", "text": text}, {})
+    saved = conn.execute("SELECT text FROM messages WHERE run_key = %s UNION ALL SELECT read_result ->> 'text' FROM evidence"
+                         " WHERE run_key = %s", [key, key]).fetchall()
+    assert [row["text"] for row in saved] == ["amar 9000 taka [phone hidden] e gese, TX-4471"] * 2
 
 
 # --- The route ---
