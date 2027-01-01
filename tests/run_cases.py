@@ -59,11 +59,11 @@ def look_up(case: Row, account_id: str) -> tuple[Row, list[Row]]:
     return account, one_per_ref(rows + [transfer_from_lookup(t) for t in case["transfers"] if t["ref"] in refs])
 
 
-def theft(case: Row, story: str, amount: int | None, now: datetime) -> Row:
-    """The same steps as app/worker/theft.py, with every freeze accepted."""
+def theft(case: Row, story: str, amount: int | None, now: datetime, claim: Row | None = None) -> Row:
+    """The same steps as app/worker/theft.py, with every freeze accepted. `claim`: what the real AI read, if it ran."""
     own = [look_up(case, a) for a in case["event"]["customer"]["accounts"]]
     ref = case["event"]["transfer_ref"]
-    claim = {"amount": amount, "transfer_ids": [ref] if ref else [], "account_ids": []}
+    claim = claim or {"amount": amount, "transfer_ids": [ref] if ref else [], "account_ids": []}
     rows = [row for _, found in own for row in found]
     match = score.match_claim(claim, rows, now)
     if not match["sure"]:
