@@ -367,7 +367,7 @@ These are bare minimums. Add a margin for our own thinking time.
 | --- | --- | --- |
 | 1 | Does `GET .../transfers/{transfer}` show `to_account` for a transfer out of an unconnected bank? | Decides whether we can trace through those banks |
 | 2 | Which actions give `BANK_NOT_CONNECTED`? Likely `WATCH_ACCOUNT` and `SEND_CODE` | Polling fallback |
-| 3 | After a `504` that worked, does the action show in `action_ids`, and does its `ACTION_RESULT` arrive? | Free check instead of 1 minute |
+| 3 | After a `504` that worked, does the action show in `action_ids`, and does its `ACTION_RESULT` arrive? **Answered in R-39: no. The freeze is real, but only `LIST_REQUESTS` shows it. The run's `cases[]` leaves it out** | Free check instead of 1 minute |
 | 4 | Do all banks respect `Idempotency-Key`? What is its scope: run, case or key? | Safe retries |
 | 5 | Does a **rejected** freeze count for `DUPLICATE_REQUEST`? Can we split an amount into two requests? | Whether we get only one try |
 | 6 | When does the temporary period start: accepted or active? Does a second request extend it? | Confirm deadline |
