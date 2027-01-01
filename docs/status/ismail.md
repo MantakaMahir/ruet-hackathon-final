@@ -29,3 +29,8 @@ Two messages about one transfer join one case, because a transfer can belong to 
 
 **6. What happens when the AI is down?**
 Each AI step gets 20 seconds and one retry. Then code finds the ids and amounts itself and uses fixed texts, so the case goes on. Because nobody understood the story, the score cannot pass 64, so there is no permanent freeze, only a temporary one where the bank allows it. Open `app/ai/steps.py`, `read_message`, and `app/fraud/score.py`, `UNKNOWN_STORY_CAP`. **Gap:** without AI every message is `UNCLEAR`, so an ordinary question also opens a case.
+
+09:58 | READY | Branch `types-all-files`: types in every backend function, 0 type errors in all Python files (Pyright, basic), and independent account lookups run together | `git diff origin/main origin/types-all-files` | Tests: 317 passed, 8 skipped. Sample cases: 12 of 12. One real AI read worked. Not tested: a Test Runner run
+In: nothing new. What happens: the same decisions, with checked types; the main files are `app/worker/money.py` and `app/ai/steps.py`. Out: the same results. If it fails: a missing database row now stops that step with a clear error.
+09:58 | REQUEST | Mantaka: the branch also changes types in your `app/ai/` and `app/fraud/`. Please say yes or no, pause changes in `app/`, and tell us when the live runs are finished. The merge restarts the app.
+09:58 | REQUEST | Mobin: the branch also changes `app/web/main.py`, `app/web/page_data.py`, `app/web/test_privacy.py` and `tests/run_cases.py`, types only. Please say yes or no.
