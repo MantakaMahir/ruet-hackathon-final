@@ -7,7 +7,7 @@ import json
 import re
 import unicodedata
 
-from app.ai.shapes import Answer, Claims, FileRead, MessageRead, Review, Rule, Texts
+from app.ai.shapes import Answer, Claims, FileRead, Language, MessageRead, MissingInfo, Review, Rule, Texts
 
 PERMANENT_BAR = 65     # a review must never lift a case to this score
 CLAIM_TOLERANCE = 0.10  # a caller's amount may be 10% off, see decision.md section 2
@@ -351,7 +351,7 @@ def _mostly_bangla(text: str) -> bool:
     return len(BANGLA_LETTER.findall(text)) > len(re.findall(r"[A-Za-z]", text))
 
 
-def detect_language(text: str) -> str:
+def detect_language(text: str) -> Language:
     """BANGLA, BANGLISH, ENGLISH or MIXED, from the letters and a few common words."""
     if _mostly_bangla(text):
         return "BANGLA"
@@ -367,7 +367,7 @@ def read_by_pattern(text: str, transfer_ref: str | None = None) -> MessageRead:
     unsure = [NO_AI]
     if len(amounts) > 1:
         unsure.append("More than one amount: " + ", ".join(map(str, amounts)))
-    missing = ["HOW_IT_HAPPENED"]
+    missing: list[MissingInfo] = ["HOW_IT_HAPPENED"]
     if not transfer_ids:
         missing.insert(0, "TRANSACTION_ID")
     if len(amounts) != 1:

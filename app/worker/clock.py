@@ -31,5 +31,5 @@ def seconds_per_minute(run: dict) -> float:
     return run["seconds_per_minute"] or DEFAULT_SECONDS_PER_MINUTE
 
 
-def set_clock(run_key: str, city_time, real_time: datetime) -> None:
+def set_clock(run_key: str, city_time: datetime | str, real_time: datetime) -> None:
     run_sql("UPDATE runs SET clock_city = %s, clock_real = %s WHERE run_key = %s", city_time, real_time, run_key)

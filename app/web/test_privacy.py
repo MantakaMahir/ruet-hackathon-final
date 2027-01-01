@@ -65,7 +65,9 @@ def viewer(bank, **changes):
 
 
 def form_token(client):
-    return re.search(r'name="csrf" value="([^"]+)"', client.get("/login").text).group(1)
+    found = re.search(r'name="csrf" value="([^"]+)"', client.get("/login").text)
+    assert found
+    return found[1]
 
 
 def sign_in(bank):
@@ -78,6 +80,7 @@ def sign_in(bank):
 
 def test_other_bank_sees_no_private_field():
     case = page_data.get_case(viewer("TEST-B"), RUN, "K-1")
+    assert case
     assert not [word for word in PRIVATE if word in str(case)]
     assert case["messages"] == [] and case["message_to_caller"] is None and case["unsure_reason"] is None
     assert case["hidden_note"] and case["steps"][0]["reason"] == "Shared reason"
@@ -91,6 +94,7 @@ def test_other_bank_sees_no_private_field():
 
 def test_victim_bank_sees_its_customer_but_not_the_other_banks_details():
     case = page_data.get_case(viewer("TEST-A"), RUN, "K-1")
+    assert case
     assert case["report_to_bank"] == "PRIVATE-REPORT" and case["steps"][0]["reason"] == "PRIVATE-REASON"
     assert case["steps"][1]["reason"] == "Short reason" and case["steps"][1]["evidence"] == []
     assert case["hops"][0]["from"] == "TA-111111" and case["hops"][0]["to"] == "TB-***22"

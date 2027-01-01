@@ -8,7 +8,7 @@ from app.fraud.facts import (
 from app.fraud.score import AMOUNT_TOLERANCE, MAX_HOPS, innocent_check, match_claim
 from app.fraud.trace import CASH, TraceResult, one_per_ref, trace_run
 from app.worker.clock import city_now
-from app.worker.database import all_rows, db, one
+from app.worker.database import all_rows, db, one, the_row
 from app.worker.jobs import real_now
 from app.worker.run_state import RunState
 
@@ -24,9 +24,9 @@ async def look_up(run: RunState, account_id: str) -> tuple[dict, list[dict]]:
         run.get(f"/accounts/{account_id}"), run.get(f"/accounts/{account_id}/transfers"))
     rows = transfers_from_list(account, listing)
     hidden = [row["ref"] for row in rows if not row["from_account"] or not row["to_account"]]
-    for ref in hidden:
-        if ref not in run.transfers:  # a past transfer never changes, so one lookup is enough
-            run.transfers[ref] = transfer_from_lookup(await run.get(f"/transfers/{ref}"))
+    new = [ref for ref in hidden if ref not in run.transfers]  # a past transfer never changes, so one lookup is enough
+    for ref, row in zip(new, await asyncio.gather(*[run.get(f"/transfers/{ref}") for ref in new])):
+        run.transfers[ref] = transfer_from_lookup(row)
     return account, one_per_ref(rows + [run.transfers[ref] for ref in hidden])
 
 
@@ -39,7 +39,7 @@ async def find_payment(run: RunState, claim: dict, accounts: list[str]) -> dict:
     """match_claim() over the caller's own accounts, and the payer's account if they name a transfer.
 
     Adds "payer" and "rows", the account the money left and its transfers."""
-    found = {account_id: await look_up(run, account_id) for account_id in accounts}
+    found = dict(zip(accounts, await asyncio.gather(*[look_up(run, account_id) for account_id in accounts])))
     for ref in claim["transfer_ids"]:
         if not any(row["ref"] == ref for _, rows in found.values() for row in rows):
             try:
@@ -95,7 +95,7 @@ async def follow_money(run: RunState) -> tuple[TraceResult, dict[str, tuple[dict
             "SELECT case_id, key AS transfer_ref FROM case_keys JOIN cases USING (run_key, case_id) WHERE run_key = %s"
             " AND key NOT LIKE '%% %%' AND (status = 'OPEN' OR outcome NOT IN ('REJECTED', 'DUPLICATE'))"
             " ORDER BY key", run.key)
-        moved = one("SELECT max(received_at_real) AS at FROM events WHERE run_key = %s AND kind = 'TRANSFER_SEEN'",
+        moved = the_row("SELECT max(received_at_real) AS at FROM events WHERE run_key = %s AND kind = 'TRANSFER_SEEN'",
                     run.key)["at"]
         if run.last_trace:
             started, old_thefts, answer = run.last_trace
@@ -112,7 +112,8 @@ async def trace_thefts(run: RunState, thefts: list[dict]) -> tuple[TraceResult, 
         *[run.get(f"/transfers/{theft['transfer_ref']}") for theft in thefts])]
     freezes = all_rows("SELECT account_id, amount, since FROM freezes WHERE run_key = %s AND since IS NOT NULL"
                        " AND status IN ('ACTIVE', 'UNDER_REVIEW')", run.key)
-    seen, innocent = {}, set()
+    seen: dict[str, tuple[dict, list[dict]]] = {}
+    innocent: set[str] = set()
     for _ in range(MAX_HOPS + 1):
         trace = trace_run(thefts, stop_at_innocent(transfers, innocent), freezes)
         new = {hop["to_account"] for hop in trace.hops} - seen.keys() - {None, CASH}

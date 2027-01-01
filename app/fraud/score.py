@@ -86,7 +86,7 @@ FEE_WORDS = ("FEE", "SEMESTER", "TUITION", "ADMISSION", "ফি", "সেমি�
 class Score:
     total: int                                          # 0 to 100, after any cap
     points: list = field(default_factory=list)          # [{"why", "points"}], for the case page
-    capped_by: str = None                               # the cap that holds the total down, or None
+    capped_by: str | None = None                               # the cap that holds the total down, or None
     unsure_about: list = field(default_factory=list)
 
 

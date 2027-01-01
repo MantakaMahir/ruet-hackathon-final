@@ -1,6 +1,7 @@
 """Tests for the identity check of a release request. No network, no database rows."""
 import asyncio
 from datetime import datetime, timedelta
+from unittest.mock import Mock
 
 import pytest
 
@@ -14,7 +15,7 @@ CODE = {"result": {"code": "482913", "phone": "hidden"}}
 def check(monkeypatch, code_text, activity_text, sim_changed=None):
     monkeypatch.setattr(release, "city_now", lambda run: NOW)
     monkeypatch.setattr(release, "answer", lambda run_key, asked: {"text": asked["text"]})
-    run = type("Run", (), {"key": "k", "row": lambda self: None})()
+    run = Mock(key="k")
     asked = [{"body": {"info": "ONE_TIME_CODE"}, "text": code_text},
              {"body": {"info": "RECENT_ACTIVITY"}, "text": activity_text}]
     return release.check_identity(run, {"sim_changed": sim_changed}, ROWS, CODE, asked)[0]
@@ -52,6 +53,6 @@ def test_the_outcome_follows_the_real_freeze(monkeypatch, city_status, outcome):
 
     monkeypatch.setattr(release, "close_case", close_case)
     sent = {"status": "DONE", "body": {"freeze_id": "FZ-1", "reason": "why"}}
-    asyncio.run(release.finish(type("Run", (), {"get": staticmethod(get)})(), "K-1", sent))
+    asyncio.run(release.finish(Mock(get=get), "K-1", sent))
     assert closed[0][0] == outcome
     assert ("released_amount" in closed[0][1]) == (outcome == "RELEASED")

@@ -32,13 +32,13 @@ CHANGEABLE = ("bands", "max_per_request", "over_max", "one_request_per_account",
 class RuleChoice:
     shape: str                  # ONE_REQUEST, SPLIT, APPROVAL_FIRST or NOT_ALLOWED
     reason: str                 # one plain sentence for the case page
-    rule: dict = None           # the chosen card, with later changes applied
-    basis: str = None           # document id to send as "basis"
-    kind: str = None            # PERMANENT or TEMPORARY (what we hold afterwards)
+    rule: dict | None = None           # the chosen card, with later changes applied
+    basis: str | None = None           # document id to send as "basis"
+    kind: str | None = None            # PERMANENT or TEMPORARY (what we hold afterwards)
     requests: list = field(default_factory=list)          # amount of each request, in Taka
     needed_evidence: list = field(default_factory=list)
     missing_evidence: list = field(default_factory=list)
-    channel: str = None         # value for "channel", or None to leave it out
+    channel: str | None = None         # value for "channel", or None to leave it out
     changed_by: list = field(default_factory=list)        # documents that changed the rule
     conditions: list = field(default_factory=list)        # checks the score or a person must do
     unsure_about: list = field(default_factory=list)

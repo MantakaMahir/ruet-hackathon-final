@@ -6,6 +6,8 @@ but never two jobs at once for the same case. All its state is in the database.
 import asyncio
 import logging
 import os
+from collections.abc import Coroutine
+from typing import Any
 
 from app.db.connection import load_env
 
@@ -33,7 +35,7 @@ JOBS = {
 
 
 class Worker:
-    def __init__(self, city: CityClient):
+    def __init__(self, city: CityClient) -> None:
         self.city = city
         self.runs: dict[str, RunState] = {}
         self.busy: set[str] = set()   # cases and messages that have a job running now
@@ -53,7 +55,7 @@ class Worker:
             jobs.start_job(job)
             self.keep(self.do_job(job, place))
 
-    def keep(self, work) -> None:
+    def keep(self, work: Coroutine[Any, Any, None]) -> None:
         """Start a task and hold on to it, or Python may throw it away."""
         task = asyncio.create_task(work)
         self.tasks.add(task)

@@ -4,7 +4,7 @@ import os
 
 from app.city.client import CityError, RunOver
 from app.worker.clock import set_clock
-from app.worker.database import all_rows, db, one, run_sql
+from app.worker.database import all_rows, db, run_sql, the_row
 from app.worker.inbox import save_event
 from app.worker.jobs import add_job, real_now
 from app.worker.run_state import RunState
@@ -15,7 +15,7 @@ log = logging.getLogger("worker")
 async def connect_bank(run: RunState, job: dict) -> None:
     """Send the bank's token back. The city's clock waits until every bank is connected."""
     bank = job["payload"]["bank"]
-    row = one("SELECT * FROM run_banks WHERE run_key = %s AND bank = %s", run.key, bank)
+    row = the_row("SELECT * FROM run_banks WHERE run_key = %s AND bank = %s", run.key, bank)
     if row["connected"]:
         return
     try:

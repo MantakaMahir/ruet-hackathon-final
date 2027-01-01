@@ -1,13 +1,13 @@
 """Read one PDF from a caller."""
 from app.ai import steps as ai
-from app.worker.database import as_json, one, run_sql
+from app.worker.database import as_json, one, run_sql, the_row
 from app.worker.records import save_usage
 from app.worker.run_state import RunState
 
 
 async def read_file(run: RunState, file_id: str) -> None:
     """Download one PDF and save what it says. It is only a claim until the records agree."""
-    row = one("SELECT * FROM evidence WHERE run_key = %s AND evidence_id = %s", run.key, file_id)
+    row = the_row("SELECT * FROM evidence WHERE run_key = %s AND evidence_id = %s", run.key, file_id)
     if "read" in row["read_result"]:
         return
     pdf = await run.city.file(run.city_id, row["read_result"]["url"])

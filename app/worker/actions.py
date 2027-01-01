@@ -8,7 +8,7 @@ from datetime import datetime, timedelta
 
 from app.city.client import BankDown, CityError, RunOver, UnknownResult
 from app.worker.clock import city_now, seconds_per_minute
-from app.worker.database import all_rows, as_json, db, one, run_sql
+from app.worker.database import all_rows, as_json, db, one, run_sql, the_row
 from app.worker.jobs import wake_case
 from app.worker.run_state import RunState
 
@@ -35,7 +35,7 @@ async def ask_city(run: RunState, case_id: str, intent: str, body: dict) -> dict
 
 
 def get_action(key: str) -> dict:
-    return one("SELECT * FROM actions WHERE key = %s", key)
+    return the_row("SELECT * FROM actions WHERE key = %s", key)
 
 
 def case_actions(run_key: str, case_id: str, type: str | None = None) -> list[dict]:

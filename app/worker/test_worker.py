@@ -14,7 +14,8 @@ from app.db.connection import connect, load_env
 from app.web.main import app
 from app.worker.clock import minutes_left
 from app.worker.inbox import save_event
-from app.worker.money import add_second_payments
+from app.worker.money import add_second_payments, look_up
+from app.worker.run_state import RunState
 
 load_env()
 URL = "http://test.invalid"  # no real run uses this address, so these rows are easy to remove
@@ -105,6 +106,33 @@ def test_rate_stays_under_10_a_second():
 
     asyncio.run(many())
     assert all(later - first > 1 for first, later in zip(times, times[8:]))
+
+
+# --- Lookups ---
+
+def test_lookups_that_do_not_need_each_other_run_together():
+    waiting = most = 0
+
+    class Run(RunState):
+        def __init__(self):
+            self.transfers = {}
+
+        async def get(self, path, params=None):
+            nonlocal waiting, most
+            waiting += 1
+            most = max(most, waiting)
+            await asyncio.sleep(0.01)
+            waiting -= 1
+            if path.startswith("/transfers/"):
+                return {"ref": path[11:], "at": "2027-01-01T22:00:00+06:00", "amount": 5, "memo": "",
+                        "from_account": "A-1", "from_bank": "BCB", "to_account": path[11:], "to_bank": "SKY"}
+            hidden = [{"ref": f"TX-{n}", "at": "2027-01-01T22:00:00+06:00", "amount": 5, "dir": "OUT",
+                       "other": None, "other_bank": "SKY"} for n in range(4)]
+            return {"account_id": "A-1", "bank": "BCB", "transfers": hidden}
+
+    _, rows = asyncio.run(look_up(Run(), "A-1"))
+    assert most == 4
+    assert {row["ref"]: row["to_account"] for row in rows} == {f"TX-{n}": f"TX-{n}" for n in range(4)}
 
 
 # --- The clock ---

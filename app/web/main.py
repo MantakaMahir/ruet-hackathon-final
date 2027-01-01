@@ -239,7 +239,7 @@ def signup(request: Request, email: Annotated[str, Form()] = "", password: Annot
            bank: Annotated[str, Form()] = ""):
     email = email.strip().lower()
     banks = bank_codes()
-    errors = {}
+    errors, user = {}, None
     if "@" not in email or len(email) > 200:
         errors["email"] = "Write a full email address, such as officer@bank.com."
     if not 8 <= len(password) <= 200:
@@ -256,7 +256,7 @@ def signup(request: Request, email: Annotated[str, Form()] = "", password: Annot
                 db.execute("UPDATE banks SET status = 'PENDING' WHERE bank = %s AND status = 'NONE'", [bank])
             else:
                 errors["email"] = "This email already has an account. Sign in instead."
-    if errors:
+    if errors or not user:
         return page(request, "signup.html", 422, errors=errors, email=email, bank=bank, banks=banks)
     request.session.clear()
     request.session["user_id"] = user["id"]

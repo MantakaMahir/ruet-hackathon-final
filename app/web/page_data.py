@@ -315,7 +315,7 @@ def admin_overview():
             "SELECT at, kind, error, processed_at_real FROM events WHERE error IS NOT NULL"
             " ORDER BY received_at_real DESC LIMIT 40"
         ).fetchall()
-        total = db.execute("SELECT COALESCE(SUM(cost_usd), 0) AS total FROM llm_calls").fetchone()["total"]
+        total = db.execute("SELECT COALESCE(SUM(cost_usd), 0) AS total FROM llm_calls").fetchone()
 
     failures = [{
         "at": clock(a["at"]), "bank": a["bank"], "case_id": a["case_id"],
@@ -337,7 +337,7 @@ def admin_overview():
         "users": users,
         "activity": [{**step, "at": clock(step["at"])} for step in activity],
         "failures": failures,
-        "llm_cost_usd_total": float(total),
+        "llm_cost_usd_total": float(total["total"] if total else 0),
     }
 
 
@@ -381,7 +381,7 @@ def all_documents():
         if new:
             documents[new["id"]] = {**new, "text": new.get("body"), "withdrawn": False}
 
-    now = (run and run["clock_city"]) or datetime.now(timezone.utc)
+    now = (run["clock_city"] if run else None) or datetime.now(timezone.utc)
     today = now.astimezone(CITY_TIME).date().isoformat()
     started = [d for d in documents.values() if d["effective"] <= today and d["issuer"] in TRUSTED_ISSUERS]
     replaced = {d["replaces"] for d in started if d.get("replaces")}

@@ -12,9 +12,9 @@ from app.db.passwords import hash_password
 BANKS = ["BCB", "DOEL", "NEON", "OHB", "SKY"]
 
 
-def setup():
+def setup() -> None:
     with connect() as db:
-        db.execute(Path(__file__).with_name("schema.sql").read_text(encoding="utf-8"))
+        db.execute(Path(__file__).with_name("schema.sql").read_bytes())
         for bank in BANKS:
             db.execute("INSERT INTO banks (bank) VALUES (%s) ON CONFLICT DO NOTHING", [bank])
 
