@@ -19,6 +19,9 @@ from app.ai import checks, client
 from app.ai.shapes import Answer, DocumentRules, FileRead, MessageRead, Review, Texts
 
 MAX_FILE_PAGES = 5  # customer files are short, and each page takes seconds
+MAX_TEXT_PAGES = 50              # the longest document in the library has under 10
+MAX_PAGE_PIXELS = 4_000_000      # of the picture we make. A4 at 150 dpi has 2.2 million
+MAX_SCAN_PIXELS = 50_000_000     # of a picture inside the file. A4 scanned at 600 dpi has 35 million
 
 
 @dataclass
@@ -33,20 +36,29 @@ def pdf_text(pdf: bytes) -> str:
     """The text layer of a PDF. A scan or a broken file gives an empty string."""
     try:
         with pymupdf.open(stream=pdf, filetype="pdf") as document:
-            return "\n".join(str(page.get_text()) for page in document).strip()
-    except (RuntimeError, ValueError):
+            pages = range(min(document.page_count, MAX_TEXT_PAGES))
+            return "\n".join(str(document[i].get_text()) for i in pages).strip()
+    except Exception:  # the PDF library has many kinds of errors, and a customer's file must never stop a case
         return ""
 
 
 def pdf_images(pdf: bytes, max_pages: int) -> tuple[list[bytes], int]:
-    """(the first pages as PNG pictures, how many pages there are). A broken file gives ([], 0)."""
+    """(the first pages as PNG pictures, how many pages there are). A broken or huge file gives ([], 0)."""
     try:
         with pymupdf.open(stream=pdf, filetype="pdf") as document:
             count = document.page_count
-            pages = [document[i].get_pixmap(dpi=150).tobytes("png") for i in range(min(count, max_pages))]
-            return pages, count
-    except (RuntimeError, ValueError):
+            return [page_picture(document[i]) for i in range(min(count, max_pages))], count
+    except Exception:  # see pdf_text()
         return [], 0
+
+
+def page_picture(page: pymupdf.Page) -> bytes:
+    """One page as PNG at 150 dpi, or less for a very large page. A file of a few kB can hold a picture that
+    needs gigabytes of memory, so we look at its size before we open it."""
+    if any(width * height > MAX_SCAN_PIXELS for _, _, width, height, *_ in page.get_images(full=True)):
+        raise ValueError("A picture in the file is too large")
+    zoom = min(150 / 72, (MAX_PAGE_PIXELS / (page.rect.width * page.rect.height)) ** 0.5)
+    return page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom)).tobytes("png")
 
 
 async def read_message(text: str, transfer_ref: str | None = None, own_accounts: list[str] | None = None) -> StepResult[MessageRead]:

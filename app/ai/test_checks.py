@@ -8,6 +8,7 @@ import json
 from pathlib import Path
 from typing import Any, get_args
 
+import pymupdf
 import pytest
 from pydantic import ValidationError
 
@@ -367,6 +368,38 @@ def test_only_checked_rules_are_kept(monkeypatch):
 def test_broken_pdf_does_not_stop_us():
     result = asyncio.run(steps.read_file("F-EX1", b"not a pdf"))
     assert result.used_fallback and result.data.readable is False
+
+
+def make_pdf(pages=1, width=595, height=842, text="page"):
+    with pymupdf.open() as document:
+        for n in range(pages):
+            document.new_page(width=width, height=height).insert_text((50, 50), f"{text} {n}")
+        return document.tobytes()
+
+
+def size(picture):
+    picture = pymupdf.Pixmap(picture)
+    return picture.width, picture.height
+
+
+def test_pages_and_pixels_of_a_file_have_limits(monkeypatch):
+    pictures, count = steps.pdf_images(make_pdf(pages=9), steps.MAX_FILE_PAGES)
+    assert (len(pictures), count) == (5, 9) and size(pictures[0]) == (1240, 1755)
+    width, height = size(steps.pdf_images(make_pdf(width=14000, height=14000), 1)[0][0])  # 5 by 5 metres
+    assert width * height <= steps.MAX_PAGE_PIXELS * 1.01
+    monkeypatch.setattr(steps, "MAX_TEXT_PAGES", 2)
+    assert steps.pdf_text(make_pdf(pages=9)) == "page 0\n\npage 1"
+
+
+def test_a_file_with_a_giant_picture_is_unreadable(monkeypatch):
+    with pymupdf.open() as document:
+        page = document.new_page()
+        page.insert_image(page.rect, pixmap=pymupdf.Pixmap(pymupdf.csGRAY, pymupdf.IRect(0, 0, 300, 300)))
+        pdf = document.tobytes()
+    assert steps.pdf_images(pdf, 1)[1] == 1
+    monkeypatch.setattr(steps, "MAX_SCAN_PIXELS", 80_000)
+    result = asyncio.run(steps.read_file("F-EX1", pdf))  # no AI call
+    assert result.data.readable is False and result.usage == []
 
 
 def test_cost_is_unknown_without_a_price(monkeypatch):
