@@ -16,7 +16,7 @@ from app.fraud.trace import TraceResult
 from app.worker.actions import OPEN_STATUSES, ask_city, case_actions
 from app.worker.clock import city_now, minutes_left, seconds_per_minute
 from app.worker.caller import ask_caller, claim_and_story, compare_files, deciding_message, files, read_answers, still_waiting
-from app.worker.closing import close_case, prepare_texts
+from app.worker.closing import close_case, prepare_texts, tell_it_is_frozen
 from app.worker.corrections import about_decision, correction_for
 from app.worker.database import all_rows, db, one, run_sql, the_row
 from app.worker.money import HOLDING, find_payment, follow_money, live_freezes, same_theft_keys
@@ -42,6 +42,10 @@ LOOK_AGAIN_MINUTES = 2                            # city minutes between looks w
 
 async def advance(run: RunState, case: dict) -> float | None:
     case_id = case["case_id"]
+    # Many cases close in the same few seconds. One with its texts written closes without looking anything up again.
+    if case_id in run.ready and case["message_to_caller"] and minutes_left(run.row()) <= close_time(run) and not any(
+            action["status"] in OPEN_STATUSES for action in case_actions(run.key, case_id, "CONFIRM_FREEZE")):
+        return await close_case(run, case_id, *run.ready[case_id])
     messages = all_rows("SELECT * FROM messages WHERE run_key = %s AND case_id = %s ORDER BY at, message_id",
                         run.key, case_id)
     message = deciding_message(run.key, case_id)
@@ -369,11 +373,16 @@ def still_frozen(kept: int) -> str:
     return f" {kept:,} Tk was frozen before we knew this. It stays frozen until a bank officer checks it." if kept else ""
 
 
+def close_time(run: RunState) -> float:
+    """City minutes before the end of the run. The AI and the city need real seconds, and on a fast clock those are
+    many city minutes."""
+    return max(CLOSE_AT, 8 / seconds_per_minute(run.row()))
+
+
 async def close_when_ready(run: RunState, case_id: str, best: int, story: str, told: list[str]) -> float | None:
     """A case that holds a freeze stays open until the end, because a rule change may need a new confirm."""
     left = minutes_left(run.row())
-    # The AI and the city need real seconds, and on a fast clock those are many city minutes.
-    close_at = max(CLOSE_AT, 8 / seconds_per_minute(run.row()))
+    close_at = close_time(run)
     prepare_at = max(PREPARE_TEXTS_AT, 2.5 * close_at)
     frozen = frozen_total(run.key, case_id)
     kept = the_row("SELECT coalesce(sum(amount), 0)::bigint AS total FROM freezes WHERE run_key = %s AND case_id = %s"
@@ -405,9 +414,14 @@ async def close_when_ready(run: RunState, case_id: str, best: int, story: str, t
         close_at = LAST_MOMENT
     if done or left <= close_at:
         return await close_case(run, case_id, outcome, facts, told)
+    if kept and not busy and outcome != "REJECTED":
+        await tell_it_is_frozen(run, told, kept)
     if left <= prepare_at:
         await prepare_texts(run, case_id, outcome, facts, bool(told))
+        run.ready[case_id] = outcome, facts, told
         wait_until = close_at
+    elif kept >= stolen and not busy:  # nothing can move any more. A rule change or a new message wakes the case
+        wait_until = prepare_at
     else:
         wait_until = max(prepare_at, left - LOOK_AGAIN_MINUTES)
     return max(0.5, (minutes_left(run.row()) - wait_until) * seconds_per_minute(run.row()))  # writing took time

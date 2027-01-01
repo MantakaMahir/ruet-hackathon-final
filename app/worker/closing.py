@@ -50,7 +50,7 @@ async def prepare_texts(run: RunState, case_id: str, outcome: str, for_caller: d
         "freezes": [f"{f['amount']} Tk in {f['account_id']} at {f['bank']}, {f['kind']}, under {f['document_id']}"
                     for f in freezes],
         "checks": [f"{step['title']}: {step['reason']} ({', '.join(step['evidence'])})" for step in steps
-                   if step["evidence"] and step["type"] != "MESSAGE"],
+                   if step["evidence"] and step["type"] not in ("MESSAGE", "WATCH")],  # a watch says "may still move"
         # "The police report comes later" is no longer true once it came.
         "not_done": [f"{step['title']}: {step['result'] or step['reason']}" for step in steps if not step["ok"]
                      and not (step["type"] == "CALLER" and step["title"].split(": ")[-1] in came)],
@@ -103,6 +103,17 @@ async def close_case(run: RunState, case_id: str, outcome: str, for_caller: dict
                 reason=for_caller["why"],
                 shared_text=f"The case was closed as {outcome}.")
     log.info("case=%s closed outcome=%s", case_id, outcome)
+
+
+async def tell_it_is_frozen(run: RunState, told: list[str], amount: int) -> None:
+    """The owner should not wait until the end of the run to hear this. Once for each message, without the AI."""
+    from app.worker.messages import send_reply  # here, because messages.py needs this file first
+
+    reason = "The money is frozen for good"
+    for row in all_rows("SELECT * FROM messages WHERE run_key = %s AND message_id = ANY(%s) AND reply_reason IS DISTINCT FROM %s",
+                        run.key, told, reason):
+        text = checks.fixed_reply(row["read_result"]["read"]["language"], {"frozen_amount": amount}, True, row["text"])
+        await send_reply(run, row["message_id"], text, reason, [])
 
 
 async def text_for_everybody(run: RunState, case_id: str, result: str, told: list[str]) -> str:
