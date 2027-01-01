@@ -36,7 +36,8 @@ def correction_sentence(facts):
     if not correction:
         return ""
     honest, counts = correction["verdict"] == "HONEST", correction_counts(facts)
-    effect = {(True, True): "So we make no permanent freeze on these signs alone.",
+    effect = {(True, True): "So we make no permanent freeze on these signs alone." if correction["same_account"]
+              else "We count it in the account's favour.",
               (True, False): "We do not follow it here, because the records show stronger signs on this account.",
               (False, True): "We count it as one more warning sign.",
               (False, False): "It does not count here, because the records show no warning sign on this account."}

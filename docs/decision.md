@@ -84,7 +84,8 @@ Code answers two questions, each from 0 to 100. **Confidence = the lower of the 
 
 | | "This account is honest" | "This account should have been frozen" |
 | --- | --- | --- |
-| Effect | Account score 64 at most, so no permanent freeze | +15, as one more warning sign |
+| Effect on the same account | -15, and 64 at most, so no permanent freeze | +15, as one more warning sign |
+| Effect on an account like it | -15. One view of one account must not stop every later freeze | +15 |
 | Does not count when | The account sent the money on, was emptied, deals with many strangers, or has another victim or confirmed case | The records show no warning sign. It never replaces the theft score |
 | Fits an account like it | Every sign it shows from one unlucky payment was there before | It shows at least the same signs |
 

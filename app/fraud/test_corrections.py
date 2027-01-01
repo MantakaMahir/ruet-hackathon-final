@@ -3,7 +3,7 @@ import pytest
 
 from app.fraud.corrections import correction_sentence, find_correction
 from app.fraud.decide import decide
-from app.fraud.score import CORRECTION_CAP, FREEZE_BAR, Score, score_account
+from app.fraud.score import CORRECTION_CAP, FREEZE_BAR, OFFICER_SIGN, Score, score_account
 
 CERTAIN_THEFT = Score(90)
 NEW = {"first_receiver": True, "is_new": True, "far_above_usual": True, "innocent": {"unsupported": True}}
@@ -24,11 +24,20 @@ def decision(facts, *corrections, account_id="A-2"):
 HONEST = row("HONEST", ["is_new", "far_above_usual"])
 
 
-def test_honest_stops_the_same_permanent_freeze_and_says_so():
+def test_honest_stops_a_permanent_freeze_of_that_account_and_says_so():
     assert decision(NEW)[0]["action"] == "FREEZE"
-    choice, words = decision(NEW, HONEST)
-    assert (choice["action"], choice["confidence"]) == ("TEMPORARY_OR_WATCH", CORRECTION_CAP)
-    assert "honest" in choice["reason"] and "no permanent freeze" in words
+    choice, words = decision(NEW, {**HONEST, "run_key": "new", "account_id": "A-2"})
+    assert choice["action"] == "TEMPORARY_OR_WATCH" and choice["confidence"] <= CORRECTION_CAP
+    assert "no permanent freeze" in words
+
+
+def test_honest_is_only_15_points_for_an_account_like_it():
+    """One click must not stop every later freeze at that bank. It decides only where the case was close."""
+    before, (after, words) = decision(NEW)[0], decision(NEW, HONEST)
+    assert (after["action"], after["confidence"]) == ("FREEZE", before["confidence"] - OFFICER_SIGN)
+    assert "in the account's favour" in words
+    close = {**NEW, "innocent": {}}
+    assert decision(close)[0]["action"] == "FREEZE" and decision(close, HONEST)[0]["action"] != "FREEZE"
 
 
 @pytest.mark.parametrize("strong", ["sent_on_fast", "sent_on_in_an_hour", "emptied", "many_accounts", "other_victims",

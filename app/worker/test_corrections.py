@@ -13,6 +13,7 @@ from app.ai import steps as ai
 from app.ai.steps import StepResult
 from app.city.client import CityClient
 from app.web import corrections, page_data
+from app.fraud import score
 from app.worker import theft
 from app.worker.cases import advance_case
 from app.worker.database import all_rows, as_json, one, run_sql
@@ -102,9 +103,10 @@ def sends_it_on(case):
 def test_a_new_run_uses_the_correction_and_shows_it(look):
     assert look(OLD) == [60000] and "correction" not in decision(OLD)["reason"]
     bank = correct("HONEST")
-    assert look(NEW) == []
+    assert look(NEW) == [60000]  # still clear enough, but less sure than before
     step = decision(NEW)
-    assert step["confidence"] == 64 and "A bank officer's correction" in step["reason"]
+    assert step["confidence"] == decision(OLD)["confidence"] - score.OFFICER_SIGN
+    assert "A bank officer's correction" in step["reason"]
 
     used = corrections.for_case(viewer(bank), NEW, "K-1")["used"][step["id"]]
     assert used["why"] == "PRIVATE-WHY he sells phones" and used["may_open"] and (used["run_key"], used["case_id"]) == (OLD, "K-1")
@@ -114,7 +116,8 @@ def test_a_new_run_uses_the_correction_and_shows_it(look):
     assert "PRIVATE-WHY" not in str(all_rows("SELECT * FROM steps WHERE run_key = %s", NEW))  # so no report and no AI gets it
 
 
-def test_stronger_signs_win_and_end_the_correction(look):
+def test_stronger_signs_win_and_end_the_correction(look, monkeypatch):
+    monkeypatch.setattr(score, "OFFICER_SIGN", 30)  # so that the correction decides this case
     look(OLD)
     correct("HONEST")
     assert look(NEW) == []

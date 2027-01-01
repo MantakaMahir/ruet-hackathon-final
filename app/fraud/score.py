@@ -31,7 +31,7 @@ EMPTIED = 10                # nothing is left, or it became cash
 OTHER_CONFIRMED_CASE = 30   # already part of another confirmed theft in this run
 PAID_BY_SUSPECT = 20        # the money came straight from an account we already scored high
 NO_INNOCENT_RECORD = 15     # we looked for an innocent reason and no record supports one
-OFFICER_SIGN = 15           # a bank officer said that such an account should have been frozen
+OFFICER_SIGN = 15           # a bank officer said that such an account should have been frozen, or minus 15: is honest
 SHOP_LIKE = -30             # long, steady trade is hard to fake
 SMALL_SHARE = -20           # the stolen part is tiny next to its normal flow
 
@@ -41,7 +41,7 @@ NO_MATCH_CAP = 49           # no matching payment, so never a freeze, but we may
 KNOWN_RECEIVER_CAP = 49     # paid this receiver regularly before: rent or family, so ask, never freeze
 NO_SIGN_CAP = 64            # only the caller points at this account, so never a permanent freeze
 UNKNOWN_STORY_CAP = 64      # no clear story, so never a permanent freeze
-CORRECTION_CAP = 64         # a bank officer said that such an account is honest, so never a permanent freeze
+CORRECTION_CAP = 64         # a bank officer said that this very account is honest, so never a permanent freeze
 
 # Bars, used by decide.py.
 FREEZE_BAR = 65             # waiting loses the money, and a wrong freeze can be released
@@ -245,6 +245,8 @@ def score_account(facts):
         (facts.get("paid_by_suspect"), PAID_BY_SUSPECT, "Paid directly by an account with a high score"),
         (innocent.get("unsupported"), NO_INNOCENT_RECORD, "No record supports an innocent explanation"),
         (officer_says == "FREEZE", OFFICER_SIGN, "A bank officer said that such an account should have been frozen"),
+        # One officer's view of one account must not stop every later freeze on accounts like it, so it only counts some points.
+        (officer_says == "HONEST", -OFFICER_SIGN, "A bank officer said that such an account is honest"),
         # An account that passes stolen money on gets nothing for its age: most real mule accounts are old.
         (facts.get("shop_like") and not moved_on, SHOP_LIKE, "Long, steady, shop-like history"),
         (facts.get("small_share"), SMALL_SHARE, "The stolen part is small next to its normal flow"),
@@ -252,8 +254,8 @@ def score_account(facts):
     caps = [(INNOCENT_CAP, innocent["explanation"])] if innocent.get("proven") else []
     if not warning_signs(facts):
         caps.append((NO_SIGN_CAP, "The bank's records show no warning sign on this account"))
-    if officer_says == "HONEST":
-        caps.append((CORRECTION_CAP, "A bank officer said that such an account is honest"))
+    if officer_says == "HONEST" and facts["correction"]["same_account"]:
+        caps.append((CORRECTION_CAP, "A bank officer said that this account is honest"))
     unsure = list(facts.get("unsure_about") or []) + list(innocent.get("unsure_about") or [])
     if facts.get("limited_view"):
         unsure.insert(0, "This bank is not connected, so owner, balance and notes are hidden")
