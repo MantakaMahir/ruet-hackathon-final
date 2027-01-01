@@ -268,8 +268,10 @@ async def confirm_temporary(run: RunState, case_id: str, certain: set[str]) -> N
     freeze ends by itself: a bank may accept less, but a liar must not lock an honest account for good."""
     for frozen in all_rows("SELECT * FROM freezes WHERE run_key = %s AND case_id = %s AND status = ANY(%s)"
                            " AND (kind = 'TEMPORARY' OR status = 'UNDER_REVIEW')", run.key, case_id, list(HOLDING)):
-        last = the_row("SELECT transfer_ref FROM hops WHERE run_key = %s AND case_id = %s AND to_account = %s"
+        last = one("SELECT transfer_ref FROM hops WHERE run_key = %s AND case_id = %s AND to_account = %s"
                    " ORDER BY at DESC LIMIT 1", run.key, case_id, frozen["account_id"])
+        if not last:
+            continue  # the trail does not reach this account right now: the next look decides
         evidence = evidence_for(run.key, case_id, frozen["account_id"], last["transfer_ref"])
         rule = choose_rule(run.cards(), run.documents, city_now(run.row()), frozen["bank"], "CONFIRM",
                            frozen["amount"], evidence, freeze_kind=frozen["kind"])
@@ -345,4 +347,4 @@ async def close_when_ready(run: RunState, case_id: str, best: int, story: str, m
         wait_until = close_at
     else:
         wait_until = max(prepare_at, left - LOOK_AGAIN_MINUTES)
-    return max(0.5, (left - wait_until) * seconds_per_minute(run.row()))
+    return max(0.5, (minutes_left(run.row()) - wait_until) * seconds_per_minute(run.row()))  # writing took time

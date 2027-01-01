@@ -13,12 +13,15 @@ FREEZE = {"freeze_id": "FZ-1", "account_id": "NB-1", "bank": "NEON", "amount": 2
 RULE = SimpleNamespace(ready=True, missing_evidence=[], needed_evidence=["TRACE"], basis="NB-C14", reason="", shape="ONE_REQUEST")
 
 
-@pytest.mark.parametrize("certain, evidence, confirmed", [
-    (set(), {"TRACE": "TX-1"}, False),                            # only the caller's word: let it end
-    ({"NB-1"}, {"TRACE": "TX-1"}, True),                          # our own decision is FREEZE
-    (set(), {"TRACE": "TX-1", "POLICE_REPORT": "F-1"}, True),     # a police report fits the records
+LAST = {"transfer_ref": "TX-1"}
+
+
+@pytest.mark.parametrize("last, certain, evidence, confirmed", [
+    (LAST, set(), {"TRACE": "TX-1"}, False),                            # only the caller's word: let it end
+    (LAST, {"NB-1"}, {"TRACE": "TX-1"}, True),                          # our own decision is FREEZE
+    (LAST, set(), {"TRACE": "TX-1", "POLICE_REPORT": "F-1"}, True),     # a police report fits the records
 ])
-def test_a_temporary_freeze_is_only_confirmed_with_proof(monkeypatch, certain, evidence, confirmed):
+def test_a_temporary_freeze_is_only_confirmed_with_proof(monkeypatch, last, certain, evidence, confirmed):
     sent, asked = [], []
 
     async def ask_city(run, case_id, intent, body):
@@ -27,7 +30,7 @@ def test_a_temporary_freeze_is_only_confirmed_with_proof(monkeypatch, certain, e
     async def ask_caller(run, case_id, info):
         asked.append(info)
 
-    for name, fake in {"all_rows": lambda *_: [FREEZE], "the_row": lambda *_: {"transfer_ref": "TX-1"},
+    for name, fake in {"all_rows": lambda *_: [FREEZE], "one": lambda *_: last,
                        "evidence_for": lambda *_: evidence, "choose_rule": lambda *_, **__: RULE, "city_now": lambda _: None,
                        "record_step": lambda *_, **__: None, "case_actions": lambda *_: [],
                        "ask_city": ask_city, "ask_caller": ask_caller}.items():
@@ -58,3 +61,9 @@ def test_a_file_that_cannot_be_downloaded_does_not_stop_the_case(monkeypatch):
     monkeypatch.setattr(files, "the_row", lambda *_: {"read_result": {"url": "/v1/x"}})
     run = SimpleNamespace(key="r", city_id="R-1", city=SimpleNamespace(file=download))
     assert asyncio.run(files.read_file(cast(RunState, run), "F-1")) is False  # so the case goes on, and does not look again at once
+
+
+def test_a_frozen_account_outside_the_trail_does_not_stop_the_case(monkeypatch):
+    monkeypatch.setattr(theft, "all_rows", lambda *_: [FREEZE])
+    monkeypatch.setattr(theft, "one", lambda *_: None)
+    asyncio.run(theft.confirm_temporary(cast(RunState, SimpleNamespace(key="r")), "K-1", {"NB-1"}))
