@@ -48,10 +48,19 @@ Local copy with sample data, 09:50, before the 09:52 changes:
 - Bangla, HTML in a message, empty and too long forms, wrong passwords
 - 13 pages on a laptop and a phone: nothing is wider than the screen
 
+A notice and the next answer, 12:31, local copy with the real AI (`gpt-6-luna`). The branch and its hours are made up. We asked the same question three times as a BCB customer: "Is the Lakeside branch of BCB open on Saturday? If yes, from when to when?" Between the questions, we signed in as a BCB officer, added the notice and then changed it, with the same requests that the Notices page sends. Nothing was restarted. The city was pretend, and we told the program that the message is a question, so that step was not tested here.
+
+| BCB's notice | Answer to the customer | Source |
+| --- | --- | --- |
+| None | "Our current documents do not confirm whether the Lakeside branch is open on Saturday or its hours." | None |
+| "The Lakeside branch is open on Saturdays from 10:00 AM to 1:00 PM." | "Yes. The Lakeside branch is open on Saturdays from 10:00 AM to 1:00 PM." | notice 2 |
+| Changed to "from 11:30 AM to 3:00 PM" | "Yes. The Lakeside branch is open on Saturdays from 11:30 AM to 3:00 PM." | notice 2 |
+
+The three answers cost $0.0086 together. An automatic test checks what the AI is given: the new text, and never the old or a deleted one (`app/worker/test_answers.py`). Not shown on the live site yet.
+
 ## Not tested
 
 - D1 to D12 one by one by Mobin, who cannot start runs. The team's runs were read on the live site
 - The speed of run R-27: we do not know if it used 9 seconds per city minute
-- A notice changed by an officer and used in the next answer
 - Messages in Bangla script with the real AI
 - A stop of several minutes in the middle of a run
