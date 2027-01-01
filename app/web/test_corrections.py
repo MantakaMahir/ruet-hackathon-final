@@ -80,8 +80,8 @@ def test_a_later_case_shows_the_correction_only_to_the_bank_that_made_it():
             insert(db, "case_banks", dict(run_key=RUN, case_id="K-2", bank=bank, role=role))
         insert(db, "steps", dict(run_key=RUN, case_id="K-2", bank="TEST-B", title="Watch: TB-777777", shared_text="Short",
                                  about=Jsonb({"account_id": "TB-777777", "first_receiver": True, "signs": ["is_new"],
-                                              "correction_id": made()[0]["id"]})))
+                                              "correction_id": made()[0]["id"], "followed": True})))
     own, other = (sign_in(bank).get(f"/cases/{RUN}/K-2").text for bank in "BA")
-    assert "An officer of TEST-B wrote on" in own and "PRIVATE-WHY" in own and f'href="{CASE}"' in own
+    assert "correction was used here" in own and "An officer of TEST-B wrote on" in own and "PRIVATE-WHY" in own and f'href="{CASE}"' in own
     assert "PRIVATE-WHY" not in other and "correction was used" not in other
     assert page_data.get_case(viewer("TEST-D"), RUN, "K-2") is None

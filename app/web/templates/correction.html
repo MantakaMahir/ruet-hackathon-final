@@ -3,7 +3,7 @@
 {% set used = corrections.used.get(step.id) %}
 {% if used %}
 <div class="callout info">
-  <p><strong>An officer's correction was used here.</strong> {{ used.who }} wrote on {{ used.at }} (real time): {{ used.says }}.</p>
+  <p><strong>An officer's correction was {{ 'used here' if used.followed else 'read here, but not followed' }}.</strong> {{ used.who }} wrote on {{ used.at }} (real time): {{ used.says }}.</p>
   <p dir="auto">Reason: {{ used.why }}</p>
   {% if used.may_open %}<p><a href="/cases/{{ used.run_key | urlencode }}/{{ used.case_id | urlencode }}">Open the corrected case {{ used.case_id }}{% if used.run_id %} of run {{ used.run_id }}{% endif %}</a></p>{% endif %}
   {% if used.taken_back %}<p>It is no longer in use. It was taken back or replaced, or an account like this later showed stronger signs.</p>{% endif %}

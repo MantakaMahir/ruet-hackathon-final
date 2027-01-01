@@ -104,7 +104,7 @@ CREATE TABLE IF NOT EXISTS steps (
     FOREIGN KEY (run_key, case_id) REFERENCES cases ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS steps_by_case ON steps (run_key, case_id, at, id);
--- Only for a decision on one account: {"account_id", "first_receiver", "signs", "correction_id"}.
+-- Only for a decision on one account: {"account_id", "first_receiver", "signs", "correction_id", "followed"}.
 ALTER TABLE steps ADD COLUMN IF NOT EXISTS about jsonb;
 
 CREATE TABLE IF NOT EXISTS actions (

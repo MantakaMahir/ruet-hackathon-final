@@ -26,4 +26,4 @@ def correction_for(run_key: str, case_id: str, account: dict, facts: dict) -> di
 def about_decision(account_id: str, facts: dict) -> dict:
     """Saved with the decision, so that an officer can correct it later."""
     return {"account_id": account_id, "first_receiver": bool(facts["first_receiver"]), "signs": warning_signs(facts),
-            "correction_id": (facts["correction"] or {}).get("id")}
+            "correction_id": (facts["correction"] or {}).get("id"), "followed": correction_counts(facts)}

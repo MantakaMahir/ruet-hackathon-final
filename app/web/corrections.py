@@ -76,7 +76,7 @@ def for_case(viewer, run_key, case_id):
         decisions = {row["id"]: {"account_id": row["about"]["account_id"], "correction": made.get(row["about"]["account_id"])}
                      for row in db.execute(DECISIONS, ids).fetchall()}
         used = {row["step_id"]: show(row) for row in db.execute(
-            """SELECT s.id AS step_id, c.*, u.email, u.role, r.city_run_id,
+            """SELECT s.id AS step_id, s.about->'followed' AS followed, c.*, u.email, u.role, r.city_run_id,
                       (c.run_key, c.case_id) <> (s.run_key, s.case_id) AND (%(admin)s OR EXISTS (
                           SELECT 1 FROM case_banks cb
                            WHERE cb.run_key = c.run_key AND cb.case_id = c.case_id AND cb.bank = %(bank)s)) AS may_open
@@ -94,4 +94,4 @@ def show(row):
             "at": row["made_at_real"].astimezone(CITY_TIME).strftime("%d %b, %H:%M"),
             "taken_back": row["taken_back_at_real"] is not None,
             "run_key": row["run_key"], "case_id": row["case_id"], "run_id": row.get("city_run_id"),
-            "may_open": row.get("may_open")}
+            "may_open": row.get("may_open"), "followed": row.get("followed")}

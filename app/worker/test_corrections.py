@@ -119,7 +119,9 @@ def test_stronger_signs_win_and_end_the_correction(look):
     correct("HONEST")
     assert look(NEW) == []
     assert look(NEW, sends_it_on) == [10000]  # all that is left
-    assert "do not follow it" in decision(NEW)["reason"]
+    step = decision(NEW)
+    assert "do not follow it" in step["reason"]
+    assert corrections.for_case(viewer(step["bank"]), NEW, "K-1")["used"][step["id"]]["followed"] is False
     assert one("SELECT 1 AS yes FROM corrections WHERE run_key = %s AND taken_back_at_real IS NULL", OLD) is None
 
 
