@@ -16,7 +16,7 @@
 | 2:25 | An officer can disagree, and say why. The next similar case uses it and shows it. | A **Freeze** step, **Is this decision wrong?** |
 | 2:40 | Ismail: every event is saved before we answer. A separate worker does the work from the database. We switched both programs off for two minutes in the middle of a run with nine cases. No event was lost, and no money was frozen twice. | Architecture picture |
 | 3:15 | The other bank sees what it needs to trust the freeze. It never sees her name, phone or message. | The same case as another bank |
-| 3:30 | It is not perfect. In that same test, one of the nine cases did not get its final answer in time. The money was frozen, but the case stayed open. We found out why and fixed it, and the next run closed all nine. Our points are our own choices, not trained on real cases. | [scores.md](scores.md) |
+| 3:30 | It is not perfect. In that same test, one of the nine cases did not get its final answer in time. The money was frozen, but the case stayed open. We found out why, fixed it, and did the same test again on our own computer: all nine closed. Our points are our own choices, not trained on real cases. | [scores.md](scores.md) |
 | 3:50 | Thieves do not wait for the bank to open. Now the bank does not have to wait either. | Case list |
 
 **Shorter, 15 seconds:** When money is stolen at night, Golden Hour reads the customer's message, follows the money through five banks, and freezes only the stolen part in minutes. AI reads and writes. Code decides, and shows its reason every time.
@@ -76,7 +76,7 @@ Answer in under 40 words. If you do not know, say so.
 3. **What if a liar really paid the person he reports?** Without a warning sign it stops at 64, so no permanent freeze. One gap: a payment over three times the person's normal month counts as a sign. We accept that, because thieves use normal accounts too.
 4. **The officer says "honest". Do you ignore him?** No. It takes 15 points off, also for similar cases, and the page shows it. But it cannot save an account that later shows a stronger sign, such as sending the money on.
 5. **The bank did not answer your freeze. What now?** It may have worked. So we count the money as frozen, look in the bank's own list, and ask again only if it is not there.
-6. **Your worker dies for five minutes.** Back again, it takes up open jobs and asks the city for what it missed. We tried two minutes with nine cases: nothing lost, nothing frozen twice. One case stayed open, and we fixed that. We have not tried five.
+6. **Your worker dies for five minutes.** Back again, it takes up open jobs and asks the city for what it missed. We tried two minutes with nine cases: nothing lost, nothing frozen twice. The first time one case stayed open. We fixed that, and the second time all nine closed. We have not tried five.
 7. **The AI is down.** Code finds ids and amounts itself and uses fixed texts. Such a story cannot pass 64, so no permanent freeze. If both models hang, we skip them for a minute, so no case waits twice.
 8. **Can a message make your AI freeze an account?** No. The AI cannot act. A message that gives orders to the system even loses its theft story.
 9. **Why does another bank see this much?** It must trust a freeze on its own customer. It gets the amount, its account, the rule and a short reason. No name, phone or message of the victim.
