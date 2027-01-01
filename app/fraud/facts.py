@@ -11,7 +11,7 @@ never becomes a guess: the fact stays None or False, and "unsure_about" says why
 from datetime import date, datetime, timedelta
 
 from app.fraud.score import (
-    AMOUNT_TOLERANCE, EMPTY_SHARE, FAST_MINUTES, FAST_SHARE, FEW_TRANSFERS, FREEZE_BAR, MANY_COUNT,
+    AMOUNT_TOLERANCE, BIG_TIMES_OF_MONTH, EMPTY_SHARE, FAST_MINUTES, FAST_SHARE, FEW_TRANSFERS, FREEZE_BAR, MANY_COUNT,
     MOSTLY_SHARE, NEW_DAYS, REGULAR_PAYMENTS, SLOWER_MINUTES, SMALL_SHARE_OF_MONTH, UNUSUAL_TIMES,
     average_month_in, innocent_check, is_shop_like, past_months, split_tonight)
 from app.fraud.trace import CASH
@@ -177,5 +177,6 @@ def account_facts(account, transfers, trace, now, account_scores=None, other_con
                               and abs(start["at"] - hop["at"]) <= timedelta(minutes=FAST_MINUTES)
                               for hop in arrivals if hop["hop"] == 1 for start in trace.hops if start["hop"] == 1),
         "emptied": empty or cashed >= MOSTLY_SHARE * stolen,
+        "far_above_usual": stolen > BIG_TIMES_OF_MONTH * average_month_in(account, transfers) > 0,
         "small_share": stolen <= SMALL_SHARE_OF_MONTH * average_month_in(account, transfers),
     }

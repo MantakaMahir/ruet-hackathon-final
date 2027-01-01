@@ -57,6 +57,7 @@ FAST_MINUTES = 10           # "sends on fast"
 SLOWER_MINUTES = 60         # "within an hour"
 FAST_SHARE = 0.70           # and how much of it has to leave
 MOSTLY_SHARE = 0.50         # "half or more of its new money"
+BIG_TIMES_OF_MONTH = 3      # stolen money of this many normal months at once does not fit the account
 SMALL_SHARE_OF_MONTH = 0.10 # "small next to its normal flow"
 EMPTY_SHARE = 0.10          # what may stay behind in an emptied account
 UNUSUAL_TIMES = 1.5         # times the sender's largest earlier payment
@@ -72,7 +73,7 @@ REGULAR_PAYMENTS = 2        # earlier payments from one sender that suggest they
 
 # Warning signs in the bank's records. A caller who lies about a real payment cannot make these up.
 RECORD_SIGNS = ("is_new", "many_accounts", "emptied", "other_confirmed_case", "other_victims", "paid_by_suspect",
-                "sim_changed", "split_at_start")
+                "sim_changed", "split_at_start", "far_above_usual")
 STOLEN_STORIES = ("UNAUTHORISED", "TRICKED")
 INNOCENT_STORIES = ("WRONG_NUMBER", "NOT_A_LOSS")
 TRADE_TYPES = ("BUSINESS", "MERCHANT", "SHOP")
@@ -201,6 +202,7 @@ def score_account(facts):
     other_victims (int)         other separate victims paid it. No points here: the theft score has them
     is_new (bool)               new, or almost no history
     many_accounts (bool)        many unrelated senders, or split to many accounts
+    far_above_usual (bool)      the stolen money is over 3 times what it normally gets in a month. Only a sign
     split_at_start (bool)       the victim's money went to several accounts within minutes. Only a sign
     emptied (bool)              emptied or cashed out
     other_confirmed_case (bool) already in another confirmed case of this run

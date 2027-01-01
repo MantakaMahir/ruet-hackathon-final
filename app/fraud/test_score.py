@@ -151,6 +151,12 @@ def test_a_caller_alone_can_never_cause_a_permanent_freeze():
     assert decide(theft_score(), account_score(account("honest"), paid))["action"] == "TEMPORARY_OR_WATCH"
 
 
+def test_far_more_than_the_account_normally_gets_is_a_sign():
+    paid = item("T1", 0, "IN", 30000, "victim")
+    assert account_score(account("quiet", month_in=6600, month_out=6500), paid).total == 65
+    assert account_score(account("usual", month_in=15000, month_out=14000), paid).total == 64
+
+
 def test_money_split_to_several_accounts_at_once_is_a_sign():
     paid, twin = item("T1", 0, "IN", 20000, "victim"), rows(account("mule2"), item("T2", 3, "IN", 20000, "victim"))
     assert account_score(account("mule"), paid, thefts=("T1", "T2"), extra=twin).total == 65

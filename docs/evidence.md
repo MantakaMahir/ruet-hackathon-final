@@ -26,7 +26,7 @@ Each main choice, the research behind it, and how we tested it. Mobin found the 
 | Only money sent on within 10 minutes counted | Within an hour counts too | Automatic test |
 | A long history lowered the score of an account that sent stolen money on | It no longer does | Automatic test |
 
-**One suggestion we did not follow.** The first idea was to wait until the money moves before any permanent freeze. In our live cases D1, D4 and D7 that would have blocked 185,000 Tk of freezes, because the money was still in the first account. So a new account or a recent SIM change also counts as a sign. Case D9 then showed one more: the victim's 60,000 Tk was split to three accounts within minutes, and two of them looked normal alone. That split is now a sign too.
+**One suggestion we did not follow.** The first idea was to wait until the money moves before any permanent freeze. In our live cases D1, D4 and D7 that would have blocked 185,000 Tk of freezes, because the money was still in the first account. So a new account or a recent SIM change also counts as a sign. Case D9 then showed one more: the victim's 60,000 Tk was split to three accounts within minutes, and two of them looked normal alone. That split is now a sign too. Case D12 showed a third: the thief's account looked normal, but the stolen 30,000 Tk was over 4 times its normal month, and our rule lost it. More than 3 times the normal month is now a sign. **The price:** a liar who really pays an honest person such a large amount can pass, and the owner must then ask for a release.
 
 ## Limits
 
