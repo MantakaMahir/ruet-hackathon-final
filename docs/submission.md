@@ -1,6 +1,4 @@
-# Draft for the Google Form
-
-Target: submit at 3:30 PM. The form closes at 4:00 PM.
+# Our answers for the submission form
 
 | Field | Answer |
 | --- | --- |
@@ -67,10 +65,10 @@ Checked on 1 January at 14:52, on the live site:
 - [x] No password, key or token is in the repository or its history
 - [x] No phone number is in today's logs (16,983 lines)
 
-Still to do:
+Checked at 15:42:
 
-- [ ] Get the link of the form from the organisers
-- [ ] The Evaluator address and key are set and tested, with one command: [live.md](live.md#switch-to-the-evaluator)
-- [ ] The organisers can open the repository. It is still private
-- [ ] The last commit on `main` is the deployed version
-- [ ] Type the team name, the team reference and the passwords only into the form, never into this file. Other teams must not see the reference
+- [x] The Evaluator accepts our key, and our event address answers it with 200: [live.md](live.md#switch-to-the-evaluator)
+- [x] The deployed version is commit `86a679d`. Later commits only change documents
+- [x] The last practice run on this version (R-58) closed all 5 cases in time
+
+The team reference and the passwords are only in the form or given to the organisers in person, never in this repository.
