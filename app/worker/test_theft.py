@@ -239,7 +239,7 @@ def test_a_quarrel_with_a_freeze_tells_that_the_money_is_still_frozen(two_writer
                                                                       monkeypatch: pytest.MonkeyPatch) -> None:
     run_sql("INSERT INTO freezes (run_key, freeze_id, case_id, account_id, amount, kind, status)"
             " VALUES (%s, 'FZ-1', 'K-1', 'NB-1', 35000, 'PERMANENT', 'ACTIVE')", two_writers)
-    monkeypatch.setattr(theft, "the_row", lambda sql, *args: {"stolen_amount": 85000} if "stolen_amount" in sql else the_row(sql, *args))
+    monkeypatch.setattr(theft, "the_row", lambda sql, *args: {"stolen_amount": 85000} if sql.startswith("SELECT stolen_amount") else the_row(sql, *args))
     closed: list[tuple[Any, ...]] = []
 
     async def close_case(run: SimpleNamespace, case_id: str, outcome: str, facts: Row, told: list[str] | None) -> None:
@@ -251,6 +251,27 @@ def test_a_quarrel_with_a_freeze_tells_that_the_money_is_still_frozen(two_writer
     run = cast(RunState, SimpleNamespace(key=two_writers, row=lambda: {}))
     asyncio.run(theft.close_when_ready(run, "K-1", 25, "GOODS_QUARREL", ["VICTIM"]))
     assert closed[0][0] == "REJECTED" and "35,000 Tk" in closed[0][1] and "stays frozen" in closed[0][1]
+
+
+@pytest.mark.parametrize("best, doubt, outcome, told", [
+    (90, None, "LOST", "20,000 Tk was taken out as cash before we could hold it."),
+    (25, "The customer paid this receiver regularly before", "REJECTED", "The customer paid this receiver regularly before."),
+])
+def test_the_caller_hears_what_happened_to_the_money_and_why_we_refuse(two_writers: str, monkeypatch: pytest.MonkeyPatch, best: int,
+                                                                       doubt: str | None, outcome: str, told: str) -> None:
+    monkeypatch.setattr(theft, "the_row", lambda sql, *args: {"stolen_amount": 85000} if sql.startswith("SELECT stolen_amount")
+                        else {"total": 20000} if "FROM hops" in sql else the_row(sql, *args))
+    closed: list[tuple[Any, ...]] = []
+
+    async def close_case(run: SimpleNamespace, case_id: str, outcome: str, facts: Row, told: list[str] | None) -> None:
+        closed.append((outcome, facts["why"]))
+
+    monkeypatch.setattr(theft, "close_case", close_case)
+    monkeypatch.setattr(theft, "minutes_left", lambda _: 0)
+    monkeypatch.setattr(theft, "seconds_per_minute", lambda _: 60)
+    run = cast(RunState, SimpleNamespace(key=two_writers, row=lambda: {}))
+    asyncio.run(theft.close_when_ready(run, "K-1", best, "TRICKED", ["VICTIM"], doubt))
+    assert closed[0][0] == outcome and closed[0][1].endswith(told)
 
 
 def named(ref: list[str] | str, amount: int | None = None, accounts: Sequence[str] = (), other: bool = False) -> Row:

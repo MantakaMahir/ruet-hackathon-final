@@ -106,6 +106,8 @@ def test_a_regular_salary_is_released_once_with_the_evidence_the_bank_wants(ask:
 
 def test_a_story_without_bank_records_is_refused(ask: Callable[..., Any]) -> None:
     assert ask("10") == ("RELEASE_REFUSED", [])
+    reason = the_row("SELECT reason FROM steps WHERE run_key = %s AND type = 'RELEASE_DECISION'", KEY)["reason"]
+    assert "stays" in reason and "allows this" not in reason  # a refusal must not read like a permission
 
 
 def test_words_that_do_not_match_the_records_are_refused(ask: Callable[..., Any]) -> None:

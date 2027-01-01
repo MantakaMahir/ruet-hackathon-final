@@ -94,8 +94,9 @@ async def advance(run: RunState, case: Row) -> float | None:
     rule = choose_rule(run.cards(), run.documents, city_now(run.row()), account["bank"], "RELEASE",
                        freeze["amount"], evidence)
     decision = decide_release(identity[0], source["proven"], rule.ready)
+    allowed = "" if decision["action"] == "REFUSE" and rule.ready else f" {rule.reason}"  # a refusal must not read like a permission
     record_step(run.key, case_id, "RELEASE_DECISION", decision["action"].capitalize(), bank=account["bank"],
-                document_id=rule.basis, reason=f"{decision['reason']} {rule.reason}", shared_text=decision["reason"],
+                document_id=rule.basis, reason=decision["reason"] + allowed, shared_text=decision["reason"],
                 evidence=list(evidence.values()), unsure_about=rule.unsure_about, ok=decision["action"] == "RELEASE")
     if decision["action"] == "REFUSE":
         return await close_case(run, case_id, "RELEASE_REFUSED",

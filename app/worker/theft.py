@@ -12,7 +12,7 @@ from app.fraud.corrections import correction_sentence
 from app.fraud.decide import cap_to_case_total, decide, freeze_amount, review_can_change
 from app.fraud.facts import account_facts, theft_facts
 from app.fraud.rules import RuleChoice, choose_rule
-from app.fraud.trace import TraceResult
+from app.fraud.trace import CASH, TraceResult
 from app.types import Row
 from app.worker.actions import OPEN_STATUSES, ask_city, case_actions
 from app.worker.caller import (
@@ -103,6 +103,7 @@ async def advance(run: RunState, case: Row) -> float | None:
                 ["The caller named a payment from an account that they do not own"] * match["stranger"])
 
     best, unclear = 0, []
+    held: list[int] = []  # how sure we are about the accounts where the money lies now
     certain: set[str] = set()
     backed: set[str] = set()  # accounts where a police report may complete what the records already show
     for account_id, (facts, account_score) in facts_on_the_trail(run, case_id, trace, seen).items():
@@ -122,6 +123,7 @@ async def advance(run: RunState, case: Row) -> float | None:
             unclear.append((account, rows, account_score, facts, here, arrived))
         else:
             best = max(best, choice["confidence"])
+            held += [choice["confidence"]] if here else []
             if choice["action"] in ("FREEZE", "TEMPORARY_OR_WATCH") and not small:
                 await freeze(run, case, choice, account, here, arrived[-1]["transfer_ref"])
         if choice["action"] != "REFUSE" and not small and here > frozen_total(run.key, case_id, account_id):
@@ -136,6 +138,7 @@ async def advance(run: RunState, case: Row) -> float | None:
     for (account, _, account_score, _, here, arrived), adjust in zip(unclear, opinions):
         choice = decide(theft, account_score, adjust)
         best = max(best, choice["confidence"])
+        held += [choice["confidence"]] if here else []
         if choice["action"] == "TEMPORARY_OR_WATCH":
             await freeze(run, case, choice, account, here, arrived[-1]["transfer_ref"])
     # The freezes are on their way, so there is time to read how it happened, and files such as a police report.
@@ -149,9 +152,9 @@ async def advance(run: RunState, case: Row) -> float | None:
                     reason=f"{WHY_NOT[story]} We freeze nothing more and confirm nothing. {FREEZE_STAYS}", ok=False,
                     shared_text="The report was checked again.", unsure_about=["The freeze we placed may hurt an honest person"])
     await save_results(run, case_id)
-    run_sql("UPDATE cases SET confidence = %s WHERE run_key = %s AND case_id = %s", best, run.key, case_id)
+    run_sql("UPDATE cases SET confidence = %s WHERE run_key = %s AND case_id = %s", max(held, default=best), run.key, case_id)
     told = [row["message_id"] for row in messages if match["payer"]["account_id"] in row["read_result"]["accounts"]]
-    return await close_when_ready(run, case_id, best, story, told)
+    return await close_when_ready(run, case_id, best, story, told, theft.capped_by)
 
 
 # --- Facts from our own records ---
@@ -401,8 +404,11 @@ def close_time(run: RunState) -> float:
     return max(CLOSE_AT, 8 / seconds_per_minute(run.row()))
 
 
-async def close_when_ready(run: RunState, case_id: str, best: int, story: str, told: list[str]) -> float | None:
-    """A case that holds a freeze stays open until the end, because a rule change may need a new confirm."""
+async def close_when_ready(run: RunState, case_id: str, best: int, story: str, told: list[str],
+                           doubt: str | None = None) -> float | None:
+    """A case that holds a freeze stays open until the end, because a rule change may need a new confirm.
+
+    doubt: what keeps the theft score low, such as earlier payments to the same receiver. The caller hears it too."""
     left = minutes_left(run.row())
     close_at = close_time(run)
     prepare_at = max(PREPARE_TEXTS_AT, 2.5 * close_at)
@@ -418,6 +424,10 @@ async def close_when_ready(run: RunState, case_id: str, best: int, story: str, t
     busy = any(action["status"] in OPEN_STATUSES for action in case_actions(run.key, case_id))
     confirming = any(action["status"] in OPEN_STATUSES for action in case_actions(run.key, case_id, "CONFIRM_FREEZE"))
 
+    cash = the_row("SELECT coalesce(sum(stolen_amount), 0)::bigint AS total FROM hops WHERE run_key = %s AND case_id = %s"
+                   " AND to_account = %s", run.key, case_id, CASH)["total"]
+    gone = f" {cash:,} Tk was taken out as cash before we could hold it." if cash else ""
+
     # Only a permanent freeze counts when the run ends.
     facts = {"stolen_amount": stolen, "frozen_amount": kept, "not_frozen_amount": stolen - kept} | (
         {"frozen_where": "in the account that received the money. It is not back with the caller yet"} if kept else {})
@@ -426,11 +436,11 @@ async def close_when_ready(run: RunState, case_id: str, best: int, story: str, t
     elif kept >= stolen:
         outcome, facts["why"] = "RECOVERED", "All of the reported money is frozen."
     elif kept:
-        outcome, facts["why"] = "PARTIAL", "We could not hold the rest for good."
+        outcome, facts["why"] = "PARTIAL", "We could not hold the rest for good." + gone
     elif best >= score.FREEZE_BAR:
-        outcome, facts["why"] = "LOST", "The money had left the account, or we could not hold it for good."
+        outcome, facts["why"] = "LOST", "The money had left the account, or we could not hold it for good." + gone
     else:
-        outcome, facts["why"] = "REJECTED", "The records do not show clearly enough that this was a theft."
+        outcome, facts["why"] = "REJECTED", "The records do not show clearly enough that this was a theft." + (f" {doubt}." if doubt else "")
 
     done = not busy and not frozen and (best < score.ASK_BAR or not still_there)
     if confirming:

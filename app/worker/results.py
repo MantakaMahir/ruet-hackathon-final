@@ -49,7 +49,7 @@ async def save_results(run: RunState, case_id: str) -> None:
                         evidence=action["body"]["evidence"], result=result.get("reason") or "RELEASED")
         elif kind == "WATCH_ACCOUNT":
             record_step(run.key, case_id, "WATCH", f"Watching {action['account_id']}", evidence=[action["account_id"]], bank=bank,
-                        reason="Stolen money is here, and it may move on before the freeze holds.",
+                        reason="The reported money is here, and it may move on before the freeze holds.",
                         shared_text="An account on the path is being watched.")
         elif kind == "ESCALATE":
             record_step(run.key, case_id, "APPROVAL", f"Approval {status.lower()}", ok=status == "APPROVED", bank=bank,
