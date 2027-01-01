@@ -1,6 +1,6 @@
 # Our presentation, from start to end
 
-For Mantaka, Ismail and Mobin. Read your own part three times, and everybody reads parts 0, 1 and 8.
+For Mantaka, Ismail and Mobin. Read your own part three times, and everybody reads parts 0, 1 and 8. **Everybody also learns page 1 of [fraud.md](fraud.md):** all fraud rules with points and examples.
 
 **The rule for all of us:** simple words, one idea at a time, and only numbers that stand in this file. If you don't know an answer, say: "We have not tested that."
 
@@ -187,7 +187,7 @@ We ask two questions, and **the lower score counts**. Both must be true, like tw
 | Story | What we did | Where to show it |
 | --- | --- | --- |
 | "18,500 Taka was stolen. I did not make this payment." | The records show earlier payments to the same person. **We froze nothing** and told the customer why | R-51, case K-4 |
-| A tutor's pay of 8,000 Tk was frozen | The records prove it. **We lifted the freeze** | R-51, case K-5 |
+| A tutor's pay of 8,000 Tk was frozen | The records prove it. **We lifted the freeze** | R-51, case K-5 (sign in as NEON or admin, BCB can't see it) |
 | A husband asks what is in his wife's account | **No details.** The owner must ask herself | R-52, case K-7 |
 
 ---
