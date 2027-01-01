@@ -6,8 +6,11 @@ import { Empty, LoadProblem, Offline, PageHead } from "@/components/app/parts";
 import { useViewer } from "@/components/app/session";
 import { CaseListHead, CaseListRow } from "@/components/case-list/case-row";
 import { type Filter, FilterTag, isOpen, MATCHES } from "@/components/case-list/filters";
+import { matchesSearch } from "@/components/case-list/search";
 import { CaseListSkeleton } from "@/components/case-list/skeleton";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { useApi } from "@/lib/api";
 import type { CaseRow } from "@/lib/types";
 
@@ -15,6 +18,7 @@ export function CaseList() {
   const viewer = useViewer();
   const { data: cases, problem, offline } = useApi<CaseRow[]>("/api/cases", { live: true });
   const [filter, setFilter] = useState<Filter | null>(null);
+  const [search, setSearch] = useState("");
 
   if (problem) return <LoadProblem problem={problem} />;
   const lead = `${viewer.admin ? "All banks." : `Only cases that involve ${viewer.bank}.`} Urgent ones come first. This page updates by itself.`;
@@ -22,7 +26,8 @@ export function CaseList() {
 
   const count = (which: Filter) => cases.filter(MATCHES[which]).length;
   const open = count("open"), urgent = count("urgent"), unsure = count("unsure"), closedUnsure = count("closed-unsure");
-  const shown = filter ? cases.filter(MATCHES[filter]) : cases;
+  const shown = cases.filter((row) => (!filter || MATCHES[filter](row)) && matchesSearch(row, search));
+  const showAll = () => { setFilter(null); setSearch(""); };
   const tag = (which: Filter, look: "quiet" | "urgent" | "unsure" | "later", text: string) => (
     <FilterTag look={look} pressed={filter === which} onPress={() => setFilter(filter === which ? null : which)}>{text}</FilterTag>
   );
@@ -46,11 +51,19 @@ export function CaseList() {
         )}
       </PageHead>
 
+      {cases.length > 0 && (
+        <div role="search" className="mb-7 grid max-w-md gap-1.5">
+          <Label htmlFor="search">Search by case, bank, amount or result</Label>
+          <Input id="search" type="search" value={search} onChange={(event) => setSearch(event.target.value)} maxLength={100}
+            autoComplete="off" placeholder="R-38 K-1" />
+        </div>
+      )}
+
       <div role="status">
-        {filter && (
+        {(filter || search.trim()) && (
           <p className="-mt-2 mb-6 flex animate-open flex-wrap items-center gap-x-4 gap-y-2">
-            {shown.length ? `You see ${shown.length} of ${cases.length} cases.` : "No case matches this now."}
-            <Button variant="outline" size="sm" onClick={() => setFilter(null)}>Show all cases</Button>
+            {shown.length ? `You see ${shown.length} of ${cases.length} cases.` : search.trim() ? "No case matches. Every word must match, and a number must be complete." : "No case matches this now."}
+            <Button variant="outline" size="sm" onClick={showAll}>Show all cases</Button>
           </p>
         )}
       </div>
