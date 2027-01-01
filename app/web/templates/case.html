@@ -164,7 +164,7 @@
         </li>
         {% endfor %}
       </ul>
-      {% else %}<p class="empty">{% if for_release %}This case placed no freeze. It was about an earlier one, which {{ 'is now lifted' if case.outcome == 'RELEASED' else 'stays' }}.{% else %}No money is frozen in this case.{% endif %}</p>{% endif %}
+      {% else %}<p class="empty">{% if for_release %}This case placed no freeze. It was about an earlier one, which {{ 'is now lifted' if case.outcome == 'RELEASED' else 'stays' }}.{% elif case.frozen_amount and case.your_role != 'ADMIN' %}No money is frozen at {{ viewer.bank }} in this case. {{ case.frozen_amount | taka }} is frozen at another bank.{% else %}No money is frozen in this case.{% endif %}</p>{% endif %}
     </section>
 
     {% if case.linked_cases or case.hidden_link %}

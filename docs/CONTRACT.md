@@ -86,7 +86,7 @@ list_cases(viewer) -> [{
 get_case(viewer, run_key, case_id) -> {
   # every list_cases field, plus:
   "your_role": "VICTIM",
-  "hidden_note": None,            # for ON_PATH: what is hidden, and why
+  "hidden_note": None,            # for officers: what is hidden, and why. None for the admin
   "confidence": 75,
   "messages": [{"at": "23:10", "text": "...", "files": [{"name": "...", "what_it_says": "...", "matches_records": False}]}],  # own customers only
   "message_to_caller": "...",     # None for ON_PATH

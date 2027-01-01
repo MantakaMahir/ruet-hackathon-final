@@ -219,7 +219,7 @@ def get_case(viewer, run_key, case_id):
         case = case_summary(row)
         case.update(
             your_role=role,
-            hidden_note=hidden_note(row["victim_bank"]) if role == "ON_PATH" else None,
+            hidden_note=hidden_note(row["victim_bank"], role, {hop["to_bank"] for hop in hops} - {viewer["bank"], "CASH", None}),
             confidence=row["confidence"],
             messages=[] if role == "ON_PATH" else case_messages(db, viewer, ids),
             message_to_caller=None if role == "ON_PATH" else closed(row, "message_to_caller"),
@@ -236,7 +236,14 @@ def get_case(viewer, run_key, case_id):
         return hide_foreign_accounts(db, viewer, case)
 
 
-def hidden_note(victim_bank):
+def hidden_note(victim_bank, role, other_banks):
+    """What an officer does not see here, and why. None for the admin, and if the money reached no other bank."""
+    if role == "VICTIM" and other_banks:
+        return (f"The money reached {', '.join(sorted(other_banks))}. The owners, balances, full account numbers and points "
+                "of those accounts are hidden, because they are not your customers. You see each transfer of the stolen money, "
+                "each freeze, and the rule behind it.")
+    if role != "ON_PATH":
+        return None
     return (f"The customer belongs to {victim_bank or 'another bank'}. Their name, phone, message, files "
             "and balance are hidden, and so are the full report and the account numbers at other banks. "
             "You see what you need to trust the freeze and follow the money through your own bank.")
