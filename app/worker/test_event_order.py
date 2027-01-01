@@ -34,12 +34,14 @@ def worker(monkeypatch):
     run_sql("INSERT INTO actions (key, run_key, case_id, type, body, account_id, amount, action_id, status) VALUES"
             " ('test-order freeze', 'test-order', 'K-1', 'REQUEST_FREEZE', %s, 'NB-1', 50000, 'A-1', 'WAITING')",
             as_json({"basis": "OLD", "evidence": []}))
+    run_sql("INSERT INTO hops (run_key, case_id, transfer_ref, from_account, from_bank, to_account, to_bank, amount, stolen_amount, at, hop)"
+            " VALUES ('test-order', 'K-1', 'TX-1', 'BC-1', 'BCB', 'NB-1', 'NEON', 50000, 50000, %s, 1)", AT)
 
     async def read_new_document(*_):
         return 0
 
     async def advance_case(run, _job):  # only the part that saves results
-        save_results(run, "K-1")
+        await save_results(run, "K-1")
 
     monkeypatch.setattr(RunState, "read_new_document", read_new_document)
     monkeypatch.setitem(main.JOBS, "ADVANCE_CASE", advance_case)

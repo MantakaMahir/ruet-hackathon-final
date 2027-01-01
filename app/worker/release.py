@@ -32,7 +32,7 @@ async def advance(run: RunState, case: dict) -> float | None:
     case_id = case["case_id"]
     message = the_row("SELECT * FROM messages WHERE run_key = %s AND case_id = %s ORDER BY at, message_id LIMIT 1",
                   run.key, case_id)["read_result"]
-    save_results(run, case_id)
+    await save_results(run, case_id)
     for sent in case_actions(run.key, case_id, "RELEASE_FREEZE"):  # already decided: only the answer is missing
         return await finish(run, case_id, sent)
     named = message["read"]["claims"]["account_ids"]

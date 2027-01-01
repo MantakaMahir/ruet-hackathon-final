@@ -56,7 +56,7 @@ async def advance(run: RunState, case: dict) -> float | None:
     if first["read"]["intent"] in ("REPORT_THEFT", "UNCLEAR"):
         # Ask for the statement at once: some banks need it, and it takes 5 city minutes.
         how = await ask_caller(run, case_id, "HOW_IT_HAPPENED")
-    save_results(run, case_id)
+    await save_results(run, case_id)
     claim, story = claim_and_story(run.key, case_id, first["read"])
 
     words = caller_words(run.key, case_id)
@@ -87,7 +87,7 @@ async def advance(run: RunState, case: dict) -> float | None:
     run_sql("UPDATE cases SET stolen_amount = %s, urgent = true, unsure = unsure AND stolen_amount > 0, unsure_reason ="
             " CASE WHEN stolen_amount > 0 THEN unsure_reason END WHERE run_key = %s AND case_id = %s",
             match["total"], run.key, case_id)
-    record_step(run.key, case_id, "THEFT_SCORE", "Checked the report against the records", bank=case["victim_bank"],
+    record_step(run.key, case_id, "THEFT_SCORE", "Checked the report against the records", bank=match["payer"]["bank"],
                 reason=f"{match['why']}. Total in the records: {match['total']:,} Tk. Score {theft.total}.",
                 shared_text="The sender's bank checked the report against its records.",
                 evidence=match["refs"], confidence=theft.total, points=theft.points, unsure_about=theft.unsure_about +
@@ -139,7 +139,7 @@ async def advance(run: RunState, case: dict) -> float | None:
         record_step(run.key, case_id, "STORY", "The caller's own words are not about a theft", bank=case["victim_bank"],
                     reason=f"{WHY_NOT[story]} We freeze nothing more and confirm nothing. {FREEZE_STAYS}", ok=False,
                     shared_text="The report was checked again.", unsure_about=["The freeze we placed may hurt an honest person"])
-    save_results(run, case_id)
+    await save_results(run, case_id)
     run_sql("UPDATE cases SET confidence = %s WHERE run_key = %s AND case_id = %s", best, run.key, case_id)
     told = [row["message_id"] for row in messages if match["payer"]["account_id"] in row["read_result"]["accounts"]]
     return await close_when_ready(run, case_id, best, story, told)
@@ -269,7 +269,7 @@ def evidence_to_send(rule: RuleChoice, evidence: dict[str, str], tried: list[dic
 async def freeze(run: RunState, case: dict, choice: dict, account: dict, here: int, trace_ref: str) -> None:
     """Freeze what is stolen and still free on this account, under the rule of the bank that holds it."""
     case_id, account_id = case["case_id"], account["account_id"]
-    save_results(run, case_id)  # a result may have come in while we were tracing
+    await save_results(run, case_id)  # a result may have come in while we were tracing
     requests = [a for a in case_actions(run.key, case_id, "REQUEST_FREEZE") if ":renew " not in a["key"]]
     earlier = [a for a in requests if a["account_id"] == account_id]
     waiting = sum(a["amount"] for a in earlier if a["status"] in OPEN_STATUSES)
