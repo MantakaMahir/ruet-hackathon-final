@@ -14,9 +14,9 @@
 | 1:30 | Now the hard one. This customer says: "I did not make this payment." The records say he paid this person regularly before. So we freeze nothing, and we tell him why. | A case closed as not proven (practice problem D3) |
 | 2:00 | And some people try to trick the AI. They write orders to it inside a message. It cannot obey, because it has no button to press. It fills in a form, and code checks that form against the bank's records. | **How we decide** |
 | 2:25 | An officer can disagree, and say why. The next similar case uses it and shows it. | A **Freeze** step, **Is this decision wrong?** |
-| 2:40 | Ismail: every event is saved before we answer. A separate worker does the work from the database. We stopped both programs in the middle of a run for half a minute. All 14 events were there, and the freeze stayed. | Architecture picture |
+| 2:40 | Ismail: every event is saved before we answer. A separate worker does the work from the database. We stopped both programs for two minutes in the middle of a live run. Five seconds after the start, all 8 missed events were there, and no money was frozen twice. | Architecture picture |
 | 3:15 | The other bank sees what it needs to trust the freeze. It never sees her name, phone or message. | The same case as another bank |
-| 3:30 | It is not perfect. In one run we froze the money but left two of three cases open, because the AI service told us to wait and we waited. We fixed that the same hour. Our points are our own choices, not trained on real cases. | [scores.md](scores.md) |
+| 3:30 | It is not perfect. In that run one case of nine got no final answer in time, although its money was frozen. We found out why, fixed it, and since then every case closed in time. Our points are our own choices, not trained on real cases. | [scores.md](scores.md) |
 | 3:50 | Thieves do not wait for the bank to open. Now the bank does not have to wait either. | Case list |
 
 **Shorter, 15 seconds:** When money is stolen at night, Golden Hour reads the customer's message, follows the money through five banks, and freezes only the stolen part in minutes. AI reads and writes. Code decides, and shows its reason every time.
@@ -29,7 +29,7 @@
 | --- | --- | --- | --- | --- |
 | Python for the whole backend | Two languages | AI calls, fraud rules and web in one language, so all three of us can read everything | One test command covers all of it | Slower than Go or Rust. It does not matter here: an event is handled in 0.15 seconds on average ([speed.md](speed.md)) |
 | FastAPI | Django | We need a few routes, many lookups at the same time and strict input checks. We did not need Django's admin or models | Web app uses 63 MB of memory | We wrote sign-in and sessions ourselves, and tested them |
-| PostgreSQL, also for the job queue | Redis or another queue | An event and its job are saved together or not at all. Nothing extra to run or to lose | 14 of 14 events there after a stop in the middle of a run | The worker asks for new jobs 5 times a second |
+| PostgreSQL, also for the job queue | Redis or another queue | An event and its job are saved together or not at all. Nothing extra to run or to lose | No event lost when both programs were off for 2 minutes in a live run | The worker asks for new jobs 5 times a second |
 | A web program and a worker | One program | The city waits only 5 seconds for an answer, and the AI can be slower. If one stops, the other goes on | A page opens while the worker is stopped | Two services to watch. `/health` shows both |
 | One worker, many cases at once | Several workers | Two workers could freeze the same money twice | All 9 cases of test-8 closed in time | One worker is our limit on load. Many messages in one minute: not measured |
 | One server of our own | Serverless | A run needs a program that stays awake, and one step can wait for minutes | On line since this morning | If this server stops, we stop, until it is back and catches up |
@@ -73,7 +73,7 @@ Answer in under 40 words. If you do not know, say so.
 3. **What if a liar really paid the person he reports?** Without a warning sign it stops at 64, so no permanent freeze. One gap: a payment over three times the person's normal month counts as a sign. We accept that, because thieves use normal accounts too.
 4. **The officer says "honest". Do you ignore him?** No. It takes 15 points off, also for similar cases, and the page shows it. But it cannot save an account that later shows a stronger sign, such as sending the money on.
 5. **The bank did not answer your freeze. What now?** It may have worked. So we count the money as frozen, look in the bank's own list, and ask again only if it is not there.
-6. **Your worker dies for five minutes.** Events are still saved. When it is back, it takes up its open jobs and asks the city for what it missed. We tried half a minute in a real run. We have not tried five.
+6. **Your worker dies for five minutes.** Events are still saved. When it is back, it takes up its open jobs and asks the city for what it missed. We tried two minutes in a live run: nothing was lost. We have not tried five.
 7. **The AI is down.** Code finds ids and amounts itself and uses fixed texts. The score cannot pass 64, so there is no permanent freeze.
 8. **Can a message make your AI freeze an account?** No. The AI cannot act. A message that gives orders to the system even loses its theft story.
 9. **Why does another bank see this much?** It must trust a freeze on its own customer. It gets the amount, its account, the rule and a short reason. No name, phone or message of the victim.
