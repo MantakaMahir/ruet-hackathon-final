@@ -37,7 +37,7 @@ class City(PretendCity):
         return {"action_id": f"A-{len(self.sent)}", "type": body["type"], "ready_at": self.case["event"]["at"], "result": None}
 
 
-def report(city, accounts, for_other=False, amount=None):
+def report(city: City, accounts: list[str], for_other: bool = False, amount: int | None = None) -> None:
     """One message about the transfer of this case, and everything the worker does with it."""
     event = city.case["event"]
     read = {"language": "ENGLISH", "intent": "REPORT_THEFT", "story_type": "TRICKED", "claims_to_be_someone_else": for_other, "quotes": [],
@@ -96,7 +96,7 @@ def test_two_victims_of_one_account_are_linked_on_both_pages() -> None:
         run_sql("DELETE FROM runs WHERE run_key = %s", KEY)
 
 
-def test_the_case_shows_how_sure_we_are_about_the_money_that_is_still_there():
+def test_the_case_shows_how_sure_we_are_about_the_money_that_is_still_there() -> None:
     case = json.loads((Path(__file__).parents[2] / "tests/cases/case-07.json").read_text(encoding="utf8"))
     case["transfers"][-1]["amount"] = 45000  # the first receiver, with the higher score, took out all that he had not sent on
     try:
