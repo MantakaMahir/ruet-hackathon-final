@@ -323,3 +323,14 @@ def test_cost_is_unknown_without_a_price(monkeypatch):
     assert client.cost_usd("example-model", 1_000_000, 500_000) == 2.0
     assert client.cost_usd("no-price", 10, 10) is None
     assert client.cost_usd("other-model", 10, 10) is None
+
+
+def test_onek_is_a_word_and_not_an_amount():
+    assert checks.find_amounts("Onek dhonnobad, amar taka bachaisen") == []
+    assert checks.find_amounts("5k taka, pore 10 k") == [5000, 10000]
+
+
+def test_a_banglish_address_without_common_words_is_still_banglish():
+    asked = "Harbour Road er branch ta ki shore gese?"
+    assert not checks.wrong_language("Harbour Road shakha 14 Station Road, Byte City te shore jabe.", "BANGLISH", asked)
+    assert checks.wrong_language("The branch will move to 14 Station Road.", "BANGLISH", asked)
