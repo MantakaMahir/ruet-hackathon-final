@@ -285,17 +285,30 @@ def _is_day(text: str, earliest: str) -> bool:
 
 # ------------------------------------------------------- checks on our replies
 
-SECRETS = re.compile(clean(r"\b(?:pin|password|passcode|otp|cvv|one[- ]time code)\b|পিন|পাসওয়ার্ড|ওটিপি|গোপন নম্বর"))
+SECRETS = re.compile(clean(
+    r"\b(?:pin|password|passcode|otp|cvv|cvc)\b|পিন|পাসওয়ার্ড|ওটিপি|গোপন (?:নম্বর|কোড|সংখ্যা)"
+    r"|\b(?:one[- ]time|verification|security|secret|confirmation|authentication|login|sms|gopon|jachai|\d[- ]?(?:digit|number|shonkhar|sonkhar)(?: er)?)"
+    r" (?:code|number)\b|(?:যাচাই|যাচাইকরণ|ভেরিফিকেশন|নিরাপত্তা|সিকিউরিটি|\d ?(?:সংখ্যার|ডিজিটের|অঙ্কের)) (?:কোড|নম্বর)"))
+# "Send us the code that you got" names no secret, but asks for one.
+CODE = re.compile(clean(r"\bcode\b|কোড"))
+ASKS = re.compile(clean(r"\b(?:send|give|tell|share|provide|reply|enter|type|din|diben|den|dao|pathan|pathaben|bolun|bolen|janan|likhun|likhe)\b"
+                        r"|দিন|দিবেন|দেবেন|দাও|পাঠান|পাঠাবেন|বলুন|বলবেন|জানান|লিখুন"))
 NEGATION = re.compile(clean(r"\b(?:never|not|don't|no one|nobody|na|nai|kokhono)\b|(?<![\u0980-\u09FF])(?:না|কখনো|কখনোই|নয়)(?![\u0980-\u09FF])"))
 
 
 def asks_for_secret(text: str) -> bool:
     """True if any part of the text names a secret without telling people NOT to share it."""
-    parts = re.split(r"[.!?।,;:\n]", clean(text).lower().replace("’", "'"))
-    return any(SECRETS.search(part) and not NEGATION.search(part) for part in parts)
+    text = clean(text).lower().replace("’", "'")
+    parts = re.split(r"[.!?।,;:\n]", text) + re.split(r"[.!?।\n]", text)  # "the code you got, send it" needs the whole sentence
+    return any((SECRETS.search(part) or CODE.search(part) and ASKS.search(part)) and not NEGATION.search(part) for part in parts)
 
 
 # We are the bank's own service, so we never send a victim to a phone line that is not in our facts.
+# 7 digits or more in a row, as in 01711-111111, +880 1711 111111 or 02 9876543. A date is no phone number.
+PHONE_NUMBER = re.compile(r"(?<![\w-])\+?\(?\d(?:[ ()-]{0,2}\d){6,14}(?!\d)")
+DATE = re.compile(r"\b\d{4}-\d{1,2}-\d{1,2}\b|\b\d{1,2}-\d{1,2}-\d{4}\b")
+ADDRESS = re.compile(r"https?://\S+|www\.\S+|[\w.+-]+@[\w-]+(?:\.[\w-]+)+"
+                     r"|\b(?:[a-z0-9-]+\.)+(?:com|net|org|info|biz|bd|gov|edu|io|app|co|xyz|ly|link|site|online|example)\b(?:/\S*)?")
 PHONE_LINE = re.compile(r"hot ?line|help ?line|call cent(?:er|re)|customer care|হটলাইন|হেল্পলাইন|কল সেন্টার")
 
 
@@ -325,16 +338,27 @@ def reply_problems(text: str, language: str, facts, caller_text: str = "") -> li
         problems.append("The reply says the same words twice in a row")
     if asks_for_secret(text):
         problems.append("The reply asks for a PIN, password or code")
+    problems += invented_contacts(text, facts)
     if PHONE_LINE.search(text.lower()) and not PHONE_LINE.search(_as_text(facts).lower()):
         problems.append("The reply sends the caller to a phone line that is not in the facts")
     return problems + invented_details(text, facts)
+
+
+def invented_contacts(text: str, facts) -> list[str]:
+    """Phone numbers and addresses in a text that are not in the facts. A victim who trusts us would use them."""
+    def digits(number: str) -> str:
+        return re.sub(r"\D", "", number)
+    text, known = (DATE.sub(" ; ", clean(part)).lower() for part in (text, _as_text(facts)))
+    known_numbers = re.sub(r"(?<=\d)[ (),-]+(?=\d)", "", known)
+    return [f"The phone number {number} is not in the facts" for number in PHONE_NUMBER.findall(text) if digits(number) not in known_numbers] + \
+        [f"The address {found} is not in the facts" for found in ADDRESS.findall(text) if found.rstrip(".,;:!?)।") not in known]
 
 
 def report_problems(text: str, facts: dict) -> list[str]:
     if not text.strip():
         return ["The report is empty"]
     too_long = ["The report is too long"] if len(text.split()) > MAX_REPORT_WORDS else []
-    return too_long + invented_details(text, facts)
+    return too_long + invented_details(text, facts) + invented_contacts(text, facts)
 
 
 def _as_text(facts) -> str:
@@ -354,6 +378,8 @@ def answer_problems(answer: Answer, question: str, language: str, documents: lis
     used = [d for d in documents if d["document_id"] in answer.document_ids]
     used_text = "\n".join(d["text"] for d in used)
     problems = reply_problems(answer.answer, language, f"{used_text}\n{question}", question)
+    # An address or a number from the question may belong to a thief ("is this link real?"), so we never repeat it.
+    problems += [p for p in invented_contacts(answer.answer, used_text) if p not in problems]
     problems += [f"{i} was not supplied" for i in unknown_ids(answer.document_ids, [d["document_id"] for d in documents])]
     if answer.answered and not answer.quotes:
         problems.append("The answer has no quote")

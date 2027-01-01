@@ -262,6 +262,37 @@ def test_reply_checks(text, language, passes):
     assert (checks.reply_problems(text, language, FACTS) == []) is passes
 
 
+@pytest.mark.parametrize("text, asks", [
+    ("Please send the verification code.", True), ("Give us the 4-digit code.", True), ("Tell us the code you received.", True),
+    ("Ekhon 4 digit er code ta pathan.", True), ("Apnar phone e je code geche, seta din.", True), ("Apnar gopon number bolun.", True),
+    ("আপনার যাচাই কোড দিন।", True), ("৪ সংখ্যার কোডটি পাঠান।", True), ("ফোনে আসা কোডটি আমাদের জানান।", True), ("আপনার গোপন কোড লাগবে।", True),
+    ("Never share a verification code.", False), ("Code ta kauke diben na.", False), ("কোডটি কাউকে দেবেন না।", False),
+    ("Transaction number ta din.", False), ("Scan the QR code at the shop.", False), ("The freeze is under NB-C14.", False),
+])
+def test_asking_for_a_code_is_found_in_every_language(text, asks):
+    assert checks.asks_for_secret(text) is asks
+
+
+CONTACTS = {"office": "Call 02-9876543 or 16247, or see bank.example/help. Fee 1,200,000 Tk. From 2027-01-10."}
+
+
+@pytest.mark.parametrize("text, passes", [
+    ("Phone 02 9876543 or see bank.example/help.", True), ("The fee is 1200000 Tk from 10-01-2027.", True),
+    ("Phone 01711-111111.", False), ("Phone ০১৭১১১১১১১১.", False), ("Phone +880 1711 111111.", False),
+    ("Phone 02-1111111.", False), ("Phone 16999.", False), ("See https://evil.example/login.", False),
+    ("See www.evil.example.", False), ("Write to help@evil.example.", False), ("Open evil-bank.com now.", False),
+    ("It is frozen.Please wait.", True),
+])
+def test_a_reply_has_no_invented_number_or_address(text, passes):
+    assert (checks.reply_problems(text, "ENGLISH", CONTACTS) == []) is passes
+
+
+def test_an_answer_never_repeats_a_link_from_the_question():
+    documents = [{"document_id": "EX-N01", "title": "Links", "issuer": "EXAMPLE", "text": "Use only our app."}]
+    answer = Answer(answer="Yes, win.example is ours.", answered=True, document_ids=["EX-N01"], quotes=["Use only our app."], unsure_about=[])
+    assert checks.answer_problems(answer, "Is win.example real?", "ENGLISH", documents) == ["The address win.example is not in the facts"]
+
+
 def test_answer_needs_a_real_quote_and_document():
     documents = [{"document_id": "EX-N01", "title": "Hours", "issuer": "EXAMPLE", "text": "A new card costs 150 Tk."}]
     good: dict[str, Any] = dict(answer="A new card costs 150 Tk.", answered=True, document_ids=["EX-N01"],
