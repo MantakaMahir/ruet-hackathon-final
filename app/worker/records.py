@@ -15,7 +15,7 @@ def save_usage(run_key: str, usage: list[dict], case_id: str | None = None, mess
                 "INSERT INTO llm_calls (run_key, case_id, message_id, purpose, model, tokens_in, tokens_out,"
                 " cost_usd, ms, ok) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
                 [run_key, case_id, message_id, call["purpose"], call["model"], call["tokens_in"],
-                 call["tokens_out"], call["cost_usd"] or 0, call["ms"], call["ok"]],
+                 call["tokens_out"], call["cost_usd"], call["ms"], call["ok"]],
             )
 
 

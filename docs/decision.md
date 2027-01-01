@@ -63,7 +63,7 @@ Code answers two questions, each from 0 to 100. **Confidence = the lower of the 
 
 **Also changed:** money sent on within an hour gives +15 (within 10 minutes stays +25), and an account that sends stolen money on gets no -30 for a long history. Reasons: [evidence.md](evidence.md).
 
-**Tracing.** Each account has a stolen part and an honest part, kept **once per account for the whole run**, shared by all cases. Each stolen Taka is counted once and remembers its case. Among stolen money, the oldest leaves first. Only transfers after the theft count. When money leaves, the stolen part leaves first. So the honest balance stays untouched, and the stolen total never grows. We rejected sharing by percentage, because it marks a little of everyone's money as stolen. Follow up to 5 hops (A), and watch accounts that still hold stolen money. Banks that are not connected show less, so the trail there is marked unsure.
+**Tracing.** Each account has a stolen part and an honest part, kept **once per account for the whole run**, shared by all cases. Each stolen Taka is counted once and remembers its case. Among stolen money, the oldest leaves first. Only transfers after the theft count. When money leaves, the stolen part leaves first. So the honest balance stays untouched, and the stolen total never grows. Once our freeze holds the stolen part, what the account spends is its own money: it is no hop, and no warning sign. We rejected sharing by percentage, because it marks a little of everyone's money as stolen. Follow up to 5 hops (A), and watch accounts that still hold stolen money. Banks that are not connected show less, so the trail there is marked unsure.
 
 **How much to freeze.** The smallest of: stolen part there now, free balance if visible, and the bank rule's limit. Look up again just before freezing. All freezes together never exceed the stolen amount, in a case or across cases.
 
@@ -91,14 +91,15 @@ Code answers two questions, each from 0 to 100. **Confidence = the lower of the 
 
 | | "This account is honest" | "This account should have been frozen" |
 | --- | --- | --- |
-| Effect on the same account | -15, and 64 at most, so no permanent freeze | +15, as one more warning sign |
+| Effect on the same account | -15. Also 64 at most, so no permanent freeze, if it shows no stronger sign | +15, as one more warning sign |
 | Effect on an account like it | -15. One view of one account must not stop every later freeze | +15 |
-| Does not count when | The account sent the money on, was emptied, deals with many strangers, or has another victim or confirmed case | The records show no warning sign. It never replaces the theft score |
+| Does not count when | The account shows a stronger sign that the officer had not seen: it sent the money on, was emptied, deals with many strangers, or has another victim or confirmed case | The records show no warning sign. It never replaces the theft score |
 | Fits an account like it | Every sign it shows from one unlucky payment was there before | It shows at least the same signs |
 
 - **"Like it"** also means the same bank and the same place on the path: first receiver, or later.
 - **Runs:** the correction of one *account* holds only in its own run, because in another run the id can belong to somebody else. The correction of a *pattern of signs* holds in every run: it is a lesson about our rule, not about a person. So the same problem in a new run uses it.
-- **One officer cannot protect thieves for good.** If "honest" held us back and the same account then shows stronger signs, the correction goes out of use by itself.
+- **One officer cannot protect thieves for good.** If "honest" counted for an account and that account then shows a stronger sign that the officer had not seen, the correction goes out of use by itself. And 15 points do not save a clear thief: an account that sent the money on within minutes and was emptied stays frozen.
+- **The corrected case itself** shows the objection as an unsure point, and so does its report if it is still open. It says only that an officer objects to this account.
 - The officer's own words stay with that bank. They are not in the steps, so the report and the AI never get them.
 
 ## 3. LLM or code
@@ -130,7 +131,7 @@ Code answers two questions, each from 0 to 100. **Confidence = the lower of the 
 
 ## 5. What each bank sees
 
-A bank sees a case only if its customer is the victim, or its account is on the money's path.
+A bank sees a case only if its customer is the victim, or its account is on the money's path. If a later look shows that the money never went to a bank, that bank loses the case again, unless we asked it for a freeze.
 
 | | Own customer | Other bank's side |
 | --- | --- | --- |

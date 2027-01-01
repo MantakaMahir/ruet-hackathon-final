@@ -9,7 +9,7 @@ An officer marks one decision as wrong: HONEST, or FREEZE for "should have been 
 score.correction_counts() then says if the bank's records allow us to follow it.
 """
 
-from app.fraud.score import UNLUCKY_SIGNS, correction_counts, warning_signs
+from app.fraud.score import UNLUCKY_SIGNS, correction_caps, correction_counts, warning_signs
 
 
 def find_correction(corrections, run_key, account_id, facts):
@@ -30,15 +30,20 @@ def find_correction(corrections, run_key, account_id, facts):
     return {**found, "same_account": found in same} if found else None
 
 
+def objection(account_id, verdict):
+    """An unsure point for the case itself. Without the officer's own words, because the report gets it too."""
+    return f"A bank officer says that {account_id} {'is honest' if verdict == 'HONEST' else 'should have been frozen'}"
+
+
 def correction_sentence(facts):
     """For the decision step. Without the officer's own words, because other banks get this text in the report."""
     correction = facts.get("correction")
     if not correction:
         return ""
     honest, counts = correction["verdict"] == "HONEST", correction_counts(facts)
-    effect = {(True, True): "So we make no permanent freeze on these signs alone." if correction["same_account"]
+    effect = {(True, True): "So we make no permanent freeze on these signs alone." if correction_caps(facts)
               else "We count it in the account's favour.",
-              (True, False): "We do not follow it here, because the records show stronger signs on this account.",
+              (True, False): "We do not follow it here, because the records now show stronger signs than the officer saw.",
               (False, True): "We count it as one more warning sign.",
               (False, False): "It does not count here, because the records show no warning sign on this account."}
     return (f". A bank officer's correction (number {correction['id']}) says that"

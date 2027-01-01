@@ -6,6 +6,7 @@ decides which later account it fits.
 from psycopg.types.json import Jsonb
 
 from app.db.connection import connect
+from app.fraud.corrections import objection
 from app.web.page_data import CITY_TIME, hide_foreign_accounts, is_admin, may_see
 
 SAYS = {"HONEST": "This account is honest", "FREEZE": "This account should have been frozen"}
@@ -73,6 +74,7 @@ def for_case(viewer, run_key, case_id):
             "SELECT c.*, u.email, u.role FROM corrections c LEFT JOIN users u ON u.id = c.user_id"
             " WHERE c.run_key = %(run)s AND c.case_id = %(case)s AND c.taken_back_at_real IS NULL"
             "   AND (%(admin)s OR c.bank = %(bank)s)", ids).fetchall()})
+        # The worker writes the same doubt at its next look. A closed case gets no next look, so the page adds it.
         decisions = {row["id"]: {"account_id": row["about"]["account_id"], "correction": made.get(row["about"]["account_id"])}
                      for row in db.execute(DECISIONS, ids).fetchall()}
         used = {row["step_id"]: show(row) for row in db.execute(
@@ -84,13 +86,14 @@ def for_case(viewer, run_key, case_id):
                  JOIN runs r ON r.run_key = c.run_key LEFT JOIN users u ON u.id = c.user_id
                 WHERE s.run_key = %(run)s AND s.case_id = %(case)s AND (%(admin)s OR s.bank = %(bank)s)
                   AND (%(admin)s OR c.bank = %(bank)s)""", ids).fetchall()}
-        return {"open": decisions, "used": hide_foreign_accounts(db, viewer, used)}
+        doubts = [objection(account, correction["verdict"]) for account, correction in made.items()]
+        return {"doubts": doubts, "open": decisions, "used": hide_foreign_accounts(db, viewer, used)}
 
 
 def show(row):
     admin = row["role"] == "ADMIN"
     return {"id": row["id"], "who": f"The admin, for {row['bank']}," if admin else f"An officer of {row['bank']}",
-            "email": None if admin else row["email"], "says": SAYS[row["verdict"]], "why": row["why"],
+            "email": None if admin else row["email"], "verdict": row["verdict"], "says": SAYS[row["verdict"]], "why": row["why"],
             "at": row["made_at_real"].astimezone(CITY_TIME).strftime("%d %b, %H:%M"),
             "taken_back": row["taken_back_at_real"] is not None,
             "run_key": row["run_key"], "case_id": row["case_id"], "run_id": row.get("city_run_id"),

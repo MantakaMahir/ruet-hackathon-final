@@ -15,6 +15,7 @@ from app.db.sample import insert
 from app.fraud.score import score_theft
 from app.web import page_data
 from app.web.main import app
+from app.worker.records import save_usage
 
 RUN, PASSWORD = "TEST-PRIVACY", "only-for-this-test"
 PASSWORD_HASH = hash_password(PASSWORD)  # once, because it is slow on purpose
@@ -80,6 +81,16 @@ def sign_in(bank):
                                          "csrf": form_token(client)}, follow_redirects=False)
     assert answer.status_code == 303
     return client
+
+
+def test_each_bank_is_told_what_is_hidden_and_what_is_frozen_elsewhere():
+    with connect() as db:
+        db.execute("UPDATE cases SET frozen_amount = 900 WHERE run_key = %s", [RUN])
+    page = sign_in("B").get(f"/cases/{RUN}/K-1").text
+    assert "No money is frozen at TEST-B in this case. 900 Tk is frozen at another bank." in page
+    notes = [page_data.get_case(who, RUN, "K-1")["hidden_note"] for who in (viewer("TEST-A"), viewer("TEST-B"), ADMIN)]
+    assert notes[0].startswith("The money reached TEST-B, TEST-C.") and "not your customers" in notes[0]
+    assert notes[1].startswith("The customer belongs to TEST-A") and notes[2] is None
 
 
 def test_other_bank_sees_no_private_field():
@@ -233,6 +244,30 @@ def add_case(case_id, bank, *hops):
             insert(db, "hops", dict(run_key=RUN, case_id=case_id, transfer_ref=f"{case_id}-{n}", hop=n, amount=700,
                                     from_account=start, from_bank=start_bank, to_account=end, to_bank=end_bank,
                                     stolen_amount=700))
+
+
+def test_the_admin_sees_a_solved_failure_and_words_instead_of_codes():
+    with connect() as db:
+        insert(db, "actions", dict(key="TEST-solved", run_key=RUN, case_id="K-1", type="REQUEST_FREEZE", status="DONE",
+                                   error="BANK_TIMEOUT"))
+        insert(db, "steps", dict(run_key=RUN, case_id="K-1", bank="TEST-A", title="Caller's answer: HOW_IT_HAPPENED"))
+    shown = page_data.admin_overview()
+    assert [f["next"] for f in shown["failures"] if "BANK_TIMEOUT" in f["what"]] == ["Solved on a later try"]
+    assert shown["activity"][0]["title"] == "Caller's answer: how it happened"
+
+
+def test_ai_cost_outside_cases_and_unknown_prices_are_shown():
+    def outside():
+        shown = page_data.admin_overview()
+        return {row["what"]: row["usd"] for row in shown["llm_cost_without_case"]}, shown["llm_calls_without_price"]
+
+    (before, unknown), usage = outside(), {"model": "m", "tokens_in": 1, "tokens_out": 1, "ms": 1, "ok": True}
+    save_usage(RUN, [{**usage, "purpose": "read_document", "cost_usd": 0.5}, {**usage, "purpose": "read_document", "cost_usd": None}])
+    save_usage(RUN, [{**usage, "purpose": "read_message", "cost_usd": 0.25}], message_id="M-1")  # this message has a case
+    after, now_unknown = outside()
+    assert after["Reading bank documents"] - before.get("Reading bank documents", 0) == pytest.approx(0.5)
+    assert after.get("Reading messages without a case", 0) == before.get("Reading messages without a case", 0)
+    assert now_unknown == unknown + 1
 
 
 def links(who):

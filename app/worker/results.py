@@ -92,9 +92,11 @@ def save_freeze_result(run: RunState, case_id: str, action: dict, result: dict, 
         run_sql("UPDATE freezes SET kind = %s, status = 'ACTIVE', document_id = %s, expires_at = NULL"
                 " WHERE run_key = %s AND freeze_id = %s AND status <> 'LAPSED'", result["kind"],
                 action["body"]["basis"], run.key, action["body"]["freeze_id"])
+    # A request that got no answer and was found again in the bank's own list has no action id.
+    number = action["action_id"] or result.get("freeze_id") or action["body"].get("freeze_id")
     record_step(run.key, case_id, "FREEZE_RESULT", f"{asked} {result['status'].lower()} by {bank}", bank=bank,
                 document_id=action["body"]["basis"], evidence=action["body"]["evidence"], ok=accepted,
-                reason=f"{asked} request {action['action_id']}", shared_text=f"{asked} {result['status'].lower()}.",
+                reason=f"{asked} request {number}" if number else f"{asked} request, found in the bank's own list", shared_text=f"{asked} {result['status'].lower()}.",
                 result=result.get("reason") or result.get("kind"))
     # Texts written before this result may name the wrong amount, so they are written again.
     run_sql("UPDATE cases SET frozen_amount = %s, message_to_caller = NULL WHERE run_key = %s AND case_id = %s",

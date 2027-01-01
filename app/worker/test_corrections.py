@@ -111,7 +111,7 @@ def test_a_new_run_uses_the_correction_and_shows_it(look):
     used = corrections.for_case(viewer(bank), NEW, "K-1")["used"][step["id"]]
     assert used["why"] == "PRIVATE-WHY he sells phones" and used["may_open"] and (used["run_key"], used["case_id"]) == (OLD, "K-1")
     other = viewer(one("SELECT victim_bank FROM cases WHERE run_key = %s", NEW)["victim_bank"])
-    assert corrections.for_case(other, NEW, "K-1") == {"open": {}, "used": {}}
+    assert corrections.for_case(other, NEW, "K-1") == {"doubts": [], "open": {}, "used": {}}
     assert "PRIVATE-WHY" not in str(page_data.get_case(other, NEW, "K-1"))
     assert "PRIVATE-WHY" not in str(all_rows("SELECT * FROM steps WHERE run_key = %s", NEW))  # so no report and no AI gets it
 
@@ -133,6 +133,29 @@ def test_an_account_that_sends_money_on_is_frozen_at_once(look):
     correct("HONEST")
     assert look(NEW, sends_it_on) == [10000]
     assert one("SELECT 1 AS yes FROM corrections WHERE run_key = %s AND taken_back_at_real IS NULL", OLD)  # it held nothing back
+
+
+@pytest.mark.parametrize("verdict, says", [("HONEST", "is honest"), ("FREEZE", "should have been frozen")])
+def test_an_objection_makes_its_own_case_unsure(look, verdict, says):
+    look(OLD)
+    correct(verdict)
+    look(OLD)
+    account_id = decision(OLD)["about"]["account_id"]
+    assert f"A bank officer says that {account_id} {says}" in decision(OLD)["unsure_about"]
+    assert one("SELECT unsure FROM cases WHERE run_key = %s", OLD) == {"unsure": True}
+    look(NEW)  # an account like it in another case: a correction, but no objection to that decision
+    assert "A bank officer says" not in (decision(NEW)["unsure_about"] or "")
+
+
+def test_honest_counts_when_the_officer_saw_the_stronger_signs(look):
+    """One officer, one thief: the mark takes 15 points and shows on the page, but the freeze stays."""
+    look(OLD, sends_it_on)
+    bank = correct("HONEST")
+    assert look(NEW, sends_it_on) == [10000]
+    step = decision(NEW)
+    assert {"why": "A bank officer said that such an account is honest", "points": -score.OFFICER_SIGN} in step["points"]
+    assert corrections.for_case(viewer(bank), NEW, "K-1")["used"][step["id"]]["followed"] is True
+    assert one("SELECT 1 AS yes FROM corrections WHERE run_key = %s AND taken_back_at_real IS NULL", OLD)
 
 
 def test_a_correction_that_was_taken_back_is_not_used(look):

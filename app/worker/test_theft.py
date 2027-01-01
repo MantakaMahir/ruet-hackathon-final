@@ -304,3 +304,17 @@ def test_a_later_answer_can_show_that_the_report_is_for_somebody_else(two_writer
                                                           "claims": {"amount": None, "transfer_ids": ["TX-1"]}})
     assert (claim["for_somebody_else"], claim["amount"]) == (True, 9000)
     assert "my mother's account" in caller.caller_words(two_writers, "K-1")
+
+
+def test_the_closing_text_of_a_loan_app_victim_gets_a_next_step(two_writers, monkeypatch):
+    run_sql("INSERT INTO cases (run_key, case_id, status, stolen_amount) VALUES (%s, 'K-1', 'OPEN', 9000)", two_writers)
+    run_sql("UPDATE messages SET text = 'ekta loan app install korechi', read_result = jsonb_set(read_result, '{read,language}',"
+            " '\"BANGLISH\"') WHERE run_key = %s AND message_id = 'VICTIM'", two_writers)
+
+    async def write_texts(language, for_caller, for_bank, caller_is_owner, caller_text=""):
+        return closing.ai.StepResult(closing.checks.fixed_texts(language, for_caller, for_bank, caller_is_owner, caller_text), [])
+
+    monkeypatch.setattr(closing.ai, "write_texts", write_texts)
+    asyncio.run(closing.prepare_texts(cast(RunState, SimpleNamespace(key=two_writers)), "K-1", "RECOVERED", {"frozen_amount": 9000}))
+    saved = the_row("SELECT message_to_caller FROM cases WHERE run_key = %s", two_writers)["message_to_caller"]
+    assert "9,000 Tk freeze" in saved and "app namiye thakle seta muche felun" in saved

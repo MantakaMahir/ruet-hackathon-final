@@ -37,6 +37,12 @@ def live_freezes(account: dict) -> list[dict]:
     return [f for f in account.get("freezes", account.get("own_freezes", [])) if f["status"] in HOLDING]
 
 
+def holding_since(run_key: str) -> list[dict]:
+    """Our freezes that hold money now, and since when. What an account spends after that is its own money."""
+    return all_rows("SELECT account_id, amount, since FROM freezes WHERE run_key = %s AND since IS NOT NULL"
+                    " AND status IN ('ACTIVE', 'UNDER_REVIEW')", run_key)
+
+
 async def find_payment(run: RunState, claim: dict, accounts: list[str], words: str) -> dict:
     """match_claim() over the caller's own accounts, and the payer's account if they name a transfer.
 
@@ -124,8 +130,7 @@ async def follow_money(run: RunState) -> tuple[TraceResult, dict[str, tuple[dict
 async def trace_thefts(run: RunState, thefts: list[dict]) -> tuple[TraceResult, dict[str, tuple[dict, list[dict]]]]:
     transfers = [transfer_from_lookup(row) for row in await asyncio.gather(
         *[run.get(f"/transfers/{theft['transfer_ref']}") for theft in thefts])]
-    freezes = all_rows("SELECT account_id, amount, since FROM freezes WHERE run_key = %s AND since IS NOT NULL"
-                       " AND status IN ('ACTIVE', 'UNDER_REVIEW')", run.key)
+    freezes = holding_since(run.key)
     seen: dict[str, tuple[dict, list[dict]]] = {}
     innocent: set[str] = set()
     for _ in range(MAX_HOPS + 1):
@@ -162,6 +167,14 @@ def save_trace(run_key: str, trace: TraceResult) -> None:
             for bank in {hop["from_bank"], hop["to_bank"]} - {None, CASH}:
                 conn.execute("INSERT INTO case_banks (run_key, case_id, bank, role) VALUES (%s, %s, %s, 'ON_PATH')"
                              " ON CONFLICT DO NOTHING", [run_key, hop["case_id"], bank])
+        # A later look may show that the money never went to a bank. It loses access, unless we asked it for a freeze.
+        conn.execute("DELETE FROM case_banks b WHERE run_key = %s AND role = 'ON_PATH' AND case_id = ANY(%s)"
+                     " AND NOT EXISTS (SELECT 1 FROM hops h WHERE h.run_key = b.run_key AND h.case_id = b.case_id"
+                     " AND b.bank IN (h.from_bank, h.to_bank))"
+                     " AND NOT EXISTS (SELECT 1 FROM freezes f WHERE f.run_key = b.run_key AND f.case_id = b.case_id"
+                     " AND f.bank = b.bank)"
+                     " AND NOT EXISTS (SELECT 1 FROM steps s WHERE s.run_key = b.run_key AND s.case_id = b.case_id"
+                     " AND s.bank = b.bank AND s.type = 'FREEZE_SENT')", [run_key, list({hop["case_id"] for hop in trace.hops})])
         for account_id, lots in trace.holdings.items():
             for lot in lots:
                 conn.execute(

@@ -244,7 +244,7 @@ def get_case(viewer, run_key, case_id):
         case = case_summary(row)
         case.update(
             your_role=role,
-            hidden_note=hidden_note(row["victim_bank"]) if role == "ON_PATH" else None,
+            hidden_note=hidden_note(row["victim_bank"], role, {hop["to_bank"] for hop in hops} - {viewer["bank"], "CASH", None}),
             confidence=row["confidence"],
             messages=[] if role == "ON_PATH" else case_messages(db, viewer, ids),
             message_to_caller=None if role == "ON_PATH" else closed(row, "message_to_caller"),
@@ -261,7 +261,14 @@ def get_case(viewer, run_key, case_id):
         return hide_foreign_accounts(db, viewer, case)
 
 
-def hidden_note(victim_bank):
+def hidden_note(victim_bank, role, other_banks):
+    """What an officer does not see here, and why. None for the admin, and if the money reached no other bank."""
+    if role == "VICTIM" and other_banks:
+        return (f"The money reached {', '.join(sorted(other_banks))}. The owners, balances, full account numbers and points "
+                "of those accounts are hidden, because they are not your customers. You see each transfer of the stolen money, "
+                "each freeze, and the rule behind it.")
+    if role != "ON_PATH":
+        return None
     return (f"The customer belongs to {victim_bank or 'another bank'}. Their name, phone, message, files "
             "and balance are hidden, and so are the full report and the account numbers at other banks. "
             "You see what you need to trust the freeze and follow the money through your own bank.")
@@ -509,10 +516,16 @@ def list_messages(viewer):
 NEXT_STEP = {
     "UNKNOWN": "Checking before retry",
     "FAILED": "Stopped. The rest of the case continues",
+    "WAITING": "Solved: the bank has our request now",
     "DONE": "Solved on a later try",
 }
 
 
+NO_CASE_COST = {
+    "read_document": "Reading bank documents",
+    "read_message": "Reading messages without a case",
+    "answer_question": "Answering questions",
+}
 RUN_AND_CASE = "(SELECT concat_ws(', ', r.city_run_id, c.case_id) FROM runs r WHERE r.run_key = c.run_key)"
 
 
@@ -557,7 +570,14 @@ def admin_overview():
         calls = db.execute(
             f"SELECT at_real, {RUN_AND_CASE} AS case_id, purpose FROM llm_calls c WHERE NOT ok ORDER BY id DESC LIMIT 40"
         ).fetchall()
-        total = db.execute("SELECT COALESCE(SUM(cost_usd), 0) AS total FROM llm_calls").fetchone()
+        total = db.execute("SELECT COALESCE(SUM(cost_usd), 0) AS total, count(*) FILTER (WHERE cost_usd IS NULL) AS no_price"
+                           " FROM llm_calls").fetchone()
+        no_case = db.execute(
+            """SELECT purpose, COALESCE(SUM(cost_usd), 0) AS cost FROM llm_calls l
+                WHERE case_id IS NULL AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.run_key = l.run_key
+                                                         AND m.message_id = l.message_id AND m.case_id IS NOT NULL)
+                GROUP BY purpose ORDER BY cost DESC, purpose"""
+        ).fetchall()
 
     failures = [{
         "at": clock(a["at"]), "bank": a["bank"], "case_id": a["case_id"],
@@ -581,9 +601,12 @@ def admin_overview():
     return {
         "banks": banks,
         "users": users,
-        "activity": [{**step, "at": clock(step["at"])} for step in activity],
+        "activity": [{**step, "title": plain(step["title"]), "at": clock(step["at"])} for step in activity],
         "failures": failures,
         "llm_cost_usd_total": float(total["total"] if total else 0),
+        "llm_calls_without_price": total["no_price"] if total else 0,
+        "llm_cost_without_case": [{"what": NO_CASE_COST.get(row["purpose"]) or words(row["purpose"]), "usd": float(row["cost"])}
+                                  for row in no_case],
     }
 
 

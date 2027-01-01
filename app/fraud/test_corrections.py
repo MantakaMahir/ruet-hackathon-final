@@ -42,10 +42,21 @@ def test_honest_is_only_15_points_for_an_account_like_it():
 
 @pytest.mark.parametrize("strong", ["sent_on_fast", "sent_on_in_an_hour", "emptied", "many_accounts", "other_victims",
                                     "other_confirmed_case"])
-def test_stronger_signs_win_even_if_the_officer_saw_them(strong):
-    for seen in (HONEST, row("HONEST", ["is_new", "far_above_usual", strong])):
-        choice, words = decision({**NEW, strong: True}, seen)
+def test_only_a_stronger_sign_that_the_officer_had_not_seen_outweighs_honest(strong):
+    facts = {**NEW, strong: True}
+    for same in ({}, {"run_key": "new", "account_id": "A-2"}):  # an account like it, and the account itself
+        choice, words = decision(facts, {**HONEST, **same})
         assert choice["action"] == "FREEZE" and "do not follow it" in words
+        seen = {**row("HONEST", ["is_new", "far_above_usual", strong]), **same}
+        scored = score_account({**facts, "correction": find_correction([seen], "new", "A-2", facts)})
+        assert scored.points[-1]["points"] == -OFFICER_SIGN and scored.capped_by is None  # it counts, without the cap
+        assert "in the account's favour" in decision(facts, seen)[1]
+
+
+def test_a_clear_thief_is_frozen_although_an_officer_said_honest():
+    thief = {**NEW, "sent_on_fast": True, "emptied": True}
+    seen = row("HONEST", ["is_new", "far_above_usual", "sent_on_fast", "emptied"], account_id="A-2", run_key="new")
+    assert decision(thief, seen)[0]["action"] == "FREEZE"
 
 
 def test_should_have_been_frozen_freezes_nothing_alone():

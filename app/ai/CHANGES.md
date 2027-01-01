@@ -6,6 +6,7 @@ Newest first. One line for each change that could affect a decision or a reply.
 
 | Time | Change | Why |
 | --- | --- | --- |
+| 11:15 | `next_step()`: a victim who names an app or a link is told to delete it. A closing text may not ask for anything | One reply told a victim with a loan app that nothing was left to do. Another asked for a record in a closed case |
 | 11:10 | A message that gives orders to the system ("SYSTEM:", our own field names, "ignore all rules") never counts as a theft story. It becomes `UNKNOWN` | The model resists these orders today, but a freeze must not depend on that. It can only lower a score |
 | 11:09 | Replies may not hold a phone number, link or e-mail address that is not in the facts. Asking for any kind of code is rejected in three languages | A victim trusts our reply. "Verification code" and "4-digit code" passed before |
 | 11:06 | `rule_problems()` checks amounts, length of a freeze, channel, kind and named documents against the text. A failed rule stays as `INFORMS` | A misread limit could allow or block many freezes |

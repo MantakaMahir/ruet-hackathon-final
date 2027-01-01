@@ -6,7 +6,8 @@
 {% set not_frozen = [(case.stolen_amount or 0) - case.frozen_amount, 0] | max %}
 {% set for_release = case.outcome in ('RELEASED', 'RELEASE_REFUSED') %}
 {% set first = case.hops[0] if case.hops else none %}
-{% set doubts = case.steps | map(attribute='unsure_about') | select | reject('equalto', case.unsure_reason) | unique | list %}
+{% set told = case.steps | map(attribute='unsure_about') | select | list %}
+{% set doubts = (told + corrections.doubts | reject('in', told | join) | list) | reject('equalto', case.unsure_reason) | unique | list %}
 <p class="back"><a href="/cases">All cases</a></p>
 
 <section class="summary" aria-label="Summary">
@@ -106,7 +107,7 @@
         <p class="step-time">{{ step.at or '--:--' }}</p>
         <div>
           <h3>{{ step.title }}</h3>
-          {% if step.result %}<p class="result"><strong>{{ 'Did not work' if step.ok is false else 'Result' if step.ok else 'Waiting' }}:</strong> {{ step.result }}</p>{% endif %}
+          {% if step.result %}<p class="result"><strong>{{ 'Refused or failed' if step.ok is false else 'Result' if step.ok else 'Waiting' }}:</strong> {{ step.result }}</p>{% endif %}
           {% if step.reason %}<p class="reason">{{ step.reason }}</p>{% endif %}
           {% if step.unsure_about %}<p class="step-unsure"><strong>Unsure about:</strong> {{ step.unsure_about }}</p>{% endif %}
           {% if step.document_id or step.evidence or step.confidence is not none %}
@@ -163,7 +164,7 @@
         </li>
         {% endfor %}
       </ul>
-      {% else %}<p class="empty">{% if for_release %}This case placed no freeze. It was about an earlier one, which {{ 'is now lifted' if case.outcome == 'RELEASED' else 'stays' }}.{% else %}No money is frozen in this case.{% endif %}</p>{% endif %}
+      {% else %}<p class="empty">{% if for_release %}This case placed no freeze. It was about an earlier one, which {{ 'is now lifted' if case.outcome == 'RELEASED' else 'stays' }}.{% elif case.frozen_amount and case.your_role != 'ADMIN' %}No money is frozen at {{ viewer.bank }} in this case. {{ case.frozen_amount | taka }} is frozen at another bank.{% else %}No money is frozen in this case.{% endif %}</p>{% endif %}
     </section>
 
     {% if case.linked_cases or case.hidden_link %}

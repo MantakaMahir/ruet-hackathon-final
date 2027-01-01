@@ -333,12 +333,31 @@ def test_answer_needs_a_real_quote_and_document():
 @pytest.mark.parametrize("facts", [
     {}, {"missing": ["TRANSACTION_ID"]}, {"frozen_amount": 6000, "outcome": "PARTIAL"},
     {"outcome": "LOST"}, {"outcome": "REJECTED"}, {"outcome": "DUPLICATE"}, {"outcome": "RELEASED"}, {"outcome": "RELEASE_REFUSED"},
+    {"outcome": "LOST", **checks.next_step("LOST", "a link")},
 ])
 def test_fixed_replies_pass_our_own_checks(language, facts):
     for owner in (True, False):
         text = checks.fixed_reply(language, facts, owner)
-        assert checks.reply_problems(text, language, facts) == []
+        assert checks.reply_problems(text, language, facts if owner else {}) == []
         assert owner or not checks.find_amounts(text)
+
+
+@pytest.mark.parametrize("words", ["I installed a loan app", "ekta link e click korsi", "একটা অ্যাপ নামাতে বলছে"])
+def test_closing_text_gives_a_safe_next_step_about_an_app_or_link(words):
+    facts = {"outcome": "RECOVERED", "frozen_amount": 6000, **checks.next_step("RECOVERED", words)}
+    bad = "Apnar 6,000 Tk freeze kora hoyeche. Ekhon apnar kichu korte hobe na."
+    assert any("next_step" in problem for problem in checks.reply_problems(bad, "BANGLISH", facts))
+    assert checks.reply_problems("Apnar 6,000 Tk freeze kora hoyeche. Oi app ta muche felun.", "BANGLISH", facts) == []
+    assert "delete it" in checks.fixed_reply("ENGLISH", facts, True) and "delete it" not in checks.fixed_reply("ENGLISH", facts, False)
+    assert checks.next_step("RELEASED", words) == checks.next_step("RECOVERED", "Somebody took my money") == {}
+
+
+@pytest.mark.parametrize("text, language", [
+    ("The freeze stays. Please send a bank record.", "ENGLISH"), ("Freeze thakbe. Taka kothay theke eseche, janan.", "BANGLISH"),
+    ("ফ্রিজ থাকবে। ব্যাংকের কাগজ পাঠান।", "BANGLA")])
+def test_closing_text_asks_for_nothing(text, language):
+    assert any("case is closed" in problem for problem in checks.reply_problems(text, language, {"outcome": "RELEASE_REFUSED"}))
+    assert checks.reply_problems(text, language, {"missing": ["SOURCE_OF_MONEY"]}) == []  # an open case may ask
 
 
 # ------------------------------------------------------- without the AI

@@ -227,11 +227,12 @@ CREATE TABLE IF NOT EXISTS llm_calls (
     model      text,
     tokens_in  integer NOT NULL DEFAULT 0,
     tokens_out integer NOT NULL DEFAULT 0,
-    cost_usd   numeric(12, 6) NOT NULL DEFAULT 0,
+    cost_usd   numeric(12, 6),            -- NULL: the price is not known, which is not the same as free
     ms         integer,
     ok         boolean,
     at_real    timestamptz NOT NULL DEFAULT now()
 );
+ALTER TABLE llm_calls ALTER COLUMN cost_usd DROP NOT NULL, ALTER COLUMN cost_usd DROP DEFAULT;
 CREATE INDEX IF NOT EXISTS llm_calls_by_case ON llm_calls (run_key, case_id);
 
 CREATE TABLE IF NOT EXISTS banks (

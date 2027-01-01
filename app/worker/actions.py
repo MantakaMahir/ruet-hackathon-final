@@ -74,9 +74,11 @@ def wake_later(run: RunState, action: dict, seconds: float) -> None:
 
 
 def take_over(action: dict, city_action: dict) -> None:
-    """Save the city's id for our action. If its result came too, the action is done."""
+    """Save the city's id for our action. If its result came too, the action is done.
+
+    An earlier error stays, so that the admin page can show it as solved."""
     result = city_action.get("result")
-    run_sql("UPDATE actions SET action_id = %s, ready_at = %s, result = %s, status = %s, error = NULL WHERE key = %s",
+    run_sql("UPDATE actions SET action_id = %s, ready_at = %s, result = %s, status = %s WHERE key = %s",
             city_action["action_id"], city_action["ready_at"], None if result is None else as_json(result),
             "WAITING" if result is None else "DONE", action["key"])
 
@@ -112,7 +114,7 @@ async def find_out(run: RunState, action: dict) -> None:
     elif known == "WAIT":
         wake_later(run, action, 2 * seconds_per_minute(run.row()))
     else:
-        run_sql("UPDATE actions SET status = 'DONE', result = %s, error = NULL WHERE key = %s",
+        run_sql("UPDATE actions SET status = 'DONE', result = %s WHERE key = %s",
                 as_json(known), action["key"])
 
 
