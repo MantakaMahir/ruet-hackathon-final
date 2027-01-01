@@ -9,7 +9,7 @@ from datetime import datetime, timedelta
 from app.fraud.decide import decide
 from app.fraud.facts import (
     account_facts, add_receiver_details, theft_facts, transfer_from_lookup, transfers_from_list)
-from app.fraud.score import Score, has_sign, innocent_check, match_claim, score_account, score_theft, warning_signs
+from app.fraud.score import Score, has_sign, has_strong_sign, innocent_check, match_claim, score_account, score_theft, warning_signs
 from app.fraud.trace import one_per_ref, trace_run
 
 START = datetime.fromisoformat("2027-01-01T23:00:00+06:00")
@@ -77,6 +77,14 @@ def test_claim_made_of_two_transfers():
     one_named = match_claim({"amount": 50000, "transfer_ids": ["T2"]}, sent, NOW)
     for match in (by_amount, one_named):
         assert (sorted(match["refs"]), match["total"], match["sure"]) == (["T1", "T2"], 50000, True)
+
+
+def test_one_rough_match_does_not_beat_two_exact_payments():
+    """47,000 went to a landlord, but 2 x 25,000 to somebody else also makes 50,000. So we ask."""
+    sent = rows(VICTIM, item("T1", 0, "OUT", 47500, "landlord"), item("T2", 2, "OUT", 25000, "mule"),
+                item("T3", 4, "OUT", 25000, "mule2"))
+    assert match_claim({"amount": 50000}, sent, NOW)["sure"] is False
+    assert match_claim({"amount": 47500}, sent, NOW)["refs"] == ["T1"]
 
 
 def test_unclear_or_missing_payment_is_never_sure():
@@ -195,11 +203,24 @@ def test_split_to_later_receivers_at_two_banks_reaches_65():
         assert score.total == 65
 
 
+def test_being_paid_by_a_suspect_alone_is_no_strong_sign():
+    """An honest person who sold a phone to a thief must be able to get the money back, and the case says so."""
+    assert not has_strong_sign({"paid_by_suspect": True}) and has_strong_sign({"paid_by_suspect": True, "emptied": True})
+
+
 def test_honest_shop_is_capped():
     shop = account("shop", "BUSINESS", month_in=300000, month_out=280000, count=150)
     score = account_score(shop, item("T1", 0, "IN", 50000, "victim"), item("T2", 5, "IN", 900, "buyer"))
     assert score.total <= 29 and score.capped_by
     assert decide(theft_score(), score, review_adjust=10)["action"] == "REFUSE"
+
+
+def test_steady_trade_does_not_explain_several_victims():
+    agent = account("agent", "AGENT", month_in=900000, month_out=890000, count=300)
+    paid, cash = item("T1", 0, "IN", 140000, "victim"), item("T2", 4, "OUT", 139000, "CASH")
+    assert account_score(agent, paid, cash).capped_by
+    assert account_score(agent, paid, cash, other_victims=2).total >= 65
+    assert account_score(agent, paid, other_victims=1).total < 50  # an honest shop that two victims paid keeps its money
 
 
 def test_new_shop_or_old_personal_account_is_not_proven_innocent():

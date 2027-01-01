@@ -87,7 +87,7 @@ RECORD_SIGNS = {
     "far_above_usual": f"this is over {BIG_TIMES_OF_MONTH} times what it normally gets in a month",
 }
 # An honest account can show these too, after one unlucky payment. So they never stop a release that the records prove.
-WEAK_SIGNS = ("is_new", "other_victims", "sim_changed", "split_at_start", "far_above_usual")
+WEAK_SIGNS = ("is_new", "other_victims", "paid_by_suspect", "sim_changed", "split_at_start", "far_above_usual")
 # One unlucky payment can give these to an honest account. All others are what the account did itself, or a second
 # victim, and they outweigh an officer who called such an account honest.
 UNLUCKY_SIGNS = ("is_new", "paid_by_suspect", "sim_changed", "split_at_start", "far_above_usual")
@@ -154,6 +154,9 @@ def match_claim(claim, victim_transfers, now):
     if groups:
         best_rank = min(rank for rank, _ in groups)
         best = [group for rank, group in groups if rank == best_rank]
+        # One payment that fits roughly, but several that fit exactly: 47,000 to a friend, or 2 x 25,000 to a thief?
+        if best_rank[:2] == (False, True):
+            best += [group for rank, group in groups if rank[:2] == (True, False)]
         if len(best) > 1:
             return _match(best[0], False, f"{len(best)} different payments fit this amount")
         return _match(best[0], True, f"{len(best[0])} payment(s) in the records fit the amount")
@@ -254,7 +257,8 @@ def score_account(facts):
         (facts.get("shop_like") and not moved_on, SHOP_LIKE, "Long, steady, shop-like history"),
         (facts.get("small_share"), SMALL_SHARE, "The stolen part is small next to its normal flow"),
     ])
-    caps = [(INNOCENT_CAP, innocent["explanation"])] if innocent.get("proven") else []
+    # Steady trade explains one stolen payment, but not that several victims paid the same account.
+    caps = [(INNOCENT_CAP, innocent["explanation"])] if innocent.get("proven") and not facts.get("other_victims") else []
     if not has_sign(facts):
         caps.append((NO_SIGN_CAP, "The bank's records show no warning sign on this account"))
     if correction_caps(facts):

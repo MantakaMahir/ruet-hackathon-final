@@ -146,7 +146,8 @@ async def trace_thefts(run: RunState, thefts: list[dict]) -> tuple[TraceResult, 
         for account_id, (account, rows) in seen.items():
             rows = add_receiver_details(rows, accounts)
             seen[account_id] = (account, rows)
-            if innocent_check(account, rows)["proven"]:
+            payers = {hop["from_account"] for hop in trace.hops if hop["to_account"] == account_id and hop["hop"] == 1}
+            if innocent_check(account, rows)["proven"] and len(payers) < 2:  # several victims: follow the money further
                 innocent.add(account_id)
         trace = trace_run(thefts, stop_at_innocent(transfers, innocent), freezes)
     save_trace(run.key, trace)
