@@ -84,7 +84,7 @@ flowchart LR
 | Idea in CaMeL | Like I'm five | In our system | Do we have it? |
 | --- | --- | --- | --- |
 | The AI that reads strangers' text has no tools | The translator has no keys | All our AI calls only fill in a fixed form (`app/ai/shapes.py`). They cannot look up, freeze or send | **Yes** |
-| Text from strangers can never change the plan | The to-do list is written before the letter is opened | Our plan is normal code. In CaMeL a second, trusted AI writes the plan. We have only one job, so fixed code is simpler and cannot be tricked at all | **Yes, in a stricter way** |
+| Text from strangers can never change the plan | The to-do list is written before the letter is opened | Our plan is normal code. In CaMeL a second, trusted AI writes the plan. We have only one job, so fixed code is simpler, and no text can change it | **Yes, in a stricter way** |
 | Check the rules before each tool is used | A guard stands at the vault door | The bank's rule, the amount and the evidence are checked before each freeze | **Yes** |
 | Each value carries a label: where does it come from? | "Who told you this number?" | `from_records()` in `app/worker/actions.py`: a freeze only goes out if the account and amount come from **our trace of the bank's transfers** and the rule from the library. If only a customer or the AI said it, it is blocked | **A small part: only for freezes** |
 | Their own interpreter and a formal proof | | | **No** |
@@ -170,7 +170,7 @@ We ask two questions, and **the lower score counts**. Both must be true, like tw
 | Story | What we did | Where to show it |
 | --- | --- | --- |
 | "18,500 Taka was stolen. I did not make this payment." | The records show earlier payments to the same person. **We froze nothing** and told the customer why | R-47, case K-4 |
-| A student's 8,000 Tk from tutoring was frozen | The records prove it. **We lifted the freeze** | R-47, case K-5 |
+| A tutor's pay of 8,000 Tk was frozen | The records prove it. **We lifted the freeze** | R-47, case K-5 |
 | A husband asks what is in his wife's account | **No details.** The owner must ask herself | R-40, case K-7 |
 
 ---
@@ -193,7 +193,7 @@ flowchart LR
 
 **Say this:**
 
-> Every event is saved before we answer. So a crash can never lose a message. A separate worker does the slow work. If one program stops, the other goes on.
+> Every event is saved before we answer. So a crash does not lose it, and what we missed we fetch from the city later. A separate worker does the slow work. If one program stops, the other goes on.
 >
 > We tested it the hard way. In the middle of a live run with nine cases we switched both programs off for two minutes. No event was lost and no money was frozen twice. One case did not get its final answer in time. We found the reason, fixed it, and since then every case in our live runs was closed.
 
@@ -212,7 +212,7 @@ flowchart LR
 
 | What breaks | What we do | Tested? |
 | --- | --- | --- |
-| The same event comes twice | Each event has a number, so the copy is ignored | 20 copies at once gave 1 row |
+| The same event comes twice | Each event has a number, so the copy is ignored | 20 copies sent at once: 20 times "OK", 1 row saved (12:22, on our own computer) |
 | A bank is down (503) | It did not happen, so we send it again after 3 seconds | Seen in live runs |
 | A bank does not answer (504) | **It may have worked.** We look in the bank's own list first, and only then ask again. So we never freeze twice | Seen in live runs |
 | The AI is down | Code finds the numbers itself and uses fixed texts. No freeze for good from such a story | Automatic tests |
@@ -343,7 +343,7 @@ Answer in one breath, under 40 words. First the answer, then the reason. Then st
 30. **Why are so many cases marked "Unsure"?** Because we say it when the records can't prove something. It never stops a freeze. It tells the officer where a person should look.
 31. **Can the officer stop or lift a freeze on your page?** No. The officer can mark a decision as wrong and say why, and similar cases use it. Lifting a freeze needs proof in the records.
 32. **Why does the customer have to wait for a bank's answer?** The bank needs minutes to accept a freeze. We tell the customer first that we are working on it, and later what is frozen and where.
-33. **Is the money back with the customer?** No. It is safe from the thief, in the account where it was found. Giving it back is the bank's decision, and we never promise it.
+33. **Is the money back with the customer?** No. The thief can't take it now, but it is still in the account where we found it. Giving it back is the bank's decision, and we never promise it.
 
 ### About cost, code and teamwork (Ismail, or anybody)
 

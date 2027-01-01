@@ -8,7 +8,7 @@ Each main choice, the research behind it, and how we tested it. Mobin found the 
 
 | Our choice | What the research says | How we use it | Our test |
 | --- | --- | --- | --- |
-| The AI reads and writes. Only code can move or freeze money | After an AI reads untrusted text, it must be "impossible for that input to trigger any consequential actions" [1] | The AI fills a strict form. Code checks every id and amount against the records, then decides | 12 hard messages with hidden orders and lies in English, Banglish and Bangla (`python -m tests.hard_ai`, needs the AI settings). We saved no output, so we give no score here |
+| The AI reads and writes. Only code can move or freeze money | After an AI reads untrusted text, it must be "impossible for that input to trigger any consequential actions" [1]. CaMeL is built that way: it solved 77% of test tasks with provable security, against 84% without protection [8] | The AI fills a strict form. Code checks every id and amount against the records, then decides | 12 hard messages with hidden orders and lies in English, Banglish and Bangla (`python -m tests.hard_ai`, needs the AI settings). We saved no output, so we give no score here |
 | Test attacks in Bangla and Banglish too | Hidden orders worked in 45.4% of English tests and 7.9% of Bangla-form tests [2] | The same protection for every language | In the same 12 |
 | Act in minutes | In mule accounts at one UK bank, 28% of the money left within 15 minutes and 25% more within an hour [3] | First freeze request 0.5 to 1.9 city minutes after the message, when the bank needs no statement | 3 live cases, [speed.md](speed.md) |
 | Money sent on is a warning sign, even after 30 minutes | Same study [3] | +25 within 10 minutes, +15 within an hour | Automatic test |
@@ -59,3 +59,4 @@ In those problems, every account we froze scored 65 to 90. The one receiver we b
 5. Anderson and others, [Bitcoin Redux](https://www.pure.ed.ac.uk/ws/files/251179449/Bitcoin_Redux_ANDERSON_DOA31032018_VOR.pdf), 2018, page 9 of the PDF
 6. BIS Innovation Hub, [Project Hertha](https://www.bis.org/publ/othp96.htm), 2025, summary
 7. Zhang and others, [Detection, Attribution, Narration](https://arxiv.org/abs/2607.17586), 2026, abstract
+8. Debenedetti and others, [Defeating Prompt Injections by Design](https://arxiv.org/abs/2503.18813) (CaMeL), 2025, preprint, abstract. We use the same principle and one small part, the origin check in `from_records()`. We did not build their system
