@@ -1,11 +1,12 @@
 """Close a case: an outcome, a message to the caller and a report to the bank."""
+import asyncio
 import logging
 
 from app.ai import checks
 from app.ai import steps as ai
 from app.city.client import CityError
 from app.worker.caller import deciding_message
-from app.worker.clock import city_now, minutes_left
+from app.worker.clock import city_now, minutes_left, seconds_per_minute
 from app.worker.database import all_rows, db, run_sql, the_row
 from app.worker.records import record_step, save_usage
 from app.worker.run_state import RunState
@@ -50,11 +51,12 @@ async def prepare_texts(run: RunState, case_id: str, outcome: str, for_caller: d
         "not_done": [f"{step['title']}: {step['result'] or step['reason']}" for step in steps if not step["ok"]],
         "confidence": case["confidence"], "unsure_about": unsure,
     }
-    if minutes_left(run.row()) < 1:  # no time left for the AI
+    try:  # a case must close before the run ends, so the AI gets only the time that is left
+        async with asyncio.timeout((minutes_left(run.row()) - 1.5) * seconds_per_minute(run.row())):
+            texts = await ai.write_texts(read["language"], for_caller, for_bank,
+                                         caller_is_owner=may_know, caller_text=message["text"])
+    except TimeoutError:
         texts = ai.StepResult(checks.fixed_texts(read["language"], for_caller, for_bank, may_know, message["text"]), [])
-    else:
-        texts = await ai.write_texts(read["language"], for_caller, for_bank,
-                                     caller_is_owner=may_know, caller_text=message["text"])
     save_usage(run.key, texts.usage, case_id)
     run_sql("UPDATE cases SET outcome = %s, message_to_caller = %s, report_to_bank = %s, unsure = unsure OR %s,"
             " unsure_reason = coalesce(unsure_reason, %s) WHERE run_key = %s AND case_id = %s",
