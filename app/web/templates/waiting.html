@@ -1,20 +1,22 @@
-{% extends "base.html" %}
+{% extends "door.html" %}
 {% block title %}{{ 'Access paused' if suspended else 'Waiting for approval' }}{% endblock %}
 {% block live %}{% if not suspended %}data-live{% endif %}{% endblock %}
-{% block main %}
-<section class="narrow">
+{% block door %}
   {% if suspended %}
-  <h1>Access for {{ user.bank }} is paused</h1>
-  <p class="lead">The admin suspended this bank, so no cases are shown. Contact the admin to get access back.</p>
+  <div>
+    <h1>Access for {{ user.bank }} is paused</h1>
+    <p class="lead">The admin suspended this bank, so no cases are shown. Contact the admin to get access back.</p>
+  </div>
   {% else %}
-  <h1>Waiting for approval</h1>
-  <p class="lead">We have your request for <strong>{{ user.bank }}</strong>. The admin has to approve it before you can see any case.</p>
-  <p>This page checks again by itself. You can also close it and sign in later.</p>
+  <div>
+    <h1>Waiting for approval</h1>
+    <p class="lead">We have your request for <strong>{{ user.bank }}</strong>. The admin has to approve it before you can see any case.</p>
+  </div>
+  <p class="callout info">This page checks again by itself. You can also close it and sign in later.</p>
   {% endif %}
-  <p class="hint">Signed in as {{ user.email }}</p>
-  <form method="post" action="/logout">
+  <form class="stack" method="post" action="/logout">
     <input type="hidden" name="csrf" value="{{ csrf }}">
+    <p class="muted">Signed in as {{ user.email }}</p>
     <button class="second">Sign out</button>
   </form>
-</section>
 {% endblock %}

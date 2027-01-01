@@ -1,0 +1,15 @@
+{# The pages before an officer is let in: sign in, sign up, waiting #}
+{% extends "base.html" %}
+{% block main %}
+<div class="door">
+  <div class="door-about">
+    <p class="door-title">Follow stolen money from bank to bank, and freeze it before it becomes cash.</p>
+    <ul>
+      <li>Every step shows its time, reason, bank rule and evidence.</li>
+      <li>Each case says how sure we are, and what we are unsure about.</li>
+      <li>A bank sees only the cases that involve it.</li>
+    </ul>
+  </div>
+  <section class="door-form">{% block door %}{% endblock %}</section>
+</div>
+{% endblock %}

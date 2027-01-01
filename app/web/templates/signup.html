@@ -1,11 +1,12 @@
-{% extends "base.html" %}
+{% extends "door.html" %}
 {% from "parts.html" import field_error, invalid %}
 {% block title %}Sign up{% endblock %}
-{% block main %}
-<section class="narrow">
-  <h1>Sign up for your bank</h1>
-  <p class="lead">The admin checks every request. You see cases only after approval.</p>
-  <form class="card stack" method="post" action="/signup">
+{% block door %}
+  <div>
+    <h1>Sign up for your bank</h1>
+    <p class="lead">The admin checks every request. You see cases only after approval.</p>
+  </div>
+  <form class="stack" method="post" action="/signup">
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <div>
       <label for="bank">Bank</label>
@@ -27,6 +28,5 @@
     </div>
     <button>Ask for access</button>
   </form>
-  <p>Already have an account? <a href="/login">Sign in</a></p>
-</section>
+  <p class="door-other">Already have an account? <a href="/login">Sign in</a></p>
 {% endblock %}

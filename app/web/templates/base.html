@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b4a5a">
   <title>{% block title %}Golden Hour{% endblock %} | Golden Hour</title>
   <link rel="stylesheet" href="/static/style.css">
   <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
@@ -12,7 +13,7 @@
   <a class="skip" href="#main">Skip to content</a>
   <header class="top">
     <div class="wrap">
-      <a class="brand" href="/">Golden Hour</a>
+      <a class="brand" href="/"><img src="/static/icon.svg" alt="" width="28" height="28">Golden Hour</a>
       {% if viewer %}
       <nav aria-label="Main">
         {% set here = request.url.path %}
@@ -33,6 +34,7 @@
   {% if viewer and viewer.sample_loaded %}
   <p class="sample-bar"><strong>SAMPLE DATA</strong> is loaded. Made-up cases are marked SAMPLE DATA.</p>
   {% endif %}
+  <p class="offline" id="offline" role="status" hidden>No connection to the server. You see the last page we got. Trying again every 4 seconds.</p>
   <main id="main" class="wrap" {% block live %}{% endblock %}>
     {% block main %}{% endblock %}
   </main>

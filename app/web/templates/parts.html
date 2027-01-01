@@ -1,9 +1,22 @@
 {# Small pieces used on several pages #}
-{% macro case_tags(case) %}
+{% macro attention(case) %}
 {%- if case.urgent and not case.outcome %}<span class="tag urgent">Urgent</span>{% endif %}
 {%- if case.unsure %}<span class="tag unsure">Unsure</span>{% endif %}
-{%- if case.run_key == 'SAMPLE' %}<span class="tag sample">SAMPLE DATA</span>{% endif %}
-{% endmacro %}
+{%- endmacro %}
+
+{% macro sample_tag(run_key) %}
+{%- if run_key == 'SAMPLE' %}<span class="tag sample">SAMPLE DATA</span>{% endif %}
+{%- endmacro %}
+
+{% macro outcome_tag(outcome) %}
+{%- if outcome %}<span class="tag outcome {{ outcome | lower }}">{{ outcome | words }}</span>{% else %}<span class="tag outcome open">Open</span>{% endif %}
+{%- endmacro %}
+
+{# How much of the stolen money is frozen. Rounded down, so 100% always means all of it. #}
+{% macro frozen_bar(case) %}
+<progress value="{{ [case.frozen_amount, case.stolen_amount] | min }}" max="{{ case.stolen_amount }}" aria-label="Share of the stolen money that is frozen"></progress>
+<span class="share">{{ [100 * case.frozen_amount // case.stolen_amount, 100] | min }}% frozen</span>
+{%- endmacro %}
 
 {% macro field_error(errors, name) %}
 {%- if errors[name] %}<p class="field-error" id="{{ name }}-error">{{ errors[name] }}</p>{% endif %}
