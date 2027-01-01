@@ -36,7 +36,8 @@ async def prepare_texts(run: RunState, case_id: str, outcome: str, for_caller: d
     read = message["read_result"]["read"]
     freezes = all_rows("SELECT * FROM freezes WHERE run_key = %s AND case_id = %s AND status = 'ACTIVE'", run.key, case_id)
     steps = all_rows("SELECT * FROM steps WHERE run_key = %s AND case_id = %s ORDER BY id", run.key, case_id)
-    unsure = list(dict.fromkeys(step["unsure_about"] for step in steps if step["unsure_about"]))
+    unsure = list(dict.fromkeys(step["unsure_about"] for step in steps if step["unsure_about"]
+                                and not (step["type"] == "MESSAGE" and case["stolen_amount"])))  # see theft.advance()
     for_caller = {"outcome": outcome} | for_caller
     for_bank = for_caller | {
         "payments": case_refs(run.key, case_id),

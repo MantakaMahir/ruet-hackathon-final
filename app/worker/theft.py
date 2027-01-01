@@ -74,7 +74,9 @@ async def advance(run: RunState, case: dict) -> float | None:
     theft = score.score_theft(theft_facts(claim, match, story, match["payer"], match["rows"],
                                           other_victims(run.key, case_id), [file for file in files(run.key, case_id)  # not a file of somebody else
                                                     if (file["message_id"] or message["first_id"]) == message["message_id"]]))
-    run_sql("UPDATE cases SET stolen_amount = %s, urgent = true WHERE run_key = %s AND case_id = %s",
+    # The records have the payment now, so what the message left out ("no time given") is no doubt any more.
+    run_sql("UPDATE cases SET stolen_amount = %s, urgent = true, unsure = unsure AND stolen_amount > 0, unsure_reason ="
+            " CASE WHEN stolen_amount > 0 THEN unsure_reason END WHERE run_key = %s AND case_id = %s",
             match["total"], run.key, case_id)
     record_step(run.key, case_id, "THEFT_SCORE", "Checked the report against the records", bank=case["victim_bank"],
                 reason=f"{match['why']}. Total in the records: {match['total']:,} Tk. Score {theft.total}.",
