@@ -1,5 +1,7 @@
 """What the caller told us: the questions we ask, and the answers and files that come back."""
+from app.ai import checks
 from app.ai import steps as ai
+from app.ai.shapes import FileRead
 from app.worker.actions import ask_city, get_action
 from app.worker.clock import city_now, minutes_left
 from app.worker.database import all_rows, as_json, one, run_sql
@@ -71,5 +73,17 @@ async def read_answers(run: RunState, case_id: str) -> bool:
 
 
 def files(run_key: str, case_id: str) -> list[dict]:
+    """What each file of this case says, with its id and if that fits our records (None: not compared yet)."""
     rows = all_rows("SELECT * FROM evidence WHERE run_key = %s AND case_id = %s AND kind = 'FILE'", run_key, case_id)
-    return [{**row["read_result"]["read"], "id": row["evidence_id"]} for row in rows if "read" in row["read_result"]]
+    return [{**row["read_result"]["read"], "id": row["evidence_id"],
+             "matches_records": row["read_result"].get("matches_records")} for row in rows if "read" in row["read_result"]]
+
+
+def compare_files(run_key: str, case_id: str, payments: list[dict]) -> None:
+    """Save for each file if it says the same as our records about the payments it names."""
+    amounts = {row["ref"]: row["amount"] for row in payments}
+    for file in files(run_key, case_id):
+        read = FileRead.model_validate({key: file[key] for key in FileRead.model_fields})
+        in_records = sum(amounts.get(checks.standard_id(ref), 0) for ref in set(read.transfer_ids))
+        run_sql("UPDATE evidence SET read_result = read_result || %s WHERE run_key = %s AND evidence_id = %s",
+                as_json({"matches_records": not checks.file_problems(read, amounts, in_records)}), run_key, file["id"])

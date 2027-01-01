@@ -12,7 +12,7 @@ from app.fraud.rules import choose_rule
 from app.fraud.score import TONIGHT_HOURS, innocent_check
 from app.fraud.trace import CASH
 from app.worker.actions import ask_city, case_actions
-from app.worker.caller import answer, ask_caller, claim_and_story, read_answers, still_waiting
+from app.worker.caller import answer, ask_caller, claim_and_story, compare_files, read_answers, still_waiting
 from app.worker.clock import city_now, seconds_per_minute
 from app.worker.closing import close_case
 from app.worker.database import one
@@ -64,6 +64,7 @@ async def advance(run: RunState, case: dict) -> float | None:
                 evidence=[account["account_id"]], ok=identity[0])
     claim, _ = claim_and_story(run.key, case_id, message["read"])
     source = await check_source(run, account, rows, freeze, claim)
+    compare_files(run.key, case_id, [source["payment"]] if source["payment"] else [])
     record_step(run.key, case_id, "SOURCE", "The source of the money is proven" if source["proven"] else
                 "The source of the money is not proven", bank=account["bank"], reason=source["why"],
                 shared_text="The source of the frozen money was checked.", evidence=source["evidence"],

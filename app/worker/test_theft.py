@@ -1,0 +1,48 @@
+"""Tests for the confirm gate and for comparing a caller's file with our records."""
+import asyncio
+from types import SimpleNamespace
+
+import pytest
+
+from app.worker import caller, theft
+
+FREEZE = {"freeze_id": "FZ-1", "account_id": "NB-1", "bank": "NEON", "amount": 20000, "kind": "TEMPORARY", "expires_at": None}
+RULE = SimpleNamespace(ready=True, missing_evidence=[], needed_evidence=["TRACE"], basis="NB-C14", reason="", shape="ONE_REQUEST")
+
+
+@pytest.mark.parametrize("certain, evidence, confirmed", [
+    (set(), {"TRACE": "TX-1"}, False),                            # only the caller's word: let it end
+    ({"NB-1"}, {"TRACE": "TX-1"}, True),                          # our own decision is FREEZE
+    (set(), {"TRACE": "TX-1", "POLICE_REPORT": "F-1"}, True),     # a police report fits the records
+])
+def test_a_temporary_freeze_is_only_confirmed_with_proof(monkeypatch, certain, evidence, confirmed):
+    sent, asked = [], []
+
+    async def ask_city(run, case_id, intent, body):
+        sent.append(body["type"])
+
+    async def ask_caller(run, case_id, info):
+        asked.append(info)
+
+    for name, fake in {"all_rows": lambda *_: [FREEZE], "one": lambda *_: {"transfer_ref": "TX-1"},
+                       "evidence_for": lambda *_: evidence, "choose_rule": lambda *_, **__: RULE, "city_now": lambda _: None,
+                       "record_step": lambda *_, **__: None, "case_actions": lambda *_: [],
+                       "ask_city": ask_city, "ask_caller": ask_caller}.items():
+        monkeypatch.setattr(theft, name, fake)
+    run = SimpleNamespace(key="r", cards=lambda: [], documents=[], row=lambda: {})
+    asyncio.run(theft.confirm_temporary(run, "K-1", certain))
+    assert (sent == ["CONFIRM_FREEZE"]) == confirmed
+    assert (asked == ["POLICE_REPORT"]) != confirmed
+
+
+@pytest.mark.parametrize("amount, transfers, fits", [(25000, ["TX-1111"], True), (50000, ["TX-1111", "TX-2222"], True),
+                                                     (50000, ["TX-1111"], False), (25000, ["TX-9999"], False), (25000, [], False)])
+def test_a_file_must_say_the_same_as_our_records(monkeypatch, amount, transfers, fits):
+    saved = []
+    read = {"file_kind": "POLICE_REPORT", "amount": amount, "date_text": None, "transfer_ids": transfers, "account_ids": [],
+            "names": [], "readable": True, "unsure_about": [], "id": "F-1", "matches_records": None}
+    monkeypatch.setattr(caller, "files", lambda *_: [read])
+    monkeypatch.setattr(caller, "as_json", lambda value: value)
+    monkeypatch.setattr(caller, "run_sql", lambda _sql, value, *_: saved.append(value))
+    caller.compare_files("r", "K-1", [{"ref": "TX-1111", "amount": 25000}, {"ref": "TX-2222", "amount": 25000}])
+    assert saved == [{"matches_records": fits}]

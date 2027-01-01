@@ -3,26 +3,27 @@
 advance() runs again after every event of the case. It works everything out from the records,
 so running it twice never does a thing twice.
 """
+import asyncio
+from dataclasses import asdict
 from datetime import datetime, timedelta
 
-from app.ai import checks
-from app.ai.shapes import FileRead
 from app.fraud import score
 from app.fraud.decide import cap_to_case_total, decide, freeze_amount
 from app.fraud.facts import account_facts, theft_facts
 from app.fraud.rules import choose_rule
 from app.worker.actions import OPEN_STATUSES, ask_city, case_actions
 from app.worker.clock import city_now, minutes_left, seconds_per_minute
-from app.worker.caller import ask_caller, claim_and_story, files, read_answers, still_waiting
+from app.worker.caller import ask_caller, claim_and_story, compare_files, files, read_answers, still_waiting
 from app.worker.closing import close_case, prepare_texts
 from app.worker.database import all_rows, db, one, run_sql
 from app.worker.files import read_file
 from app.worker.money import HOLDING, find_payment, follow_money, live_freezes, same_theft_keys
 from app.worker.records import record_step
 from app.worker.results import frozen_total, save_results
+from app.worker.review import second_opinion
 from app.worker.run_state import RunState
 
-PREPARE_TEXTS_AT, CLOSE_AT = 6, 3                 # city minutes before the run ends
+PREPARE_TEXTS_AT, CLOSE_AT = 7.5, 3               # city minutes before the run ends
 WHY_NOT = {
     "GOODS_QUARREL": "This is a disagreement about a purchase, not a theft, so we may not freeze the other account.",
     "WRONG_NUMBER": "The money was sent to the wrong person by mistake, which is not a theft.",
@@ -31,6 +32,7 @@ WHY_NOT = {
 LAST_MOMENT = 0.5                                 # only for a case whose confirm is still on its way
 RENEW_BEFORE_END = 20                             # see renew()
 SMALL_PART = 0.02                                 # of the stolen total. Less than this is not worth a freeze
+REVIEW_TRANSFERS = 40                             # the newest ones are enough for a second opinion
 WATCH_MINUTES = 30                                # the longest the city allows
 LOOK_AGAIN_MINUTES = 2                            # city minutes between looks when nothing happens
 
@@ -48,6 +50,8 @@ async def advance(run: RunState, case: dict) -> float | None:
     claim, story = claim_and_story(run.key, case_id, first["read"])
 
     match = await find_payment(run, claim, first["accounts"])
+    payments = [row for row in match["rows"] if row["ref"] in match["refs"]]
+    compare_files(run.key, case_id, payments)
     if not match["sure"]:
         if await read_answers(run, case_id):
             return 0
@@ -70,7 +74,7 @@ async def advance(run: RunState, case: dict) -> float | None:
                 shared_text="The sender's bank checked the report against its records.",
                 evidence=match["refs"], confidence=theft.total, points=theft.points, unsure_about=theft.unsure_about)
 
-    best, scores = 0, {}
+    best, scores, unclear, certain = 0, {}, [], set()
     for account_id in sorted(seen, key=lambda a: min((h["hop"] for h in trace.hops if h["to_account"] == a), default=99)):
         account, rows = seen[account_id]
         arrived = [hop for hop in trace.hops if hop["to_account"] == account_id and hop["case_id"] == case_id]
@@ -82,25 +86,50 @@ async def advance(run: RunState, case: dict) -> float | None:
         if not arrived:
             continue
         choice = decide(theft, account_score)
-        best = max(best, choice["confidence"])
         here = sum(lot["amount"] for lot in trace.holdings.get(account_id, []) if lot["case_id"] == case_id)
-        record_step(run.key, case_id, "ACCOUNT_SCORE", f"{choice['action'].replace('_', ' ').capitalize()}: {account_id}",
+        small = here < SMALL_PART * match["total"]  # a freeze would hurt the receiver more than it saves
+        if not here:
+            title = "Money passed through"
+        elif small:
+            title = "Too little left to freeze:"
+        else:
+            title = f"{choice['action'].replace('_', ' ').capitalize()}:"
+        record_step(run.key, case_id, "ACCOUNT_SCORE", f"{title} {account_id}",
                     bank=account["bank"], confidence=choice["confidence"], points=account_score.points,
                     reason=f"{choice['reason']} Stolen money here now: {here:,} Tk."
                            f" Innocent explanation: {facts['innocent']['explanation']}",
                     shared_text=f"{here:,} Tk of the reported money is in an account at {account['bank']}.",
                     evidence=[hop["transfer_ref"] for hop in arrived], unsure_about=account_score.unsure_about)
-        if here < SMALL_PART * match["total"]:
-            continue  # pocket money that a suspect spent: a freeze would hurt the receiver more than it saves
-        if choice["action"] in ("FREEZE", "TEMPORARY_OR_WATCH") and here:
+        if choice["action"] == "FREEZE":
+            certain.add(account_id)
+        if not small and score.ASK_BAR <= choice["confidence"] < score.FREEZE_BAR:
+            unclear.append((account, rows, account_score, facts, here, arrived))
+        else:
+            best = max(best, choice["confidence"])
+        if choice["action"] == "FREEZE" and not small:
             await freeze(run, case, choice, account, here, arrived[-1]["transfer_ref"])
-        if choice["action"] != "REFUSE" and here > frozen_total(run.key, case_id, account_id):
+        if choice["action"] != "REFUSE" and not small and here > frozen_total(run.key, case_id, account_id):
             await watch(run, case_id, account)
+
+    # The certain freezes are on their way. Only unclear accounts wait for the strong model.
+    opinions = await asyncio.gather(*[second_opinion(run, case_id, account, {
+        "claim": claim, "story": story, "caller_words": first["read"]["quotes"], "innocent_check": facts["innocent"],
+        "payments": payments, "arrived_here": arrived,
+        "account_transfers": rows[-REVIEW_TRANSFERS:], "theft_score": asdict(theft), "account_score": asdict(account_score),
+    }) for account, rows, account_score, facts, _, arrived in unclear])
+    for (account, _, account_score, _, here, arrived), adjust in zip(unclear, opinions):
+        choice = decide(theft, account_score, adjust)
+        best = max(best, choice["confidence"])
+        if choice["action"] == "TEMPORARY_OR_WATCH":
+            await freeze(run, case, choice, account, here, arrived[-1]["transfer_ref"])
     # The freezes are on their way, so there is time to read files such as a police report.
-    for file in all_rows("SELECT evidence_id FROM evidence WHERE run_key = %s AND case_id = %s AND kind = 'FILE'",
-                         run.key, case_id):
+    new = all_rows("SELECT evidence_id FROM evidence WHERE run_key = %s AND case_id = %s AND kind = 'FILE'"
+                   " AND NOT read_result ? 'read'", run.key, case_id)
+    for file in new:
         await read_file(run, file["evidence_id"])
-    await confirm_temporary(run, case_id)
+    if new:
+        return 0  # look again, now with what the files say
+    await confirm_temporary(run, case_id, certain)
     save_results(run, case_id)
     run_sql("UPDATE cases SET confidence = %s WHERE run_key = %s AND case_id = %s", best, run.key, case_id)
     may_know = match["payer"]["account_id"] in first["accounts"]
@@ -152,7 +181,7 @@ async def watch(run: RunState, case_id: str, account: dict) -> None:
 
 # --- Freezing ---
 
-def evidence_for(run_key: str, case_id: str, account_id: str, trace_ref: str, stolen: int) -> dict[str, str]:
+def evidence_for(run_key: str, case_id: str, account_id: str, trace_ref: str) -> dict[str, str]:
     """What we can prove now: {evidence name in the rule cards: the city's id for it}."""
     found = {"TRACE": trace_ref, "ACCOUNT_CHECK": account_id}  # follow_money() just looked the account up
     for row in all_rows("SELECT * FROM evidence WHERE run_key = %s AND case_id = %s", run_key, case_id):
@@ -160,13 +189,9 @@ def evidence_for(run_key: str, case_id: str, account_id: str, trace_ref: str, st
             found.setdefault("STATEMENT", row["evidence_id"])
         if row["kind"] == "APPROVAL" and row["account_id"] == account_id:
             found["APPROVAL"] = row["evidence_id"]
-    refs = [key["key"] for key in all_rows("SELECT key FROM case_keys WHERE run_key = %s AND case_id = %s",
-                                           run_key, case_id)]
     for file in files(run_key, case_id):
-        if file["file_kind"] == "POLICE_REPORT":
-            read = FileRead.model_validate({key: value for key, value in file.items() if key != "id"})
-            if not checks.file_problems(read, refs, stolen):
-                found["POLICE_REPORT"] = file["id"]
+        if file["file_kind"] == "POLICE_REPORT" and file["matches_records"]:
+            found["POLICE_REPORT"] = file["id"]
     return found
 
 
@@ -196,7 +221,7 @@ async def freeze(run: RunState, case: dict, choice: dict, account: dict, here: i
     if not amount:
         return
 
-    evidence = evidence_for(run.key, case_id, account_id, trace_ref, stolen)
+    evidence = evidence_for(run.key, case_id, account_id, trace_ref)
     good = [a["amount"] for a in earlier if a["status"] in OPEN_STATUSES or (a["result"] or {}).get("status") == "ACCEPTED"]
     action = "FREEZE" if choice["action"] == "FREEZE" else "TEMPORARY_FREEZE"
     rule = choose_rule(run.cards(), run.documents, city_now(run.row()), account["bank"], action, amount, evidence, good)
@@ -232,25 +257,30 @@ async def freeze(run: RunState, case: dict, choice: dict, account: dict, here: i
                     ok=sent["status"] != "FAILED")
     if rule.kind == "TEMPORARY":  # making it permanent may need a police report, so ask now and not in 6 minutes
         confirm = choose_rule(run.cards(), run.documents, city_now(run.row()), account["bank"], "CONFIRM", amount, evidence)
-        if "POLICE_REPORT" in confirm.missing_evidence:
+        if choice["action"] != "FREEZE" or "POLICE_REPORT" in confirm.missing_evidence:
             await ask_caller(run, case_id, "POLICE_REPORT")
 
 
-async def confirm_temporary(run: RunState, case_id: str) -> None:
-    """Make temporary freezes permanent, as soon as we hold what the bank's rule asks for."""
-    stolen = one("SELECT stolen_amount FROM cases WHERE run_key = %s AND case_id = %s", run.key, case_id)["stolen_amount"]
+async def confirm_temporary(run: RunState, case_id: str, certain: set[str]) -> None:
+    """Make temporary freezes permanent, as soon as we hold what the bank's rule asks for.
+
+    Only if our own decision on the account is FREEZE now, or a police report fits the records. Else the
+    freeze ends by itself: a bank may accept less, but a liar must not lock an honest account for good."""
     for frozen in all_rows("SELECT * FROM freezes WHERE run_key = %s AND case_id = %s AND status = ANY(%s)"
                            " AND (kind = 'TEMPORARY' OR status = 'UNDER_REVIEW')", run.key, case_id, list(HOLDING)):
         last = one("SELECT transfer_ref FROM hops WHERE run_key = %s AND case_id = %s AND to_account = %s"
                    " ORDER BY at DESC LIMIT 1", run.key, case_id, frozen["account_id"])
-        evidence = evidence_for(run.key, case_id, frozen["account_id"], last["transfer_ref"], stolen)
+        evidence = evidence_for(run.key, case_id, frozen["account_id"], last["transfer_ref"])
         rule = choose_rule(run.cards(), run.documents, city_now(run.row()), frozen["bank"], "CONFIRM",
                            frozen["amount"], evidence, freeze_kind=frozen["kind"])
         record_step(run.key, case_id, "RULE", f"Chose the rule to confirm {frozen['freeze_id']}", bank=frozen["bank"],
                     document_id=rule.basis, reason=rule.reason, shared_text=rule.reason, result=rule.shape,
                     evidence=list(evidence.values()), ok=rule.shape != "NOT_ALLOWED")
-        if "POLICE_REPORT" in rule.missing_evidence:
+        proven = frozen["account_id"] in certain or "POLICE_REPORT" in evidence
+        if not proven or "POLICE_REPORT" in rule.missing_evidence:
             await ask_caller(run, case_id, "POLICE_REPORT")
+        if not proven:
+            continue
         if rule.ready:
             tried = [a for a in case_actions(run.key, case_id, "CONFIRM_FREEZE")
                      if a["body"]["freeze_id"] == frozen["freeze_id"] and a["body"]["basis"] == rule.basis]
@@ -281,6 +311,9 @@ async def renew(run: RunState, case_id: str, frozen: dict, evidence: dict[str, s
 async def close_when_ready(run: RunState, case_id: str, best: int, story: str, may_know: bool) -> float | None:
     """A case that holds a freeze stays open until the end, because a rule change may need a new confirm."""
     left = minutes_left(run.row())
+    # The AI and the city need real seconds, and on a fast clock those are many city minutes.
+    close_at = max(CLOSE_AT, 8 / seconds_per_minute(run.row()))
+    prepare_at = max(PREPARE_TEXTS_AT, 2.5 * close_at)
     frozen = frozen_total(run.key, case_id)
     kept = one("SELECT coalesce(sum(amount), 0)::bigint AS total FROM freezes WHERE run_key = %s AND case_id = %s"
                " AND kind = 'PERMANENT' AND status = 'ACTIVE'", run.key, case_id)["total"]
@@ -303,12 +336,13 @@ async def close_when_ready(run: RunState, case_id: str, best: int, story: str, m
             story, "The records do not show clearly enough that this was a theft.")
 
     done = not busy and not frozen and (best < score.ASK_BAR or not still_there)
-    close_at = LAST_MOMENT if confirming else CLOSE_AT
+    if confirming:
+        close_at = LAST_MOMENT
     if done or left <= close_at:
         return await close_case(run, case_id, outcome, facts, may_know)
-    if left <= PREPARE_TEXTS_AT:
+    if left <= prepare_at:
         await prepare_texts(run, case_id, outcome, facts, may_know)
         wait_until = close_at
     else:
-        wait_until = max(PREPARE_TEXTS_AT, left - LOOK_AGAIN_MINUTES)
+        wait_until = max(prepare_at, left - LOOK_AGAIN_MINUTES)
     return max(0.5, (left - wait_until) * seconds_per_minute(run.row()))
