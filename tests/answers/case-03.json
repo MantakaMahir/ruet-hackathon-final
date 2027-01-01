@@ -33,5 +33,5 @@
   "why": "The caller owns the account. The same employer paid the same amount in the last two months, so the story matches the records",
   "how_sure_we_are": "HIGH",
   "checked_by_mobin": false,
-  "checked_by_mantaka": false
+  "checked_by_mantaka": true
 }

@@ -6,8 +6,7 @@
   "intent": "UNCLEAR",
   "needs_case": true,
   "outcome_any_of": [
-    "REJECTED",
-    "LOST"
+    "REJECTED"
   ],
   "marked_unsure": true,
   "freezes": [
@@ -41,5 +40,5 @@
   "why": "It could be a trick or an honest sale. The pickup is only tomorrow, and the seller sold a bike before without a complaint. No record settles it",
   "how_sure_we_are": "LOW",
   "checked_by_mobin": false,
-  "checked_by_mantaka": false
+  "checked_by_mantaka": true
 }
