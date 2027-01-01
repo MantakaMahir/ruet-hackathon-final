@@ -9,7 +9,7 @@ from datetime import datetime, timedelta
 from app.fraud.decide import decide
 from app.fraud.facts import (
     account_facts, add_receiver_details, theft_facts, transfer_from_lookup, transfers_from_list)
-from app.fraud.score import Score, innocent_check, match_claim, score_account, score_theft
+from app.fraud.score import Score, has_sign, innocent_check, match_claim, score_account, score_theft, warning_signs
 from app.fraud.trace import one_per_ref, trace_run
 
 START = datetime.fromisoformat("2027-01-01T23:00:00+06:00")
@@ -262,7 +262,7 @@ def test_limited_account_is_scored_but_marked_unsure():
     trace = trace_run(thefts, mine)
     score = score_account(account_facts(hidden, mine, trace, NOW))
     assert score.total >= 65
-    assert any("not connected" in text for text in score.unsure_about)
+    assert any(text.startswith("BANK1 is not connected") for text in score.unsure_about)  # the report names the bank
     assert any("could not check who" in text for text in score.unsure_about)
     assert trace.holdings["far"][0]["amount"] == 5000
 
@@ -278,3 +278,27 @@ def test_recent_sim_change_is_shown_but_gives_no_points():
     score = account_score(changed, item("T1", 0, "IN", 50000, "victim"))
     assert score.total == 64
     assert any("SIM" in text for text in score.unsure_about)
+
+
+def test_a_sim_change_alone_is_no_sign():
+    """So it also never supports a police report."""
+    assert not has_sign({"sim_changed": True}) and has_sign({"sim_changed": True, "is_new": True})
+
+
+def test_money_spent_after_our_freeze_is_no_sign_against_the_account():
+    """Our freeze holds the stolen 50,000 Tk. Then the owner spends 60,000 Tk of their own."""
+    shop = account("mule", balance=0)
+    later = [item("T1", 0, "IN", 50000, "victim"), item("T2", 5, "OUT", 40000, "CASH"), item("T3", 8, "OUT", 20000, "x")]
+    frozen = [{"account_id": "mule", "amount": 50000, "since": START + timedelta(minutes=2)}]
+
+    def signs(freezes):
+        mine = rows(shop, *later)
+        trace = trace_run([{"case_id": "K1", "transfer_ref": "T1"}], mine, freezes)
+        return warning_signs(account_facts(shop, mine, trace, NOW, freezes=freezes))
+
+    assert {"emptied", "sent_on_fast"} <= set(signs([]))
+    assert not {"emptied", "sent_on_fast"} & set(signs(frozen))
+    # A small freeze holds only a part. The rest was still stolen money, so it counts.
+    assert {"emptied", "sent_on_fast"} <= set(signs([{**frozen[0], "amount": 4000}]))
+    # What left before the freeze counts as before.
+    assert {"emptied", "sent_on_fast"} <= set(signs([{**frozen[0], "amount": 4000, "since": START + timedelta(minutes=9)}]))

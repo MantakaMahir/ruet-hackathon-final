@@ -40,6 +40,12 @@ def test_an_officer_marks_and_takes_back_a_decision_of_the_own_bank():
     row, = made()
     assert (row["bank"], row["email"], row["signs"], row["verdict"]) == ("TEST-B", "b@test.invalid", ["is_new"], "HONEST")
     page = client.get(CASE).text
+    assert page.count("A bank officer says that TB-222222 is honest") == 1  # the case is closed, so no later step says it
+    with connect() as db:
+        db.execute("UPDATE steps SET unsure_about = 'New; A bank officer says that TB-222222 is honest' WHERE run_key = %s"
+                   " AND bank = 'TEST-B' AND about IS NOT NULL", [RUN])
+    assert client.get(CASE).text.count("What we are unsure about") == 1
+    assert client.get(CASE).text.count("<li>A bank officer says that TB-222222 is honest") == 0  # said by the step now
     assert "Marked as wrong" in page and "PRIVATE-WHY &lt;b&gt;" in page and "TC-***44" in page and "TC-444444" not in page
 
     assert mark(client, verdict="FREEZE").status_code == 303                 # a second one replaces the first

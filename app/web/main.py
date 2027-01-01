@@ -481,7 +481,8 @@ def documents(request: Request, viewer: Viewer, read: str = ""):
 
 @app.get("/method")
 def how_we_decide(request: Request, viewer: Viewer):
-    bars = {"freeze": score.FREEZE_BAR, "temporary": score.TEMPORARY_BAR, "ask": score.ASK_BAR, "no_sign": score.NO_SIGN_CAP}
+    bars = {"freeze": score.FREEZE_BAR, "temporary": score.TEMPORARY_BAR, "ask": score.ASK_BAR, "no_sign": score.NO_SIGN_CAP,
+            "review": score.REVIEW_LIMIT}
     return page(request, "method.html", bars=bars, theft=method.THEFT, account=method.ACCOUNT, design=method.DESIGN,
                 tried=method.BARS, sources=method.SOURCES)
 

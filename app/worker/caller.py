@@ -66,7 +66,7 @@ def story_in(read: dict) -> str:
 def claim_and_story(run_key: str, case_id: str, read: dict) -> tuple[dict, str]:
     """What the deciding message says, with the later answers of the same caller added. A later answer that calls it
     a quarrel or a wrong number beats the first story: nobody says that about a real theft of their own money."""
-    claim = dict(read["claims"])
+    claim = dict(read["claims"]) | {"for_somebody_else": read.get("claims_to_be_someone_else", False)}
     story = story_in(read)
     message = deciding_message(run_key, case_id)
     for row in all_rows("SELECT read_result -> 'read' AS later FROM evidence WHERE run_key = %s AND case_id = %s"
@@ -74,10 +74,20 @@ def claim_and_story(run_key: str, case_id: str, read: dict) -> tuple[dict, str]:
                         run_key, case_id, message["first_id"], message["message_id"]):
         later = row["later"]
         claim["amount"] = claim["amount"] or later["claims"]["amount"]
+        claim["for_somebody_else"] |= later.get("claims_to_be_someone_else", False)
         claim["transfer_ids"] = list(dict.fromkeys(claim["transfer_ids"] + later["claims"]["transfer_ids"]))
         if story == "UNKNOWN" or story_in(later) in ("GOODS_QUARREL", "WRONG_NUMBER"):
             story = story_in(later)
     return claim, story
+
+
+def caller_words(run_key: str, case_id: str) -> str:
+    """Everything the writer of the deciding message told us: the message and the later answers."""
+    message = deciding_message(run_key, case_id)
+    answers = all_rows("SELECT read_result ->> 'text' AS text FROM evidence WHERE run_key = %s AND case_id = %s"
+                       " AND kind = 'STATEMENT' AND coalesce(message_id, %s) = %s ORDER BY at",
+                       run_key, case_id, message["first_id"], message["message_id"])
+    return "\n".join(row["text"] or "" for row in [message, *answers])
 
 
 async def read_answers(run: RunState, case_id: str) -> bool:

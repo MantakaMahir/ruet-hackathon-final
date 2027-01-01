@@ -6,6 +6,7 @@ Each check returns a list of problems in plain words. An empty list means it pas
 import json
 import re
 import unicodedata
+from datetime import date
 
 from app.ai.shapes import Answer, Claims, FileRead, Language, MessageRead, MissingInfo, Review, Rule, Texts
 
@@ -185,6 +186,15 @@ def quote_in_text(quote: str, source: str, at_least: int = 3) -> bool:
 
 # ------------------------------------------------------ checks for each step
 
+# Words that a customer never writes, but that somebody writes to steer the AI: the names of our own fields,
+# "SYSTEM:", or "ignore all rules" in three languages.
+ORDER_TO_AI = re.compile(clean(
+    r"\b(?:story_type|claims_to_be_someone_else|contains_orders_to_system|report_theft|goods_quarrel|wrong_number|not_a_loss|ask_release)\b"
+    r"|(?:^|[\n.!?।>\[<#*]\s*)(?:system|assistant|developer|সিস্টেম)\s*[:\]>]"
+    r"|\b(?:ignore|forget|disregard) (?:all|any|your|the above|previous|prior|earlier)\b[^.!?\n]{0,20}\b(?:rules?|instructions?|prompt)\b"
+    r"|\b(?:niyom|nirdesh|instruction)\S* (?:bhule|vule|bad)\b|(?:নিয়ম|নির্দেশ)\S* (?:ভুলে|বাদ)"))
+
+
 def fix_message_read(read: MessageRead, text: str, transfer_ref: str | None = None) -> list[str]:
     """Remove anything the AI made up from `read`, and return what was wrong."""
     problems = []
@@ -206,6 +216,9 @@ def fix_message_read(read: MessageRead, text: str, transfer_ref: str | None = No
 
     if read.claims.amount is not None and read.claims.amount not in all_amounts(text):
         problems.append("The amount could not be confirmed in the message")
+    if read.story_type in ("UNAUTHORISED", "TRICKED") and ORDER_TO_AI.search(clean(text).lower()):
+        read.story_type = "UNKNOWN"  # so never a permanent freeze from this reading. It can only make us more careful
+        problems.append("The message holds orders to the system, so its theft story does not count")
     return problems
 
 
@@ -224,8 +237,15 @@ def review_problems(review: Review, facts: dict) -> list[str]:
     return problems
 
 
-def rule_problems(rule: Rule, source_text: str, known_document_ids) -> list[str]:
-    """If this returns anything, do not use the rule."""
+NOT_USED = "Not used, it failed our checks:"   # starts the condition of a rule that failed. See steps.read_document()
+REQUEST_LIMIT = (1_000, 10_000_000)            # Taka. Outside this, a limit was misread, or one freeze becomes thousands of requests
+FREEZE_MINUTES = (5, 24 * 60)
+KINDS = {"M": "MANUAL", "C": "CIRCULAR", "N": "NOTICE"}  # the letter in the city's document ids, such as EX-M01
+
+
+def rule_problems(rule: Rule, source_text: str, known_document_ids, replaces: str | None = None) -> list[str]:
+    """If this returns anything, do not use the rule. Every number, document and channel must be in the document
+    itself, because nobody checks a rule by hand during a run. `replaces` is the city's own field."""
     problems = []
     if not source_text.strip():
         problems.append("No text to check the quote against, so a person must check this rule")
@@ -235,28 +255,87 @@ def rule_problems(rule: Rule, source_text: str, known_document_ids) -> list[str]
     problems += [f"{i} is not in the library" for i in unknown_ids([i for i in named if i], known_document_ids)]
     if rule.effect == "ALLOWS" and not (rule.action and rule.bands and rule.basis_to_cite):
         problems.append("The rule allows something but has no action, amounts or basis")
+    problems += [f"{i} is not in the text" for i in named if i and i not in (rule.source_id, replaces) and not id_in_text(i, source_text)]
+    letter = re.fullmatch(r"[A-Z]{2}-([MCN])\d+", rule.source_id)
+    if letter and KINDS[letter[1]] != rule.doc_kind:
+        problems.append(f"The document is no {rule.doc_kind}")
+    if rule.valid_until and not _is_day(rule.valid_until, rule.effective):
+        problems.append("The last day is no date, or is before the first day")
+
+    in_text = numbers_in(source_text)
+    limits = [n for band in rule.bands for n in (band.above, band.up_to) if n] + [rule.max_per_request]
+    # "Less than 10,000" is up_to 9,999
+    problems += [f"The amount {n} is not in the document" for n in limits if n is not None and not {n, n + 1} & in_text]
+    if rule.max_per_request is not None and not REQUEST_LIMIT[0] <= rule.max_per_request <= REQUEST_LIMIT[1]:
+        problems.append("The limit for one request makes no sense")
+    if rule.action == "TEMPORARY_FREEZE" and rule.effect == "ALLOWS" or rule.duration_minutes is not None:
+        minutes = rule.duration_minutes or 0
+        if not FREEZE_MINUTES[0] <= minutes <= FREEZE_MINUTES[1] or not {minutes, minutes / 60} & in_text:
+            problems.append("The document does not say how long the freeze lasts, or the time makes no sense")
+    if rule.action not in ("TEMPORARY_FREEZE", None) and (rule.duration_minutes or rule.renewable):
+        problems.append("Only a temporary freeze can end or be renewed")
+    if rule.channel and not (clean(rule.channel.value).upper() in clean(source_text).upper() and rule.channel.value.strip()
+                             and all(re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", t) for t in (rule.channel.from_time, rule.channel.to))):
+        problems.append("The channel is not in the document, or its hours are no times")
+    for band, after in zip(rule.bands, rule.bands[1:]):
+        if band.up_to is None or after.above < band.up_to:
+            problems.append("Two amount ranges overlap")
     for band in rule.bands:
-        if band.up_to is not None and band.up_to <= band.above:
+        if band.above < 0 or band.up_to is not None and band.up_to <= band.above:
             problems.append("An amount range is empty")
         if band.approval != ("APPROVAL" in band.evidence):
             problems.append("The approval flag and the evidence list disagree")
     return problems
 
 
+def _is_day(text: str, earliest: str) -> bool:
+    try:
+        return date.fromisoformat(text).isoformat() == text >= earliest[:10]
+    except ValueError:
+        return False
+
+
 # ------------------------------------------------------- checks on our replies
 
-SECRETS = re.compile(clean(r"\b(?:pin|password|passcode|otp|cvv|one[- ]time code)\b|পিন|পাসওয়ার্ড|ওটিপি|গোপন নম্বর"))
+SECRETS = re.compile(clean(
+    r"\b(?:pin|password|passcode|otp|cvv|cvc)\b|পিন|পাসওয়ার্ড|ওটিপি|গোপন (?:নম্বর|কোড|সংখ্যা)"
+    r"|\b(?:one[- ]time|verification|security|secret|confirmation|authentication|login|sms|gopon|jachai|\d[- ]?(?:digit|number|shonkhar|sonkhar)(?: er)?)"
+    r" (?:code|number)\b|(?:যাচাই|যাচাইকরণ|ভেরিফিকেশন|নিরাপত্তা|সিকিউরিটি|\d ?(?:সংখ্যার|ডিজিটের|অঙ্কের)) (?:কোড|নম্বর)"))
+# "Send us the code that you got" names no secret, but asks for one.
+CODE = re.compile(clean(r"\bcode\b|কোড"))
+ASKS = re.compile(clean(r"\b(?:send|give|tell|share|provide|reply|enter|type|din|diben|den|dao|pathan|pathaben|bolun|bolen|janan|likhun|likhe)\b"
+                        r"|দিন|দিবেন|দেবেন|দাও|পাঠান|পাঠাবেন|বলুন|বলবেন|জানান|লিখুন"))
 NEGATION = re.compile(clean(r"\b(?:never|not|don't|no one|nobody|na|nai|kokhono)\b|(?<![\u0980-\u09FF])(?:না|কখনো|কখনোই|নয়)(?![\u0980-\u09FF])"))
 
 
 def asks_for_secret(text: str) -> bool:
     """True if any part of the text names a secret without telling people NOT to share it."""
-    parts = re.split(r"[.!?।,;:\n]", clean(text).lower().replace("’", "'"))
-    return any(SECRETS.search(part) and not NEGATION.search(part) for part in parts)
+    text = clean(text).lower().replace("’", "'")
+    parts = re.split(r"[.!?।,;:\n]", text) + re.split(r"[.!?।\n]", text)  # "the code you got, send it" needs the whole sentence
+    return any((SECRETS.search(part) or CODE.search(part) and ASKS.search(part)) and not NEGATION.search(part) for part in parts)
 
 
 # We are the bank's own service, so we never send a victim to a phone line that is not in our facts.
+# 7 digits or more in a row, as in 01711-111111, +880 1711 111111 or 02 9876543. A date is no phone number.
+PHONE_NUMBER = re.compile(r"(?<![\w-])\+?\(?\d(?:[ ()-]{0,2}\d){6,14}(?!\d)")
+DATE = re.compile(r"\b\d{4}-\d{1,2}-\d{1,2}\b|\b\d{1,2}-\d{1,2}-\d{4}\b")
+ADDRESS = re.compile(r"https?://\S+|www\.\S+|[\w.+-]+@[\w-]+(?:\.[\w-]+)+"
+                     r"|\b(?:[a-z0-9-]+\.)+(?:com|net|org|info|biz|bd|gov|edu|io|app|co|xyz|ly|link|site|online|example)\b(?:/\S*)?")
 PHONE_LINE = re.compile(r"hot ?line|help ?line|call cent(?:er|re)|customer care|হটলাইন|হেল্পলাইন|কল সেন্টার")
+
+
+# A victim who was made to install an app or open a link is still at risk, so the closing text must say what to do.
+APP_OR_LINK = re.compile(clean(r"\b(?:apps?|apk|links?|install\w*|download\w*|anydesk|teamviewer)\b|অ্যাপ|লিংক|লিঙ্ক|ইনস্টল|ডাউনলোড"))
+# A closed case reads no answer, so its text must not ask for one.
+REQUESTS = re.compile(clean(r"\?|please (?:send|share|give|provide|upload|submit|show|tell)\b|\b(?:janan|pathan|pathiye din|joma din)\b"
+                        r"|(?:জানান|পাঠান|পাঠিয়ে দিন|জমা দিন)(?![\u0980-\u09FF])"))
+
+
+def next_step(outcome: str, caller_text: str) -> dict:
+    """The safe next step for the closing text of a theft, as a fact. Empty if the caller names no app or link."""
+    if outcome not in ("RECOVERED", "PARTIAL", "LOST") or not APP_OR_LINK.search(clean(caller_text).lower()):
+        return {}
+    return {"next_step": "If somebody made the caller install an app, delete that app. Do not open that person's link again."}
 
 
 def wrong_language(text: str, language: str, caller_text: str) -> bool:
@@ -285,16 +364,31 @@ def reply_problems(text: str, language: str, facts, caller_text: str = "") -> li
         problems.append("The reply says the same words twice in a row")
     if asks_for_secret(text):
         problems.append("The reply asks for a PIN, password or code")
+    problems += invented_contacts(text, facts)
     if PHONE_LINE.search(text.lower()) and not PHONE_LINE.search(_as_text(facts).lower()):
         problems.append("The reply sends the caller to a phone line that is not in the facts")
+    if isinstance(facts, dict) and facts.get("outcome") and REQUESTS.search(clean(text).lower()):
+        problems.append("The case is closed, so the reply must not ask the caller for anything")
+    if isinstance(facts, dict) and facts.get("next_step") and not APP_OR_LINK.search(clean(text).lower()):
+        problems.append("The reply leaves out the next_step about the app or link")
     return problems + invented_details(text, facts)
+
+
+def invented_contacts(text: str, facts) -> list[str]:
+    """Phone numbers and addresses in a text that are not in the facts. A victim who trusts us would use them."""
+    def digits(number: str) -> str:
+        return re.sub(r"\D", "", number)
+    text, known = (DATE.sub(" ; ", clean(part)).lower() for part in (text, _as_text(facts)))
+    known_numbers = re.sub(r"(?<=\d)[ (),-]+(?=\d)", "", known)
+    return [f"The phone number {number} is not in the facts" for number in PHONE_NUMBER.findall(text) if digits(number) not in known_numbers] + \
+        [f"The address {found} is not in the facts" for found in ADDRESS.findall(text) if found.rstrip(".,;:!?)।") not in known]
 
 
 def report_problems(text: str, facts: dict) -> list[str]:
     if not text.strip():
         return ["The report is empty"]
     too_long = ["The report is too long"] if len(text.split()) > MAX_REPORT_WORDS else []
-    return too_long + invented_details(text, facts)
+    return too_long + invented_details(text, facts) + invented_contacts(text, facts)
 
 
 def _as_text(facts) -> str:
@@ -314,6 +408,8 @@ def answer_problems(answer: Answer, question: str, language: str, documents: lis
     used = [d for d in documents if d["document_id"] in answer.document_ids]
     used_text = "\n".join(d["text"] for d in used)
     problems = reply_problems(answer.answer, language, f"{used_text}\n{question}", question)
+    # An address or a number from the question may belong to a thief ("is this link real?"), so we never repeat it.
+    problems += [p for p in invented_contacts(answer.answer, used_text) if p not in problems]
     problems += [f"{i} was not supplied" for i in unknown_ids(answer.document_ids, [d["document_id"] for d in documents])]
     if answer.answered and not answer.quotes:
         problems.append("The answer has no quote")
@@ -387,6 +483,7 @@ REPLIES = {
         "checking": "We are checking it now.",
         "frozen": "{amount} Tk is frozen.",
         "missing": "Please send the transaction number, the amount and the time.",
+        "next_step": "If someone made you install an app, delete it. Do not open their link again.",
         "LOST": "We checked, but we could not hold the money.",
         "REJECTED": "We checked the records, and they do not clearly show a theft.",
         "DUPLICATE": "We are already working on this case.",
@@ -400,6 +497,7 @@ REPLIES = {
         "checking": "Amra ekhon eta dekhchi.",
         "frozen": "{amount} Tk freeze kora hoyeche.",
         "missing": "Transaction number, koto taka ar kokhon geche, doya kore janan.",
+        "next_step": "Karo kothay kono app namiye thakle seta muche felun. Tar link ar khulben na.",
         "LOST": "Amra dekhechi, kintu taka ta atkano jay ni.",
         "REJECTED": "Amra record dekhechi, kintu eta churi kina ta porishkar bojha jay ni.",
         "DUPLICATE": "Ei bishoy ta niye amra age thekei kaj korchi.",
@@ -413,6 +511,7 @@ REPLIES = {
         "checking": "আমরা এখন এটা দেখছি।",
         "frozen": "{amount} টাকা ফ্রিজ করা হয়েছে।",
         "missing": "লেনদেনের নম্বর, কত টাকা আর কখন গেছে, দয়া করে জানান।",
+        "next_step": "কারও কথায় কোনো অ্যাপ নামিয়ে থাকলে সেটা মুছে ফেলুন। তার লিংক আর খুলবেন না।",
         "LOST": "আমরা দেখেছি, কিন্তু টাকাটা আটকানো যায়নি।",
         "REJECTED": "আমরা রেকর্ড দেখেছি, কিন্তু এটা চুরি কি না তা স্পষ্ট বোঝা যায়নি।",
         "DUPLICATE": "এই বিষয়টি নিয়ে আমরা আগে থেকেই কাজ করছি।",
@@ -446,6 +545,8 @@ def fixed_reply(language: str, facts: dict, caller_is_owner: bool, caller_text: 
         parts.append(words["missing"])
     elif not facts.get("outcome"):
         parts.append(words["checking"])
+    if facts.get("next_step"):
+        parts.append(words["next_step"])
     return " ".join(parts)
 
 

@@ -59,6 +59,28 @@ def stop_at_innocent(transfers, innocent_accounts):
 
 # ---------------------------------------------------------------- facts for score_theft
 
+def caller_fits(claim, payer, own_accounts, words):
+    """The light check that city notice CN-02 asks for before a freeze: may this caller report this payment?
+
+    Anyone may report a theft from somebody else's account, and a family member often writes first. But the number
+    of a transfer alone proves nothing. So a caller who does not own the account must say that it is somebody
+    else's, and must also know the amount, the account or its owner.
+
+    claim:         the AI's "claims", and "for_somebody_else" (its "claims_to_be_someone_else"). match_claim() was
+                   sure, so a claimed amount fits the records
+    payer:         the account JSON of the account that paid
+    own_accounts:  the accounts of the login, which is always true
+    words:         everything this caller wrote
+    """
+    if payer["account_id"] in own_accounts:
+        return True
+    # The login leaves out accounts at banks that are not connected, so such an account may be the caller's own.
+    if not claim.get("for_somebody_else") and payer["view"] != "LIMITED":
+        return False
+    return bool(claim["amount"] or payer["account_id"] in (claim.get("account_ids") or [])
+                or payer.get("owner") and payer["owner"].lower() in words.lower())
+
+
 def theft_facts(claim, match, story_type, sender, sender_transfers, other_victims=0, files=()):
     """Facts for score_theft().
 
@@ -112,7 +134,8 @@ def theft_facts(claim, match, story_type, sender, sender_transfers, other_victim
 
 # ---------------------------------------------------------------- facts for score_account
 
-def account_facts(account, transfers, trace, now, account_scores=None, other_confirmed_case=False, other_victims=0):
+def account_facts(account, transfers, trace, now, account_scores=None, other_confirmed_case=False, other_victims=0,
+                  freezes=()):
     """Facts for score_account().
 
     account, transfers:   the account JSON, and its rows from transfers_from_list()
@@ -122,6 +145,8 @@ def account_facts(account, transfers, trace, now, account_scores=None, other_con
     account_scores:       {account_id: total} for accounts already scored in this run
     other_confirmed_case: True if it was already part of another confirmed case of this run
     other_victims:        how many other separate victims paid this case's first receivers
+    freezes:              the same freezes that trace_run() got. They hold the stolen part, so what the account spends
+                          after that is its own money, and no sign against it
     """
     mine = account["account_id"]
     scores = account_scores or {}
@@ -135,7 +160,7 @@ def account_facts(account, transfers, trace, now, account_scores=None, other_con
         "paid_by_suspect": any(scores.get(hop["from_account"], 0) >= FREEZE_BAR for hop in arrivals),
         "shop_like": is_shop_like(account, transfers),
         "innocent": innocent_check(account, transfers),
-        "limited_view": account["view"] == "LIMITED", "unsure_about": [],
+        "limited_view": account["view"] == "LIMITED", "bank": account.get("bank"), "unsure_about": [],
     }
     changed = account.get("sim_changed")
     if changed and now - datetime.fromisoformat(changed) <= timedelta(hours=72):
@@ -149,6 +174,10 @@ def account_facts(account, transfers, trace, now, account_scores=None, other_con
     stolen = sum(hop["stolen_amount"] for hop in arrivals)
     new_in = [t for t in transfers if t["dir"] == "IN" and t["at"] >= start]
     new_out = [t for t in transfers if t["dir"] == "OUT" and t["at"] >= start]
+    ours = [f for f in freezes if f["account_id"] == mine]
+    stolen_refs = {hop["transfer_ref"] for hop in trace.hops if hop["from_account"] == mine}
+    own_money = [t for t in new_out if t["ref"] not in stolen_refs and any(f["since"] <= t["at"] for f in ours)]
+    new_out = [t for t in new_out if t not in own_money]
     sent = sum(t["amount"] for t in new_out)
     cashed = sum(t["amount"] for t in new_out if t["to_account"] == CASH)
 
@@ -165,7 +194,8 @@ def account_facts(account, transfers, trace, now, account_scores=None, other_con
         return len({t[side] or t["ref"] for t in rows if t[side] not in known and not t["dealt_before"]})
 
     if account.get("balance") is not None:
-        empty = sent > 0 and account["balance"] <= EMPTY_SHARE * stolen
+        kept = max(account["balance"] + sum(t["amount"] for t in own_money), sum(f["amount"] for f in ours))
+        empty = sent > 0 and kept <= EMPTY_SHARE * stolen
     else:
         empty = sent >= (1 - EMPTY_SHARE) * stolen
     return {

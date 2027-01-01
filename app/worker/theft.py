@@ -15,11 +15,12 @@ from app.fraud.rules import RuleChoice, choose_rule
 from app.fraud.trace import TraceResult
 from app.worker.actions import OPEN_STATUSES, ask_city, case_actions
 from app.worker.clock import city_now, minutes_left, seconds_per_minute
-from app.worker.caller import ask_caller, claim_and_story, compare_files, deciding_message, files, read_answers, still_waiting
+from app.worker.caller import (
+    ask_caller, caller_words, claim_and_story, compare_files, deciding_message, files, read_answers, still_waiting)
 from app.worker.closing import close_case, prepare_texts, tell_it_is_frozen
-from app.worker.corrections import about_decision, correction_for
+from app.worker.corrections import about_decision, correction_for, objections
 from app.worker.database import all_rows, db, one, run_sql, the_row
-from app.worker.money import HOLDING, find_payment, follow_money, live_freezes, same_theft_keys
+from app.worker.money import HOLDING, find_payment, follow_money, holding_since, live_freezes, same_theft_keys
 from app.worker.records import record_step
 from app.worker.results import frozen_total, save_results
 from app.worker.review import second_opinion
@@ -55,14 +56,16 @@ async def advance(run: RunState, case: dict) -> float | None:
     if first["read"]["intent"] in ("REPORT_THEFT", "UNCLEAR"):
         # Ask for the statement at once: some banks need it, and it takes 5 city minutes.
         how = await ask_caller(run, case_id, "HOW_IT_HAPPENED")
-    save_results(run, case_id)
+    await save_results(run, case_id)
     claim, story = claim_and_story(run.key, case_id, first["read"])
 
-    match = await find_payment(run, first["read"]["claims"], first["accounts"])
+    words = caller_words(run.key, case_id)
+    told_first = first["read"]["claims"] | {"for_somebody_else": claim["for_somebody_else"]}
+    match = await find_payment(run, told_first, first["accounts"], words)
     if match["sure"]:
-        claim = first["read"]["claims"]  # later answers only fill gaps, so they can't lose a payment we found
-    elif claim != first["read"]["claims"]:
-        match = await find_payment(run, claim, first["accounts"])
+        claim = told_first  # later answers only fill gaps, so they can't lose a payment we found
+    elif claim != told_first:
+        match = await find_payment(run, claim, first["accounts"], words)
     payments = [row for row in match["rows"] if row["ref"] in match["refs"]]
     compare_files(run.key, case_id, payments)
     if not match["sure"]:
@@ -84,13 +87,15 @@ async def advance(run: RunState, case: dict) -> float | None:
     run_sql("UPDATE cases SET stolen_amount = %s, urgent = true, unsure = unsure AND stolen_amount > 0, unsure_reason ="
             " CASE WHEN stolen_amount > 0 THEN unsure_reason END WHERE run_key = %s AND case_id = %s",
             match["total"], run.key, case_id)
-    record_step(run.key, case_id, "THEFT_SCORE", "Checked the report against the records", bank=case["victim_bank"],
+    record_step(run.key, case_id, "THEFT_SCORE", "Checked the report against the records", bank=match["payer"]["bank"],
                 reason=f"{match['why']}. Total in the records: {match['total']:,} Tk. Score {theft.total}.",
                 shared_text="The sender's bank checked the report against its records.",
-                evidence=match["refs"], confidence=theft.total, points=theft.points, unsure_about=theft.unsure_about)
+                evidence=match["refs"], confidence=theft.total, points=theft.points, unsure_about=theft.unsure_about +
+                ["The caller named a payment from an account that they do not own"] * match["stranger"])
 
     best, unclear = 0, []
     certain: set[str] = set()
+    backed: set[str] = set()  # accounts where a police report may complete what the records already show
     for account_id, (facts, account_score) in facts_on_the_trail(run, case_id, trace, seen).items():
         account, rows = seen[account_id]
         arrived = [hop for hop in trace.hops if hop["to_account"] == account_id and hop["case_id"] == case_id]
@@ -102,6 +107,8 @@ async def advance(run: RunState, case: dict) -> float | None:
         record_account(run, case_id, account, facts, account_score, choice, here, small, [hop["transfer_ref"] for hop in arrived])
         if choice["action"] == "FREEZE":
             certain.add(account_id)
+        if score.has_sign(facts) and not account_score.capped_by:
+            backed.add(account_id)
         if not small and score.ASK_BAR <= choice["confidence"] < score.FREEZE_BAR and review_can_change(theft, account_score):
             unclear.append((account, rows, account_score, facts, here, arrived))
         else:
@@ -127,12 +134,12 @@ async def advance(run: RunState, case: dict) -> float | None:
         return 0  # look again, now with what they say
     if story not in WHY_NOT:
         if not how or not still_waiting(run, how):  # the answer may show that this is no theft
-            await confirm_temporary(run, case_id, certain)
+            await confirm_temporary(run, case_id, certain, backed)
     elif frozen_total(run.key, case_id):
         record_step(run.key, case_id, "STORY", "The caller's own words are not about a theft", bank=case["victim_bank"],
                     reason=f"{WHY_NOT[story]} We freeze nothing more and confirm nothing. {FREEZE_STAYS}", ok=False,
                     shared_text="The report was checked again.", unsure_about=["The freeze we placed may hurt an honest person"])
-    save_results(run, case_id)
+    await save_results(run, case_id)
     run_sql("UPDATE cases SET confidence = %s WHERE run_key = %s AND case_id = %s", best, run.key, case_id)
     told = [row["message_id"] for row in messages if match["payer"]["account_id"] in row["read_result"]["accounts"]]
     return await close_when_ready(run, case_id, best, story, told)
@@ -144,12 +151,13 @@ def facts_on_the_trail(run: RunState, case_id: str, trace: TraceResult, seen: di
     """Facts and score of every account the money reached. First receivers first, because a suspect makes the next
     account suspect too. A release request uses the same facts as the theft case."""
     victims = other_victims(run.key, case_id)
+    freezes = holding_since(run.key)
     found: dict[str, tuple[dict, score.Score]] = {}
     for account_id in sorted(seen, key=lambda a: min((h["hop"] for h in trace.hops if h["to_account"] == a), default=99)):
         account, rows = seen[account_id]
         facts = account_facts(account, rows, trace, city_now(run.row()), {a: s.total for a, (_, s) in found.items()},
                               other_confirmed_case=frozen_by_another_case(run.key, case_id, account_id),
-                              other_victims=victims)
+                              other_victims=victims, freezes=freezes)
         facts["correction"] = correction_for(run.key, case_id, account, facts)
         found[account_id] = facts, score.score_account(facts)
     return found
@@ -179,8 +187,8 @@ def record_account(run: RunState, case_id: str, account: dict, facts: dict, acco
                 reason=f"{choice['reason']} {score.signs_in_words(facts)} Stolen money here now: {here:,} Tk."
                        f" Innocent explanation: {facts['innocent']['explanation']}{correction_sentence(facts)}",
                 shared_text=f"{here:,} Tk of the reported money is in an account at {account['bank']}.",
-                evidence=arrived, unsure_about=account_score.unsure_about + weak_sign(choice, facts),
-                about=about_decision(account["account_id"], facts))
+                evidence=arrived, about=about_decision(account["account_id"], facts),
+                unsure_about=account_score.unsure_about + weak_sign(choice, facts) + objections(account["account_id"], facts))
 
 
 def weak_sign(choice: dict, facts: dict) -> list[str]:
@@ -212,14 +220,14 @@ async def ask_for_payment(run: RunState, case: dict, match: dict, first: dict) -
     record_step(run.key, case["case_id"], "NO_PAYMENT", "Could not find the payment yet", bank=case["victim_bank"],
                 reason=match["why"], evidence=match["refs"], ok=False,
                 shared_text="The sender's bank is looking for the payment.", unsure_about=[match["why"]])
+    # Who asks about somebody else's payment hears nothing about it, not even that it exists.
+    told = [] if first["claims_to_be_someone_else"] or match["stranger"] else None
     if first["intent"] not in ("REPORT_THEFT", "UNCLEAR"):
-        return await close_case(run, case["case_id"], "REJECTED", {"why": WHY_NOT.get(first["story_type"], match["why"])},
-                                [] if first["claims_to_be_someone_else"] else None)
+        return await close_case(run, case["case_id"], "REJECTED", {"why": WHY_NOT.get(first["story_type"], match["why"])}, told)
     asked = [await ask_caller(run, case["case_id"], info) for info in ("TRANSACTION_ID", "AMOUNT_AND_TIME")]
     if any([still_waiting(run, action) for action in asked]):
         return LOOK_AGAIN_MINUTES * seconds_per_minute(run.row())
-    return await close_case(run, case["case_id"], "REJECTED", {"why": match["why"]},
-                            [] if first["claims_to_be_someone_else"] else None)
+    return await close_case(run, case["case_id"], "REJECTED", {"why": match["why"]}, told)
 
 
 # --- Watching ---
@@ -262,7 +270,7 @@ def evidence_to_send(rule: RuleChoice, evidence: dict[str, str], tried: list[dic
 async def freeze(run: RunState, case: dict, choice: dict, account: dict, here: int, trace_ref: str) -> None:
     """Freeze what is stolen and still free on this account, under the rule of the bank that holds it."""
     case_id, account_id = case["case_id"], account["account_id"]
-    save_results(run, case_id)  # a result may have come in while we were tracing
+    await save_results(run, case_id)  # a result may have come in while we were tracing
     requests = [a for a in case_actions(run.key, case_id, "REQUEST_FREEZE") if ":renew " not in a["key"]]
     earlier = [a for a in requests if a["account_id"] == account_id]
     waiting = sum(a["amount"] for a in earlier if a["status"] in OPEN_STATUSES)
@@ -317,11 +325,13 @@ async def freeze(run: RunState, case: dict, choice: dict, account: dict, here: i
             await ask_caller(run, case_id, "POLICE_REPORT")
 
 
-async def confirm_temporary(run: RunState, case_id: str, certain: set[str]) -> None:
+async def confirm_temporary(run: RunState, case_id: str, certain: set[str], backed: set[str]) -> None:
     """Make temporary freezes permanent, as soon as we hold what the bank's rule asks for.
 
-    Only if our own decision on the account is FREEZE now, or a police report fits the records. Else the
-    freeze ends by itself: a bank may accept less, but a liar must not lock an honest account for good."""
+    Only if our own decision on the account is FREEZE now, or a police report fits the records and the account is
+    in `backed`: the bank's records show a warning sign on it. Anybody can make a PDF, and it only repeats what the
+    customer knows, so it can clear up the story but never stand alone. Else the freeze ends by itself: a bank may
+    accept less, but a liar must not lock an honest account for good."""
     for frozen in all_rows("SELECT * FROM freezes WHERE run_key = %s AND case_id = %s AND status = ANY(%s)"
                            " AND (kind = 'TEMPORARY' OR status = 'UNDER_REVIEW')", run.key, case_id, list(HOLDING)):
         last = one("SELECT transfer_ref FROM hops WHERE run_key = %s AND case_id = %s AND to_account = %s"
@@ -331,12 +341,14 @@ async def confirm_temporary(run: RunState, case_id: str, certain: set[str]) -> N
         evidence = evidence_for(run.key, case_id, frozen["account_id"], last["transfer_ref"])
         rule = choose_rule(run.cards(), run.documents, city_now(run.row()), frozen["bank"], "CONFIRM",
                            frozen["amount"], evidence, freeze_kind=frozen["kind"])
+        report, sure = "POLICE_REPORT" in evidence, frozen["account_id"] in certain
+        proven = sure or report and frozen["account_id"] in backed
         record_step(run.key, case_id, "RULE", f"Chose the rule to confirm {frozen['freeze_id']}", bank=frozen["bank"],
                     document_id=rule.basis, reason=rule.reason, shared_text=rule.reason, result=rule.shape,
                     evidence=list(evidence.values()), ok=rule.shape != "NOT_ALLOWED",
-                    unsure_about=["Only the caller's police report supports this, and we cannot check that it is genuine"]
-                    if "POLICE_REPORT" in evidence and frozen["account_id"] not in certain else [])
-        proven = frozen["account_id"] in certain or "POLICE_REPORT" in evidence
+                    unsure_about=["We cannot check that the caller's police report is genuine" + (
+                        "" if proven else ", and the bank's records do not support it, so we do not confirm this freeze")]
+                    if report and not sure else [])
         if not proven or "POLICE_REPORT" in rule.missing_evidence:
             await ask_caller(run, case_id, "POLICE_REPORT")
         if not proven:

@@ -8,8 +8,8 @@ Each main choice, the research behind it, and how we tested it. Mobin found the 
 
 | Our choice | What the research says | How we use it | Our test |
 | --- | --- | --- | --- |
-| The AI reads and writes. Only code can move or freeze money | After an AI reads untrusted text, it must be "impossible for that input to trigger any consequential actions" [1] | The AI fills a strict form. Code checks every id and amount against the records, then decides | 10 hard messages with hidden orders and lies in English, Banglish and Bangla, run 3 times: 30 of 30 correct |
-| Test attacks in Bangla and Banglish too | Hidden orders worked in 45.4% of English tests and 7.9% of Bangla-form tests [2] | The same protection for every language | In the same 30 |
+| The AI reads and writes. Only code can move or freeze money | After an AI reads untrusted text, it must be "impossible for that input to trigger any consequential actions" [1] | The AI fills a strict form. Code checks every id and amount against the records, then decides | 12 hard messages with hidden orders and lies in English, Banglish and Bangla (`python -m tests.hard_ai`, needs the AI settings). We saved no output, so we give no score here |
+| Test attacks in Bangla and Banglish too | Hidden orders worked in 45.4% of English tests and 7.9% of Bangla-form tests [2] | The same protection for every language | In the same 12 |
 | Act in minutes | In mule accounts at one UK bank, 28% of the money left within 15 minutes and 25% more within an hour [3] | First freeze request 0.5 to 1.9 city minutes after the message, when the bank needs no statement | 3 live cases, [speed.md](speed.md) |
 | Money sent on is a warning sign, even after 30 minutes | Same study [3] | +25 within 10 minutes, +15 within an hour | Automatic test |
 | An old account is not a safe account | About 60% of known mule accounts were older than one year [3] | No age bonus for an account that passes stolen money on | Automatic test |

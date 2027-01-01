@@ -19,6 +19,9 @@ from app.ai import checks, client
 from app.ai.shapes import Answer, DocumentRules, FileRead, MessageRead, Review, Texts
 
 MAX_FILE_PAGES = 5  # customer files are short, and each page takes seconds
+MAX_TEXT_PAGES = 50              # the longest document in the library has under 10
+MAX_PAGE_PIXELS = 4_000_000      # of the picture we make. A4 at 150 dpi has 2.2 million
+MAX_SCAN_PIXELS = 50_000_000     # of a picture inside the file. A4 scanned at 600 dpi has 35 million
 
 
 @dataclass
@@ -33,20 +36,29 @@ def pdf_text(pdf: bytes) -> str:
     """The text layer of a PDF. A scan or a broken file gives an empty string."""
     try:
         with pymupdf.open(stream=pdf, filetype="pdf") as document:
-            return "\n".join(str(page.get_text()) for page in document).strip()
-    except (RuntimeError, ValueError):
+            pages = range(min(document.page_count, MAX_TEXT_PAGES))
+            return "\n".join(str(document[i].get_text()) for i in pages).strip()
+    except Exception:  # the PDF library has many kinds of errors, and a customer's file must never stop a case
         return ""
 
 
 def pdf_images(pdf: bytes, max_pages: int) -> tuple[list[bytes], int]:
-    """(the first pages as PNG pictures, how many pages there are). A broken file gives ([], 0)."""
+    """(the first pages as PNG pictures, how many pages there are). A broken or huge file gives ([], 0)."""
     try:
         with pymupdf.open(stream=pdf, filetype="pdf") as document:
             count = document.page_count
-            pages = [document[i].get_pixmap(dpi=150).tobytes("png") for i in range(min(count, max_pages))]
-            return pages, count
-    except (RuntimeError, ValueError):
+            return [page_picture(document[i]) for i in range(min(count, max_pages))], count
+    except Exception:  # see pdf_text()
         return [], 0
+
+
+def page_picture(page: pymupdf.Page) -> bytes:
+    """One page as PNG at 150 dpi, or less for a very large page. A file of a few kB can hold a picture that
+    needs gigabytes of memory, so we look at its size before we open it."""
+    if any(width * height > MAX_SCAN_PIXELS for _, _, width, height, *_ in page.get_images(full=True)):
+        raise ValueError("A picture in the file is too large")
+    zoom = min(150 / 72, (MAX_PAGE_PIXELS / (page.rect.width * page.rect.height)) ** 0.5)
+    return page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom)).tobytes("png")
 
 
 async def read_message(text: str, transfer_ref: str | None = None, own_accounts: list[str] | None = None) -> StepResult[MessageRead]:
@@ -66,8 +78,8 @@ async def read_file(file_id: str, pdf: bytes) -> StepResult[FileRead]:
     The file is only a claim. Use checks.file_problems before it counts as evidence.
     """
     images, page_count = pdf_images(pdf, MAX_FILE_PAGES)
-    if not images:
-        return StepResult(_unread_file(pdf, "The file could not be opened"), [], ["The file could not be opened"], True)
+    if not images:  # not a fallback: the AI cannot open it later either, so nobody has to try again
+        return StepResult(_unread_file(pdf, "The file could not be opened"), [], ["The file could not be opened"])
     call = await client.call_model("read_file", {"file_id": file_id}, FileRead, client.CHEAP_MODEL, images=images)
     if call.data is None:
         problem = "The AI could not read this file"
@@ -176,14 +188,15 @@ async def review_case(facts: dict) -> StepResult[Review | None]:
 
 
 async def read_document(document: dict, known_document_ids: list[str], pdf: bytes | None = None) -> StepResult[DocumentRules | None]:
-    """One bank document -> DocumentRules. Only rules that pass every check are kept.
+    """One bank document -> DocumentRules. A rule that fails a check stays in the list, but allows nothing: so we know
+    that the document has its own rule for this action, and the old one must not go on in its place.
 
     `document` is the city's own object (id, issuer, title, effective, replaces, body). Give `pdf` when body is null.
     This may take 60 seconds per try, not 20: documents are long, and it normally runs before a run starts.
     """
     source_text = document.get("body") or (pdf_text(pdf) if pdf else "")
     images = []
-    if pdf and not source_text:  # a scan: send pictures. A person must then check the rule by eye
+    if pdf and not source_text:  # a scan: send pictures. Without text we cannot check the rule, so it will allow nothing
         images, _ = pdf_images(pdf, max_pages=20)
     if not source_text and not images:
         return StepResult(None, [], [f"{document['id']} has no text and no pages"], True)
@@ -201,9 +214,10 @@ async def read_document(document: dict, known_document_ids: list[str], pdf: byte
         # The city's own details win over what the AI copied.
         rule.source_id, rule.issuer = document["id"], document["issuer"]
         rule.effective = document.get("effective") or rule.effective
-        found = checks.rule_problems(rule, source_text, known_document_ids)
+        found = checks.rule_problems(rule, source_text, known_document_ids, document.get("replaces"))
         if found:
             problems += [f"{document['id']} section {rule.section}: {p}" for p in found]
-        else:
-            good.append(rule)
+            rule = rule.model_copy(update={"effect": "INFORMS", "bands": [], "replaces": [], "valid_until": None, "channel": None,
+                                           "conditions": [f"{checks.NOT_USED} {'; '.join(found)}"]})
+        good.append(rule)
     return StepResult(DocumentRules(rules=good), [call.usage], problems)

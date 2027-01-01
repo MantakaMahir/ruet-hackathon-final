@@ -15,8 +15,12 @@ def save_usage(run_key: str, usage: list[dict], case_id: str | None = None, mess
                 "INSERT INTO llm_calls (run_key, case_id, message_id, purpose, model, tokens_in, tokens_out,"
                 " cost_usd, ms, ok) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
                 [run_key, case_id, message_id, call["purpose"], call["model"], call["tokens_in"],
-                 call["tokens_out"], call["cost_usd"] or 0, call["ms"], call["ok"]],
+                 call["tokens_out"], call["cost_usd"], call["ms"], call["ok"]],
             )
+
+
+def doubt_at(bank: str | None) -> str:
+    return f"A check at {bank} left a doubt. The details stay with that bank"
 
 
 def record_step(run_key: str, case_id: str, type: str, title: str, *, reason: str = "", shared_text: str = "",
@@ -48,6 +52,8 @@ def record_step(run_key: str, case_id: str, type: str, title: str, *, reason: st
              result, ok, as_json(about) if about else None],
         )
         if unsure_about:
-            conn.execute("UPDATE cases SET unsure = true, unsure_reason = coalesce(unsure_reason, %s)"
-                         " WHERE run_key = %s AND case_id = %s", ["; ".join(unsure_about), run_key, case_id])
+            # The victim's bank reads this, so a doubt from another bank's records is named without its details.
+            conn.execute("UPDATE cases SET unsure = true, unsure_reason = coalesce(unsure_reason,"
+                         " CASE WHEN victim_bank <> %s THEN %s ELSE %s END) WHERE run_key = %s AND case_id = %s",
+                         [bank, doubt_at(bank), "; ".join(unsure_about), run_key, case_id])
     log.info("case=%s step=%s ok=%s", case_id, type, ok)

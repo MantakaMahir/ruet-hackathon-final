@@ -96,6 +96,9 @@ def test_a_regular_salary_is_released_once_with_the_evidence_the_bank_wants(ask)
     outcome, releases = ask("03")
     assert outcome == "RELEASED"
     assert [(r["freeze_id"], r["evidence"]) for r in releases] == [("FZ-T0301", ["OH-9301", "TX-T0301"])]
+    reason = the_row("SELECT reason FROM steps WHERE run_key = %s AND type = 'SOURCE'", KEY)["reason"]
+    assert "Freeze FZ-T0301 holds" in reason and "came with TX-T0301 from" in reason
+    assert not the_row("SELECT unsure FROM cases WHERE run_key = %s", KEY)["unsure"]  # the known sender is the proof
 
 
 def test_a_story_without_bank_records_is_refused(ask):

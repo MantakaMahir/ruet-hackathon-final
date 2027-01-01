@@ -229,6 +229,7 @@ def score_account(facts):
     innocent (dict)             the result of innocent_check()
     correction (dict)           a bank officer's correction that fits, from corrections.find_correction(), or None
     limited_view (bool)         the bank is not connected, so some records are hidden
+    bank (str)                  the account's bank, to name it in "unsure_about"
     unsure_about (list)         sentences to show on the case page
     """
     innocent = facts.get("innocent") or {}
@@ -254,13 +255,13 @@ def score_account(facts):
         (facts.get("small_share"), SMALL_SHARE, "The stolen part is small next to its normal flow"),
     ])
     caps = [(INNOCENT_CAP, innocent["explanation"])] if innocent.get("proven") else []
-    if not set(warning_signs(facts)) - {"sim_changed"}:  # city notice CN-02: a SIM change alone is no sign of fraud
+    if not has_sign(facts):
         caps.append((NO_SIGN_CAP, "The bank's records show no warning sign on this account"))
-    if officer_says == "HONEST" and facts["correction"]["same_account"]:
+    if correction_caps(facts):
         caps.append((CORRECTION_CAP, "A bank officer said that this account is honest"))
     unsure = list(facts.get("unsure_about") or []) + list(innocent.get("unsure_about") or [])
     if facts.get("limited_view"):
-        unsure.insert(0, "This bank is not connected, so owner, balance and notes are hidden")
+        unsure.insert(0, f"{facts.get('bank') or 'This bank'} is not connected, so owner, balance and notes are hidden")
     return _score(points, caps, unsure)
 
 
@@ -275,13 +276,24 @@ def warning_signs(facts):
     return [sign for sign in ("sent_on_fast", "sent_on_in_an_hour", *RECORD_SIGNS) if facts.get(sign)]
 
 
+def has_sign(facts):
+    """Do the records show a warning sign? City notice CN-02: a SIM change alone is no sign of fraud."""
+    return bool(set(warning_signs(facts)) - {"sim_changed"})
+
+
 def correction_counts(facts):
-    """Does the officer's correction change the score? Only as far as the bank's records allow:
-    "honest" never covers stronger signs, and "should have been frozen" never counts without a sign."""
-    signs = set(warning_signs(facts))
-    if not facts.get("correction"):
+    """Does the officer's correction change the score? Only as far as the bank's records allow: "honest" never covers a
+    stronger sign that the officer had not seen, and "should have been frozen" never counts without a sign."""
+    signs, correction = set(warning_signs(facts)), facts.get("correction")
+    if not correction:
         return False
-    return signs <= set(UNLUCKY_SIGNS) if facts["correction"]["verdict"] == "HONEST" else bool(signs)
+    return signs <= {*UNLUCKY_SIGNS, *correction["signs"]} if correction["verdict"] == "HONEST" else bool(signs)
+
+
+def correction_caps(facts):
+    """Does "honest" also rule out a permanent freeze? Only on the judged account itself, and only without a stronger sign."""
+    return bool(correction_counts(facts) and facts["correction"]["verdict"] == "HONEST"
+                and facts["correction"]["same_account"] and set(warning_signs(facts)) <= set(UNLUCKY_SIGNS))
 
 
 def has_strong_sign(facts):
@@ -358,7 +370,7 @@ def innocent_check(account, transfers):
             biggest["amount"] <= UNUSUAL_TIMES * max(t["amount"] for t in regular)
         return _innocent(False, "Regular earlier payments from the same sender, such as salary, family or rent"
                          if usual else "Perhaps family, rent, a loan or salary", _refs(regular or [biggest]),
-                         ["This sender has dealt with this account before"], regular_sender=usual)
+                         ["The sender and this account have dealt with each other before, so this may be a private matter"], regular_sender=usual)
     unchecked = [t for t in paid_out if not t["to_account"]
                  or (_has_word(t["memo"], FEE_WORDS) and not t.get("to_type"))]
     if unchecked:

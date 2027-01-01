@@ -36,3 +36,20 @@ def test_a_busy_model_is_not_waited_for(monkeypatch):
     assert asked == [client.CHEAP_MODEL, client.STRONG_MODEL]
     assert result.data == Word(word="ok") and result.error == ""
     assert (result.usage["model"], result.usage["tokens_in"]) == (client.STRONG_MODEL, 7)
+
+
+def test_a_hanging_ai_stops_when_the_case_must_go_on(monkeypatch):
+    async def hang(_request):
+        await asyncio.sleep(30)
+
+    async def ask():
+        client.answer_by.set(asyncio.get_running_loop().time() + 0.2)
+        return await client.call_model("write_texts", {}, Word, client.CHEAP_MODEL)
+
+    monkeypatch.setattr(client, "_client", openai.AsyncOpenAI(
+        base_url="http://test", api_key="test", max_retries=0,
+        http_client=openai.DefaultAsyncHttpxClient(transport=httpx2.MockTransport(hang))))
+    started = time.monotonic()
+    result = asyncio.run(ask())
+    assert time.monotonic() - started < 5
+    assert result.data is None and result.error == "NoTimeLeft"

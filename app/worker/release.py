@@ -4,6 +4,7 @@ A release request never starts a freeze. advance() runs again after every event 
 """
 import asyncio
 import re
+from collections import Counter
 from datetime import datetime, timedelta
 
 from app.ai import checks
@@ -11,7 +12,7 @@ from app.city.client import CityError
 from app.fraud.decide import decide_release
 from app.fraud.facts import add_receiver_details
 from app.fraud.rules import choose_rule
-from app.fraud.score import TONIGHT_HOURS, has_strong_sign, innocent_check
+from app.fraud.score import REGULAR_PAYMENTS, TONIGHT_HOURS, has_strong_sign, innocent_check
 from app.fraud.trace import CASH
 from app.worker.actions import ask_city, case_actions
 from app.worker.caller import answer, ask_caller, claim_and_story, compare_files, read_answers, still_waiting
@@ -32,7 +33,7 @@ async def advance(run: RunState, case: dict) -> float | None:
     case_id = case["case_id"]
     message = the_row("SELECT * FROM messages WHERE run_key = %s AND case_id = %s ORDER BY at, message_id LIMIT 1",
                   run.key, case_id)["read_result"]
-    save_results(run, case_id)
+    await save_results(run, case_id)
     for sent in case_actions(run.key, case_id, "RELEASE_FREEZE"):  # already decided: only the answer is missing
         return await finish(run, case_id, sent)
     named = message["read"]["claims"]["account_ids"]
@@ -41,7 +42,7 @@ async def advance(run: RunState, case: dict) -> float | None:
         try:
             found.append(await look_up(run, account_id))
         except CityError as problem:
-            if problem.code != "ACCOUNT_NOT_FOUND":
+            if problem.status != 404:
                 raise
     # No named account exists, so it may be a typing mistake: look at the caller's own accounts.
     found = found or [await look_up(run, account_id) for account_id in message["accounts"]]
@@ -78,7 +79,8 @@ async def advance(run: RunState, case: dict) -> float | None:
     source = await check_source(run, account, rows, freeze, claim)
     compare_files(run.key, case_id, [source["payment"]] if source["payment"] else [])
     record_step(run.key, case_id, "SOURCE", "The source of the money is proven" if source["proven"] else
-                "The source of the money is not proven", bank=account["bank"], reason=source["why"],
+                "The source of the money is not proven", bank=account["bank"],
+                reason=f"{source['why']} {where_from(account['account_id'], rows, freeze, source['payment'])}",
                 shared_text="The source of the frozen money was checked.", evidence=source["evidence"],
                 unsure_about=source["unsure_about"], ok=source["proven"])
 
@@ -136,6 +138,19 @@ def check_identity(run: RunState, account: dict, rows: list[dict], code: dict | 
     return True, "The caller gave the right code and described the recent activity correctly."
 
 
+def where_from(mine: str, rows: list[dict], freeze: dict, payment: dict | None) -> str:
+    """What the officer needs to check our answer: the freeze, who sent this money, and who paid regularly before.
+    Only for the step. The customer's own text does not get another person's account."""
+    words = f"Freeze {freeze['freeze_id']} holds {freeze['amount']:,} Tk."
+    if not payment:
+        return words
+    before = Counter(row["from_account"] for row in rows if row["to_account"] == mine and row["from_account"]
+                     and row["at"] < payment["at"] - timedelta(hours=TONIGHT_HOURS))
+    regular = [sender for sender, times in before.most_common(3) if times >= REGULAR_PAYMENTS]
+    return (f"{words} The money came with {payment['ref']} from {payment['from_account'] or 'an account that its bank hides'}."
+            + (f" Regular payments before came from {', '.join(regular)}." if regular else " Nobody paid this account regularly before."))
+
+
 async def check_source(run: RunState, account: dict, rows: list[dict], freeze: dict, claim: dict) -> dict:
     """Do the bank's records prove that the frozen money is honest? The caller's words alone never do."""
     mine = account["account_id"]
@@ -175,5 +190,5 @@ async def check_source(run: RunState, account: dict, rows: list[dict], freeze: d
         why = "The bank's records do not show where this money came from. The sender has no regular payments to this" \
               " account that fit it, and it is no known shop or school fee."
         unsure = unsure + ["The owner may be honest. Only papers that we cannot check could prove this payment"]
-    return {**result, "proven": proven, "why": why, "unsure_about": unsure,
+    return {**result, "proven": proven, "why": why, "unsure_about": [] if proven else unsure,  # known sender = the proof
             "evidence": list(dict.fromkeys(result["evidence"] + innocent["evidence"]))}

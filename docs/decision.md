@@ -33,6 +33,7 @@ Code answers two questions, each from 0 to 100. **Confidence = the lower of the 
 
 1. One or more transfers must exist in the bank records, with a total within 10% of the claim (A). Use the record amounts, not the claimed one. Search the free transfer lists before asking the caller, because asking takes 5 city minutes. If nothing matches, no freeze.
 2. Identity, as city notice CN-02 asks. **Anyone may report a theft**, so a freeze needs only a light check: gate 1 plus the points below. Releasing money or sharing account details needs a full check: the caller owns the account, or gives the right one-time code **and** describes its recent activity. If the SIM changed in the last 72 hours, the code proves nothing. A caller who is not the owner is told only that the report arrived and what to do next [M9].
+   - **A payment from somebody else's account (added 1 Jan, 11:00):** the number of a transfer alone is not enough, or anybody could get a stranger's receiver frozen. The caller must say that they report for somebody else, and must know the amount, the account or the owner's name. If not, we ask first and freeze nothing. Such a case is marked unsure.
 
 | Was this money stolen? (A) | | Is this account part of it? (A) | |
 | --- | --- | --- | --- |
@@ -62,7 +63,7 @@ Code answers two questions, each from 0 to 100. **Confidence = the lower of the 
 
 **Also changed:** money sent on within an hour gives +15 (within 10 minutes stays +25), and an account that sends stolen money on gets no -30 for a long history. Reasons: [evidence.md](evidence.md).
 
-**Tracing.** Each account has a stolen part and an honest part, kept **once per account for the whole run**, shared by all cases. Each stolen Taka is counted once and remembers its case. Among stolen money, the oldest leaves first. Only transfers after the theft count. When money leaves, the stolen part leaves first. So the honest balance stays untouched, and the stolen total never grows. We rejected sharing by percentage, because it marks a little of everyone's money as stolen. Follow up to 5 hops (A), and watch accounts that still hold stolen money. Banks that are not connected show less, so the trail there is marked unsure.
+**Tracing.** Each account has a stolen part and an honest part, kept **once per account for the whole run**, shared by all cases. Each stolen Taka is counted once and remembers its case. Among stolen money, the oldest leaves first. Only transfers after the theft count. When money leaves, the stolen part leaves first. So the honest balance stays untouched, and the stolen total never grows. Once our freeze holds the stolen part, what the account spends is its own money: it is no hop, and no warning sign. We rejected sharing by percentage, because it marks a little of everyone's money as stolen. Follow up to 5 hops (A), and watch accounts that still hold stolen money. Banks that are not connected show less, so the trail there is marked unsure.
 
 **How much to freeze.** The smallest of: stolen part there now, free balance if visible, and the bank rule's limit. Look up again just before freezing. All freezes together never exceed the stolen amount, in a case or across cases.
 
@@ -81,6 +82,8 @@ Code answers two questions, each from 0 to 100. **Confidence = the lower of the 
 - The code asks the rule card whether a temporary freeze exists. It never checks the bank's name.
 - An honest shop's money is not frozen, even if the buyer paid with stolen money (CN-03).
 - If a temporary freeze never reaches 65, let it end and close the case as unsure. No case waits for a person [X1].
+- **One exception to the 65 bar.** Neon Bank's own rule (NB-C14) makes a temporary freeze permanent on a police report whose amount and transfer fit the bank's records. We follow it from a score of 50, because the freeze could only start there. A false police report is possible, so the step is marked unsure and says that we cannot check if the report is genuine.
+- **A police report alone is not enough for that exception.** NB-C14 says that confirming needs the report, not that the report is enough. Anybody can make a PDF, and it only repeats what its sender knows. So the bank's records must also show a warning sign on the account (not only a SIM change), and no cap may hold its score down. Without that, the temporary freeze ends by itself.
 - **Release requests do not use the theft score.** Release only after the full identity check, the evidence the bank's rule asks for, and records that prove where the money came from. Otherwise close as `RELEASE_REFUSED` and say what is missing. This is the same for money from a theft report of tonight, but then a strong sign on the account (money sent on, emptied, many strangers, another confirmed case) also stops the release. A first payment from a stranger can never be proven by records, so that freeze stays and is marked unsure.
 - The same points apply to everyone. No account, name or test problem is in the code [X5].
 
@@ -88,14 +91,15 @@ Code answers two questions, each from 0 to 100. **Confidence = the lower of the 
 
 | | "This account is honest" | "This account should have been frozen" |
 | --- | --- | --- |
-| Effect on the same account | -15, and 64 at most, so no permanent freeze | +15, as one more warning sign |
+| Effect on the same account | -15. Also 64 at most, so no permanent freeze, if it shows no stronger sign | +15, as one more warning sign |
 | Effect on an account like it | -15. One view of one account must not stop every later freeze | +15 |
-| Does not count when | The account sent the money on, was emptied, deals with many strangers, or has another victim or confirmed case | The records show no warning sign. It never replaces the theft score |
+| Does not count when | The account shows a stronger sign that the officer had not seen: it sent the money on, was emptied, deals with many strangers, or has another victim or confirmed case | The records show no warning sign. It never replaces the theft score |
 | Fits an account like it | Every sign it shows from one unlucky payment was there before | It shows at least the same signs |
 
 - **"Like it"** also means the same bank and the same place on the path: first receiver, or later.
 - **Runs:** the correction of one *account* holds only in its own run, because in another run the id can belong to somebody else. The correction of a *pattern of signs* holds in every run: it is a lesson about our rule, not about a person. So the same problem in a new run uses it.
-- **One officer cannot protect thieves for good.** If "honest" held us back and the same account then shows stronger signs, the correction goes out of use by itself.
+- **One officer cannot protect thieves for good.** If "honest" counted for an account and that account then shows a stronger sign that the officer had not seen, the correction goes out of use by itself. And 15 points do not save a clear thief: an account that sent the money on within minutes and was emptied stays frozen.
+- **The corrected case itself** shows the objection as an unsure point, and so does its report if it is still open. It says only that an officer objects to this account.
 - The officer's own words stay with that bank. They are not in the steps, so the report and the AI never get them.
 
 ## 3. LLM or code
@@ -127,7 +131,7 @@ Code answers two questions, each from 0 to 100. **Confidence = the lower of the 
 
 ## 5. What each bank sees
 
-A bank sees a case only if its customer is the victim, or its account is on the money's path.
+A bank sees a case only if its customer is the victim, or its account is on the money's path. If a later look shows that the money never went to a bank, that bank loses the case again, unless we asked it for a freeze.
 
 | | Own customer | Other bank's side |
 | --- | --- | --- |
@@ -141,6 +145,7 @@ A bank sees a case only if its customer is the victim, or its account is on the 
 1. **Before any run:** read the whole library once. Save one rule card per document: id, issuer, dates, what it replaces, what it allows, evidence needed, limits, approval needed, and the exact source sentence. A teammate checks every freeze card by eye.
 2. **Choosing:** code keeps cards from the right bank that are valid at city time, not replaced, and about this action. If two remain, the newest wins and the case says so. If none remain, no freeze.
 3. **Rule change in a run:** read the new document at once and save it for that run only. Then recheck every open freeze made under the old rule, and confirm again if needed [M7].
+   - Code checks each new card against the document itself: the kind of document, every amount, the length of a freeze, the channel and its hours, and every document it names [M7]. Nobody checks by eye during a run [X1]. A card that fails allows nothing, and the old rule does not go on in its place, so we do not freeze under it.
 4. **API disagrees:** believe the API. Read the rejection reason, fix the request, and retry once [M8].
 5. **Bank notices** are in a separate table that the freeze code never reads [X2]. They are read fresh for each answer [U8].
 

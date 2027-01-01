@@ -24,7 +24,9 @@ async def read_file(run: RunState, file_id: str) -> bool:
         raise
     except CityError as problem:
         log.warning("file=%s not downloaded: %s", file_id, problem)
-        return False
+        if problem.code not in ("TOO_BIG", "BAD_FILE_URL"):
+            return False
+        pdf = b""  # it will never work, so it counts as a file that nobody can read
     step = await ai.read_file(file_id, pdf)
     save_usage(run.key, step.usage, row["case_id"], row["message_id"])
     if "read" in before and step.used_fallback:

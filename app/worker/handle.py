@@ -8,6 +8,7 @@ from itertools import groupby
 from psycopg import OperationalError
 
 from app.db.connection import Connection
+from app.private_logs import mask
 from app.worker.database import all_rows, as_json, db
 from app.worker.jobs import add_job, wake_case
 
@@ -78,7 +79,7 @@ def message(conn: Connection, run_key: str, data: dict, _event: dict) -> None:
     conn.execute(
         "INSERT INTO messages (run_key, message_id, at, bank, customer_id, text, transfer_ref)"
         " VALUES (%s, %s, %s, %s, %s, %s, %s) ON CONFLICT DO NOTHING",
-        [run_key, data["id"], data["at"], data["bank"], data["customer"]["id"], data["text"], data["transfer_ref"]])
+        [run_key, data["id"], data["at"], data["bank"], data["customer"]["id"], mask(data["text"]), data["transfer_ref"]])
     add_job(conn, run_key, "READ_MESSAGE", name=f"message:{data['id']}", message_id=data["id"],
             payload={"accounts": data["customer"]["accounts"], "attachments": data["attachments"]})
 
@@ -105,12 +106,14 @@ def caller_update(conn: Connection, run_key: str, data: dict, _event: dict) -> N
 
 
 def save_statement(conn: Connection, run_key: str, case_id: str | None, data: dict) -> None:
-    """A caller's answer and its files. A file counts as evidence only after we compare it with the records."""
+    """A caller's answer and its files. A file counts as evidence only after we compare it with the records.
+
+    Phone numbers stay in the raw event only (docs/CONTRACT.md), so officers and the AI never get them."""
     conn.execute(
         "INSERT INTO evidence (run_key, evidence_id, kind, case_id, message_id, read_result, at)"
         " VALUES (%s, %s, 'STATEMENT', %s, %s, %s, %s) ON CONFLICT DO NOTHING",
         [run_key, data["evidence_id"], case_id, data.get("message_id"),
-         as_json({"info": data.get("info"), "text": data.get("text")}), data.get("at")])
+         as_json({"info": data.get("info"), "text": mask(data.get("text") or "") or None}), data.get("at")])
     for file in data.get("attachments") or []:
         conn.execute(
             "INSERT INTO evidence (run_key, evidence_id, kind, case_id, message_id, read_result, at)"

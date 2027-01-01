@@ -375,7 +375,7 @@ These are bare minimums. Add a margin for our own thinking time.
 | 8 | Can another open case confirm a freeze made in a closed case? | Whether closing early is safe |
 | 9 | Can we close with actions still pending? Do their results still arrive? | Close order |
 | 10 | Does `message_to_caller` reach every caller in the case, or only the first? | Group cases |
-| 11 | Does reply work on a message that is in a case, or twice on one message? | Updates and repeats |
+| 11 | Does reply work on a message that is in a case, or twice on one message? **Answered: yes, both are accepted** | Updates and repeats |
 | 12 | Are open cases at run end counted or closed for us? | End-of-run sweep |
 | 13 | HTTP status of `SLOW_DOWN` and the other general errors. Is there a `Retry-After`? | Branch on `error` until known |
 | 14 | Does `n` start at 1 without gaps? Does one unanswered event hold back later ones? For how long are events resent? | Gap check |
