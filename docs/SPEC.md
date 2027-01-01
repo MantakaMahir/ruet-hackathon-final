@@ -89,7 +89,7 @@ Prepare closing texts by 6, with a template if the AI is slow. Keep cases that h
 
 Customer pages, email or SMS checks, payments, a mobile app, a separate React app, model training, returning money to victims, and an approve-freeze button.
 
-Later, only if the core works: O4, O1, O2, then the strong-model review. Officer corrections (O3) are dropped.
+All four optional tasks and the strong-model review were built on 1 January, after the core worked.
 
 ## 9. Numbers we will measure
 

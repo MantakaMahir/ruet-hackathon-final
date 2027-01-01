@@ -30,7 +30,7 @@ Nothing else is needed. After a start, the worker continues its unfinished work 
 | --- | --- | --- |
 | Linked cases | Built. Not yet seen with real cases | Open a case whose money reached the same account as another victim's. "Linked cases" names the other one |
 | Money map | Built | Open a theft case and click **Money path**: each move, bank by bank. **Freezes**, next to it, shows what was frozen |
-| Officer corrections | Not built. Do not claim it | - |
+| Officer corrections | Built. Only decisions made after 10:50 on 1 January have the form | As an officer of the bank that holds the account, open a case, go to a "Freeze" step and click **Is this decision wrong?** Choose, write why, save. Play the same problem again: the new decision shows who corrected it, when and why, and its points change by 15 |
 | Private logs | Not proven yet | Search the logs of both services for the victim's phone number: `sudo journalctl -u golden-hour-web -u golden-hour-worker \| grep "<number>"`. It should find nothing |
 
 Private logs: a search at 9:47 found no phone number in 584 log lines. But no event had contained one yet, so search again after a run that has phone numbers.
