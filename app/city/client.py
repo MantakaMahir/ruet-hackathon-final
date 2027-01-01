@@ -20,8 +20,8 @@ import httpx
 
 log = logging.getLogger("city")
 
-REQUESTS_PER_WINDOW = 9   # the city allows 10 a second for each run
-WINDOW_S = 1.05
+REQUESTS_PER_WINDOW = 8   # the city allows 10 a second for each run. 9 was sometimes too fast
+WINDOW_S = 1.1
 TRIES = 4                 # for lookups and for SLOW_DOWN
 
 

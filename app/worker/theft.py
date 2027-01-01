@@ -14,9 +14,9 @@ from app.worker.actions import OPEN_STATUSES, ask_city, case_actions
 from app.worker.clock import city_now, minutes_left, seconds_per_minute
 from app.worker.closing import close_case, prepare_texts
 from app.worker.database import all_rows, as_json, db, one, run_sql
+from app.worker.files import read_file
 from app.worker.handle import save_statement
 from app.worker.money import find_payment, follow_money
-from app.worker.files import read_file
 from app.worker.records import record_step, save_usage
 from app.worker.run_state import RunState
 

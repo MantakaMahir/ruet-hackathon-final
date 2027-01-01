@@ -103,7 +103,7 @@ def test_rate_stays_under_10_a_second():
         await asyncio.gather(*[city.get("R-1", "") for _ in range(20)])
 
     asyncio.run(many())
-    assert all(later - first > 1 for first, later in zip(times, times[9:]))
+    assert all(later - first > 1 for first, later in zip(times, times[8:]))
 
 
 # --- The clock ---

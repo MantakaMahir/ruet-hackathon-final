@@ -43,6 +43,9 @@ async def read_new_message(run: RunState, job: dict) -> None:
                    run.key, message_id)["p"]
     await cases.place_message(run, message, read, [p for p in problems if p not in read.unsure_about],
                               job["payload"]["accounts"])
+    if not message["reply_status"]:  # the case may stay open for an hour, so tell the caller we have it
+        text = checks.fixed_reply(read.language, {}, not read.claims_to_be_someone_else, message["text"])
+        await send_reply(run, message_id, text, "First answer. The result follows when the case closes", [])
 
 
 async def read_text(run: RunState, message: dict, accounts: list[str]) -> MessageRead:
