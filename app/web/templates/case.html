@@ -53,7 +53,7 @@
 </section>
 
 <nav class="jump" aria-label="On this page">
-  <a href="#steps-title">Steps</a><a href="#path-title">Money path</a><a href="#freezes-title">Freezes</a>{% if case.your_role != 'ON_PATH' %}<a href="#messages-title">Customer</a>{% endif %}
+  <a href="#{{ 'map' if case.money_map else 'path' }}-title">Money path</a><a href="#steps-title">Steps</a><a href="#freezes-title">Freezes</a>{% if case.your_role != 'ON_PATH' %}<a href="#messages-title">Customer</a>{% endif %}
 </nav>
 
 {% if case.money_map %}
