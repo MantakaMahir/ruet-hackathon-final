@@ -6,3 +6,25 @@
 09:47 | REQUEST | Mantaka: look up the customer's account and named transfer while the AI reads the message | docs/speed.md, improvement 2. In app/worker/messages.py | up to 2 seconds faster, low risk
 09:47 | REQUEST | Mantaka: ask for the statement before the AI read, if the message names a transfer | docs/speed.md, improvement 1 | about 3.5 seconds faster for banks that need it, but opens a case for some questions
 09:47 | REQUEST | Mantaka: shorten app/ai/instructions/read_message.md | docs/speed.md, improvement 3 | gain not measured, run the 12 sample cases first
+09:47 | READY | STEP 4: six backend answers, below | read them, then open each file | bank without an answer, a long stop and AI down were read in the code, not seen live
+09:47 | REQUEST | Mantaka: when working out free money on an account, also subtract other cases' waiting freeze requests | freeze() in app/worker/theft.py | found by reading, not seen live
+
+## Backend: 6 questions a judge may ask
+
+**1. What happens when the same event arrives twice?**
+It is saved once. The run and the event number `n` are unique together, so the second copy is ignored, and the city still gets `200`. Open `app/worker/inbox.py`, `save_event`. Tested by `test_same_event_twice_is_saved_once`.
+
+**2. What happens when a bank does not answer a freeze?**
+It may have worked, so we do not simply send it again. We mark it `UNKNOWN` and count its money as frozen. Then we look in the city's case file, and after that in the bank's list of requests. Only if it is in neither do we send it again, with the same key. If the bank says it is down (`503`), the request did not happen, so we send it again after 3 seconds. Open `app/worker/actions.py`, `find_out`. Not seen on a live run yet.
+
+**3. What happens when the backend stops in the middle of a run?**
+Everything is in the database. At start, unfinished jobs run again, half-sent requests become `UNKNOWN`, and we ask the city for its full event list and save what we missed. Open `app/worker/main.py`, `work`, and `app/worker/runs.py`, `catch_up`. Seen live: a deploy restarted us during R-4 and R-5, and no event was lost. A stop of several minutes is not tested.
+
+**4. How do we keep two runs with the same id apart?**
+Each run gets our own id, `run_key`. If a bank joins `R-1` with a new token, it is a new run, and the old one is ended. Open `app/worker/inbox.py`, `find_run`. **Gap:** only `BANK_JOINED` events carry a token. Any other event goes to the newest run with that id, so an event that arrives before the new run's first `BANK_JOINED` would go to the old run.
+
+**5. How do we stop two cases from freezing the same money?**
+Two messages about one transfer join one case, because a transfer can belong to only one case. We follow all thefts of a run together, so each stolen Taka belongs to one case. A case never freezes more than was stolen from it, or more than is free on the account. Open `app/worker/cases.py`, `case_keys`, `app/worker/money.py`, `follow_money`, and `app/fraud/decide.py`, `cap_to_case_total`. **Gap:** when we work out what is free on an account, we do not subtract another case's request that is still waiting. The bank should then refuse with `INSUFFICIENT_BALANCE`.
+
+**6. What happens when the AI is down?**
+Each AI step gets 20 seconds and one retry. Then code finds the ids and amounts itself and uses fixed texts, so the case goes on. Because nobody understood the story, the score cannot pass 64, so there is no permanent freeze, only a temporary one where the bank allows it. Open `app/ai/steps.py`, `read_message`, and `app/fraud/score.py`, `UNKNOWN_STORY_CAP`. **Gap:** without AI every message is `UNCLEAR`, so an ordinary question also opens a case.
