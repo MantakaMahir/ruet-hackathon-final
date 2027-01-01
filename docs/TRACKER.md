@@ -1,5 +1,7 @@
 # Team tracker
 
+**Times are the latest finish. Done early? Start the next step at once.**
+
 Status: TODO, DOING, DONE, BLOCKED. Ids in brackets point to `docs/question.md`.
 
 ## Mantaka

@@ -1,6 +1,6 @@
 # Contract: who builds against what
 
-**DRAFT. Freezes at 9:45 after Mantaka and Ismail read it.** Stack as proposed in `decision.md`. City field names are in `city-api.md`. After the freeze, only Mantaka changes this file.
+**DRAFT. Freezes as soon as Mantaka and Ismail have read it, 9:45 at the latest.** Stack as proposed in `decision.md`. City field names are in `city-api.md`. After the freeze, only Mantaka changes this file.
 
 ## 1. Parts
 
