@@ -4,7 +4,7 @@ from app.ai import steps as ai
 from app.ai.shapes import FileRead
 from app.worker.actions import ask_city, get_action
 from app.worker.clock import city_now, minutes_left
-from app.worker.database import all_rows, as_json, one, run_sql
+from app.worker.database import all_rows, as_json, one, run_sql, the_row
 from app.worker.files import read_file
 from app.worker.records import save_usage
 from app.worker.run_state import RunState
@@ -90,7 +90,12 @@ async def read_answers(run: RunState, case_id: str) -> bool:
             something_new |= await read_file(run, row["evidence_id"])
             continue
         something_new = True
-        step = await ai.read_message(row["read_result"]["text"])
+        text = row["read_result"]["text"]
+        if row["read_result"].get("info") == "HOW_IT_HAPPENED":  # "PIN chaise, disi" means nothing without the first message
+            asked = row["message_id"] or deciding_message(run.key, case_id)["first_id"]
+            first = the_row("SELECT text FROM messages WHERE run_key = %s AND message_id = %s", run.key, asked)["text"]
+            text = f"{first}\n\nLater, the bank asked how it happened. The customer answered: {text}"
+        step = await ai.read_message(text)
         save_usage(run.key, step.usage, case_id)
         run_sql("UPDATE evidence SET read_result = read_result || %s WHERE run_key = %s AND evidence_id = %s",
                 as_json({"read": step.data.model_dump()}), run.key, row["evidence_id"])

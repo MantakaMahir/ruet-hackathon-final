@@ -105,6 +105,23 @@ def test_the_owner_of_the_account_decides_the_story(two_writers, monkeypatch):
     assert asked == [{"type": "ASK_CALLER", "info": "HOW_IT_HAPPENED", "message_id": "VICTIM"}]
 
 
+def test_the_ai_reads_how_it_happened_together_with_the_first_message(two_writers, monkeypatch):
+    """"They asked for my PIN and I gave it" says nothing alone. With the first message it is clearly a trick."""
+    run_sql("UPDATE messages SET text = 'taka chole gese' WHERE run_key = %s AND message_id = 'VICTIM'", two_writers)
+    run_sql("UPDATE evidence SET read_result = %s WHERE run_key = %s AND evidence_id = 'ST-2'",
+            as_json({"info": "HOW_IT_HAPPENED", "text": "PIN chaise, disi"}), two_writers)
+    seen = []
+
+    async def read_message(text):
+        seen.append(text)
+        return SimpleNamespace(data=SimpleNamespace(model_dump=lambda: {}), usage=[])
+
+    monkeypatch.setattr(caller.ai, "read_message", read_message)
+    monkeypatch.setattr(caller, "save_usage", lambda *_: None)
+    assert asyncio.run(caller.read_answers(cast(RunState, SimpleNamespace(key=two_writers)), "K-1"))
+    assert len(seen) == 1 and seen[0].startswith("taka chole gese") and seen[0].endswith("PIN chaise, disi")
+
+
 def test_the_first_message_decides_when_no_owner_wrote(two_writers):
     run_sql("DELETE FROM case_keys WHERE run_key = %s AND key LIKE 'account %%'", two_writers)
     assert caller.deciding_message(two_writers, "K-1")["message_id"] == "HELPER"
