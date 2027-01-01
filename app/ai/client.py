@@ -69,7 +69,7 @@ def _get_client() -> openai.AsyncOpenAI:
 
 
 def cost_usd(model: str, tokens_in: int, tokens_out: int) -> float | None:
-    """Price of one call, or None if we have no price. Any cache discount is ignored, so this is never too low."""
+    """Price of one call, or None if we have no price. Any cache discount is ignored. A call that got no answer in time is not in it."""
     price_in, price_out = PRICES.get(model, (None, None))
     if price_in is None or price_out is None:
         return None

@@ -40,7 +40,7 @@
 | We chose | Instead of | Why | Proof | The price |
 | --- | --- | --- | --- | --- |
 | The AI fills in a form, code decides | An AI agent that acts | Text from strangers must never trigger an important action ([evidence.md](evidence.md), source 1) | 12 hard messages with hidden orders in three languages: `python -m tests.hard_ai` | Points judge strange stories less well |
-| Two models: a cheap one reads, a strong one gives a second opinion | The strong one for everything | The strong model is asked only if its answer could change the action | A normal case costs about $0.001. A second opinion costs about $0.016 | Two instructions to keep good |
+| Two models: a cheap one reads, a strong one gives a second opinion | The strong one for everything | The strong model is asked only if its answer could move the decision over one of our bars | A normal case costs about $0.001. A second opinion costs about $0.016 | Two instructions to keep good |
 | Code checks every id, amount and quote of the AI | Trust the AI | Models invent details | An amount that is not in the message is thrown away | Some replies need a second try |
 | The AI can lower our certainty, but never lift it to a permanent freeze | An equal vote | A mistake should cost time, not an honest person's money | Automatic test | We may act later than we could |
 | If the AI is down, code goes on alone | Wait | Money leaves in minutes | Automatic tests. A story that only code has read never leads to a permanent freeze. If both models hang, we leave them alone for a minute | Replies are fixed texts |
@@ -72,7 +72,7 @@
 Answer in under 40 words. If you do not know, say so.
 
 1. **You freeze people without asking a human. Is that fair?** Only the stolen amount, never the account. The bank's records must show a warning sign too. The owner can get it lifted if the records prove the money. A real bank would also need people and appeals.
-2. **Why 65?** We tried every bar from 50 to 90 on our 12 sample cases. Only 65 got all of them right. It is a small test, and we would tune it on real cases.
+2. **Why 65?** We tried every bar from 50 to 90 on our 12 sample cases. Only 65 got all of them right. It is a small test, and we added two warning signs after two practice cases went wrong. We would tune it on real cases.
 3. **What if a liar really paid the person he reports?** Without a warning sign it stops at 64, so no permanent freeze. One gap: a payment over three times the person's normal month counts as a sign. We accept that, because thieves use normal accounts too.
 4. **The officer says "honest". Do you ignore him?** No. It takes 15 points off, also for similar cases, and the page shows it. But it cannot save an account that later shows a stronger sign, such as sending the money on.
 5. **The bank did not answer your freeze. What now?** It may have worked. So we count the money as frozen, look in the bank's own list, and ask again only if it is not there.
