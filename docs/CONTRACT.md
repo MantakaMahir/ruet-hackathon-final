@@ -98,7 +98,8 @@ get_case(viewer, run_key, case_id) -> {
             "to_bank": "DOEL", "amount": 50000, "stolen_amount": 50000, "at": "23:02"}],
   "freezes": [{"bank": "DOEL", "account": "DW-***34", "amount": 30000,
                "kind": "TEMPORARY", "status": "ACTIVE", "expires_at": "23:40"}],
-  "linked_cases": ["K-3"]}        # only cases this viewer may open
+  "linked_cases": [{"case_id": "K-3", "victim_bank": "NEON", "amount": 20000,  # one entry per shared account
+                    "account": "DW-***34", "bank": "DOEL"}]}  # only cases this viewer may open
 
 list_messages(viewer) -> [{"at": "23:20", "bank": "NEON", "text": "...", "reply": "...",
   "reply_status": "SENT", "reason": "Question about opening hours", "sources": ["notice 1"],
