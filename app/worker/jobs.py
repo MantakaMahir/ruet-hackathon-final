@@ -3,12 +3,14 @@ so a restart continues where we stopped.
 
 A job with a unique_key exists once. Adding it again wakes it up instead of making a copy.
 """
+import os
 from datetime import datetime, timedelta, timezone
 
 from app.db.connection import Connection
 from app.worker.database import all_rows, as_json, run_sql, the_row
 
 MAX_ATTEMPTS = 6
+CITY_AGAIN_S = 5
 
 
 def real_now() -> datetime:
@@ -35,10 +37,11 @@ def wake_case(db: Connection, run_key: str, case_id: str, in_seconds: float = 0)
 
 
 def due_jobs() -> list[dict]:
+    """Only for runs of the city we talk to now: another city may use the same run ids."""
     return all_rows(
         "SELECT jobs.* FROM jobs JOIN runs USING (run_key) WHERE jobs.status = 'READY' AND due_at_real <= now()"
-        " AND runs.status <> 'ENDED' ORDER BY due_at_real, id LIMIT 50"
-    )
+        " AND runs.status <> 'ENDED' AND city_url = %s ORDER BY due_at_real, id LIMIT 50",
+        os.environ["CITY_URL"].rstrip("/"))
 
 
 def start_job(job: dict) -> None:
@@ -67,6 +70,14 @@ def fail_job(job: dict, error: str) -> None:
     )
 
 
-def release_running_jobs() -> None:
-    """At the start of the worker: nobody else runs jobs, so a RUNNING one was cut off. Do it again."""
-    run_sql("UPDATE jobs SET status = 'READY', due_at_real = now() WHERE status = 'RUNNING'")
+def wait_for_city(job: dict, error: str) -> None:
+    """The city was not reached. That says nothing about the job, so it does not use up a try."""
+    run_sql("UPDATE jobs SET status = 'READY', attempts = GREATEST(attempts - 1, 0), last_error = %s, due_at_real = %s"
+            " WHERE id = %s", error[:300], real_now() + timedelta(seconds=CITY_AGAIN_S), job["id"])
+
+
+def restart_jobs() -> None:
+    """At the start of the worker: nobody else runs jobs, so a RUNNING one was cut off. Do it again.
+    A FAILED one gets a new chance while its run goes on."""
+    run_sql("UPDATE jobs SET status = 'READY', attempts = 0, due_at_real = now() FROM runs WHERE runs.run_key = jobs.run_key"
+            " AND runs.status <> 'ENDED' AND jobs.status IN ('RUNNING', 'FAILED')")

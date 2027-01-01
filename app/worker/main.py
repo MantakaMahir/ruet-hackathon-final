@@ -70,7 +70,7 @@ class Worker:
         except RunOver:
             jobs.finish_job(job, None)
         except BankDown as problem:
-            jobs.fail_job(job, str(problem))
+            jobs.wait_for_city(job, str(problem))
         except Exception as problem:
             log.exception("job %s failed", job["kind"])
             jobs.fail_job(job, f"{type(problem).__name__}: {problem}")
@@ -84,7 +84,7 @@ class Worker:
             await asyncio.sleep(CATCH_UP_EVERY_S)
 
     async def work(self) -> None:
-        jobs.release_running_jobs()
+        jobs.restart_jobs()
         actions.mark_cut_off_actions()
         self.keep(self.catch_up_forever())
         log.info("worker started")
