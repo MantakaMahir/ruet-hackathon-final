@@ -12,7 +12,7 @@ from datetime import date, datetime, timedelta
 
 from app.fraud.score import (
     AMOUNT_TOLERANCE, EMPTY_SHARE, FAST_MINUTES, FAST_SHARE, FEW_TRANSFERS, FREEZE_BAR, MANY_COUNT,
-    MOSTLY_SHARE, NEW_DAYS, SMALL_SHARE_OF_MONTH, UNUSUAL_TIMES,
+    MOSTLY_SHARE, NEW_DAYS, REGULAR_PAYMENTS, SMALL_SHARE_OF_MONTH, UNUSUAL_TIMES,
     average_month_in, innocent_check, is_shop_like, past_months, split_tonight)
 from app.fraud.trace import CASH
 
@@ -73,6 +73,7 @@ def theft_facts(claim, match, story_type, sender, sender_transfers, other_victim
     if set(claim.get("transfer_ids") or []) - {t["ref"] for t in sender_transfers}:
         unsure.append("The caller named a transfer that is not in this account's records")
     first_payment = unusual = None
+    known_receiver = False
     wrong_file = wrong_amount = False
     if stolen:
         start = min(t["at"] for t in stolen)
@@ -81,6 +82,9 @@ def theft_facts(claim, match, story_type, sender, sender_transfers, other_victim
         # A limited list only says "dealt_before". A full list shows the earlier payments.
         first_payment = any(t["to_account"] not in known if t["dealt_before"] is None
                             else not t["dealt_before"] for t in stolen)
+
+        paid = [t["to_account"] for t in earlier if t["to_account"]]
+        known_receiver = all(paid.count(t["to_account"]) >= REGULAR_PAYMENTS for t in stolen)
 
         usual = max((t["amount"] for t in earlier if t["dir"] == "OUT"), default=0)
         months = past_months(sender, stolen)
@@ -99,7 +103,7 @@ def theft_facts(claim, match, story_type, sender, sender_transfers, other_victim
         claimed = claim.get("amount") or match["total"]
         wrong_amount = abs(match["total"] - claimed) > claimed * AMOUNT_TOLERANCE
     return {"claim_matches": match["sure"], "story_type": story_type,
-            "first_payment": first_payment, "unusual_amount": unusual,
+            "first_payment": first_payment, "known_receiver": known_receiver, "unusual_amount": unusual,
             "other_victims": other_victims, "records_disagree": wrong_file or wrong_amount,
             "unsure_about": unsure}
 

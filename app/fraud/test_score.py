@@ -114,6 +114,13 @@ def test_unknown_story_never_reaches_a_permanent_freeze():
     assert decide(score, Score(100), review_adjust=10)["action"] == "TEMPORARY_OR_WATCH"
 
 
+def test_receiver_paid_regularly_before_is_never_frozen():
+    now = item("T1", 0, "OUT", 50000, "mule")
+    before = [item(f"B{n}", -30 * n * DAY, "OUT", 9000, "mule") for n in (1, 2)]
+    assert theft_score(sent=[now, *before]).total <= 49
+    assert theft_score(sent=[now, before[0]]).total > 49
+
+
 def test_goods_quarrel_is_low():
     assert theft_score("GOODS_QUARREL").total < 30
 
@@ -198,6 +205,17 @@ def test_regular_payer_is_not_counted_as_no_innocent_record():
     score = account_score(account("son"), item("T1", 0, "IN", 50000, "parent"),
                           item("A", -30 * DAY, "IN", 9000, "parent"), item("B", -60 * DAY, "IN", 9000, "parent"))
     assert score.total == 50 and score.unsure_about
+
+
+def test_regular_sender_needs_two_earlier_payments_of_a_usual_size():
+    def regular(amount, *earlier):
+        acc = account("tutor")
+        old = [item(f"B{n}", -30 * n * DAY, "IN", paid, "parent") for n, paid in enumerate(earlier, 1)]
+        return innocent_check(acc, rows(acc, item("T1", 0, "IN", amount, "parent"), *old))
+
+    assert regular(8000, 8000, 8000)["regular_sender"] and not regular(8000, 8000, 8000)["proven"]
+    assert not regular(8000, 8000)["regular_sender"]
+    assert not regular(90000, 8000, 8000)["regular_sender"]
 
 
 def test_limited_account_is_scored_but_marked_unsure():

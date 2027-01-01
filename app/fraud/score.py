@@ -36,6 +36,7 @@ SMALL_SHARE = -20           # the stolen part is tiny next to its normal flow
 # Caps: these beat the points.
 INNOCENT_CAP = 29           # below every bar: refuse or just answer
 NO_MATCH_CAP = 49           # no matching payment, so never a freeze, but we may ask
+KNOWN_RECEIVER_CAP = 49     # paid this receiver regularly before: rent or family, so ask, never freeze
 UNKNOWN_STORY_CAP = 64      # no clear story, so never a permanent freeze
 
 # Bars, used by decide.py.
@@ -155,6 +156,7 @@ def score_theft(facts):
     claim_matches (bool)     match_claim() was sure
     story_type (str)         the AI's story_type, such as "TRICKED"
     first_payment (bool)     the sender never dealt with this receiver before. None = not known
+    known_receiver (bool)    the sender paid every one of these receivers at least twice before
     unusual_amount (bool)    larger than this sender normally pays. None = not known
     other_victims (int)      other separate victims who reported the same receiver
     records_disagree (bool)  the claim or a file does not fit the records
@@ -175,6 +177,8 @@ def score_theft(facts):
         caps.append((INNOCENT_CAP, "The caller's own story is not a theft"))
     if not facts.get("claim_matches"):
         caps.append((NO_MATCH_CAP, "No payment in the records matches the claim yet"))
+    if facts.get("known_receiver"):
+        caps.append((KNOWN_RECEIVER_CAP, "The customer paid this receiver regularly before"))
     if story not in STOLEN_STORIES + INNOCENT_STORIES + ("GOODS_QUARREL",):
         caps.append((UNKNOWN_STORY_CAP, "The story is not clear"))
     return _score(points, caps, facts.get("unsure_about"))
@@ -245,6 +249,8 @@ def innocent_check(account, transfers):
 
     Returns the contract's four keys, plus "unsupported": True when everything was checked and
     no record supports an innocent reason. score_account() gives points for that one.
+    "regular_sender": the sender paid this account before, in usual amounts. That proves the source
+    for a release, but not in a trace: one thief's account may pay another regularly.
     """
     mine = account["account_id"]
     earlier, tonight = split_tonight(transfers)
@@ -281,8 +287,11 @@ def innocent_check(account, transfers):
     sender = biggest.get("from_account")
     regular = [t for t in earlier if sender and t["from_account"] == sender]
     if len(regular) >= REGULAR_PAYMENTS or biggest.get("dealt_before"):
-        return _innocent(False, "Perhaps family, rent, a loan or salary", _refs(regular or [biggest]),
-                         ["This sender has dealt with this account before"])
+        usual = len(regular) >= REGULAR_PAYMENTS and \
+            biggest["amount"] <= UNUSUAL_TIMES * max(t["amount"] for t in regular)
+        return _innocent(False, "Regular earlier payments from the same sender, such as salary, family or rent"
+                         if usual else "Perhaps family, rent, a loan or salary", _refs(regular or [biggest]),
+                         ["This sender has dealt with this account before"], regular_sender=usual)
     unchecked = [t for t in paid_out if not t["to_account"]
                  or (_has_word(t["memo"], FEE_WORDS) and not t.get("to_type"))]
     if unchecked:
@@ -292,9 +301,9 @@ def innocent_check(account, transfers):
                             "and no record supports one", [mine], unsupported=True)
 
 
-def _innocent(proven, explanation, evidence, unsure_about=(), unsupported=False):
+def _innocent(proven, explanation, evidence, unsure_about=(), unsupported=False, regular_sender=False):
     return {"proven": proven, "explanation": explanation, "evidence": evidence,
-            "unsure_about": list(unsure_about), "unsupported": unsupported}
+            "unsure_about": list(unsure_about), "unsupported": unsupported, "regular_sender": regular_sender}
 
 
 def _refs(transfers):

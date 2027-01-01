@@ -132,6 +132,6 @@ async def check_source(run: RunState, account: dict, rows: list[dict], freeze: d
     paid = {row["to_account"] for row in near if row["at"] >= payment["at"]} - {mine, CASH, None}
     receivers = dict(zip(paid, await asyncio.gather(*[run.get(f"/accounts/{account_id}") for account_id in paid])))
     innocent = innocent_check(account, add_receiver_details(near, receivers))
-    return {**result, "proven": innocent["proven"], "why": innocent["explanation"] + ".",
+    return {**result, "proven": innocent["proven"] or innocent["regular_sender"], "why": innocent["explanation"] + ".",
             "evidence": list(dict.fromkeys(result["evidence"] + innocent["evidence"])),
             "unsure_about": innocent["unsure_about"]}
