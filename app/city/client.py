@@ -55,6 +55,7 @@ class RateLimit:
     def __init__(self) -> None:
         self.sent: deque[float] = deque()
         self.lock = asyncio.Lock()
+        self.lookups = asyncio.Lock()  # one lookup at a time stands in line, so a freeze never waits behind many
 
     async def wait(self) -> None:
         async with self.lock:
@@ -124,7 +125,8 @@ class CityClient:
         for attempt in range(TRIES):
             if attempt:
                 await asyncio.sleep(attempt)
-            await self.limits[run_id].wait()
+            async with self.limits[run_id].lookups:
+                await self.limits[run_id].wait()
             try:
                 response = await self.http.get(path, params=params)
             except httpx.HTTPError as problem:

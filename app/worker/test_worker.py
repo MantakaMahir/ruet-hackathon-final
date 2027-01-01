@@ -108,6 +108,23 @@ def test_rate_stays_under_10_a_second():
     assert all(later - first > 1 for first, later in zip(times, times[8:]))
 
 
+def test_a_freeze_request_does_not_wait_behind_many_lookups():
+    sent = []
+
+    def note(request):
+        sent.append(request.method)
+        return httpx.Response(200, json={})
+
+    async def work():
+        city = CityClient(URL, "key", httpx.MockTransport(note))
+        lookups = [asyncio.create_task(city.get("R-1", f"/transfers/{n}")) for n in range(20)]
+        await asyncio.sleep(0.1)
+        await city.post("R-1", "/cases/K-1/actions", {})
+        await asyncio.gather(*lookups)
+    asyncio.run(work())
+    assert sent.index("POST") <= 9  # 8 lookups went out at once, and one was next in line
+
+
 # --- Lookups ---
 
 def test_lookups_that_do_not_need_each_other_run_together():
