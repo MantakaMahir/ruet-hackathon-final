@@ -46,7 +46,9 @@ def save_results(run: RunState, case_id: str) -> None:
                         reason=action["body"]["reason"], shared_text=f"Release {status.lower()}.",
                         evidence=action["body"]["evidence"], result=result.get("reason") or "RELEASED")
         elif kind == "WATCH_ACCOUNT":
+            place = one("SELECT to_bank FROM hops WHERE run_key = %s AND to_account = %s LIMIT 1", run.key, action["account_id"])
             record_step(run.key, case_id, "WATCH", f"Watching {action['account_id']}", evidence=[action["account_id"]],
+                        bank=place["to_bank"] if place else None,
                         reason="Stolen money is here, and it may move on before the freeze holds.",
                         shared_text="An account on the path is being watched.")
         elif kind == "ESCALATE":

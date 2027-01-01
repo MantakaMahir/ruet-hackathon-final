@@ -9,6 +9,15 @@ from app.worker.money import find_payment, live_freezes, look_up, same_theft_key
 from app.worker.records import record_step
 from app.worker.run_state import RunState
 
+# What the AI read, in words for the case page.
+READ_AS = {"REPORT_THEFT": "a report of stolen money", "ASK_RELEASE": "a request to lift a freeze",
+           "REQUEST_FREEZE_OTHER": "a request to freeze somebody else's account", "QUESTION": "a question",
+           "DISPUTE": "a disagreement about a payment", "THANKS": "a thank-you", "SPAM": "spam",
+           "UNCLEAR": "a message that is not clear"}
+STORIES = {"UNAUTHORISED": "money left without the customer's permission", "TRICKED": "the customer was tricked into paying",
+           "GOODS_QUARREL": "a disagreement about a purchase", "WRONG_NUMBER": "money sent to the wrong person",
+           "NOT_A_LOSS": "no money of the customer was lost", "UNKNOWN": "not clear yet"}
+
 
 async def place_message(run: RunState, message: dict, read: MessageRead, problems: list[str],
                         accounts: list[str]) -> None:
@@ -38,7 +47,7 @@ async def place_message(run: RunState, message: dict, read: MessageRead, problem
     record_step(
         run.key, case_id, "MESSAGE", "Joined this case" if known else "Opened a case",
         bank=message["bank"], evidence=read.claims.transfer_ids, unsure_about=read.unsure_about + problems,
-        reason=f"The message reads as {read.intent} with the story {read.story_type}. Words: "
+        reason=f"The AI read it as {READ_AS[read.intent]}. The story: {STORIES[read.story_type]}. Words: "
                + " / ".join(read.quotes), shared_text="A customer of another bank sent a report.",
         result=message["message_id"])
 
