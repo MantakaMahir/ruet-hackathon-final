@@ -7,7 +7,7 @@ import pytest
 
 from app.city.client import BankDown
 from app.db.connection import load_env
-from app.fraud.score import ASK_BAR, FREEZE_BAR, score_theft
+from app.fraud.score import ASK_BAR, FREEZE_BAR, RECORD_SIGNS, score_theft
 from app.worker import caller, closing, files, theft
 from app.worker.database import as_json, run_sql
 from app.worker.run_state import RunState
@@ -111,10 +111,14 @@ def test_the_first_message_decides_when_no_owner_wrote(two_writers):
 
 
 @pytest.mark.parametrize("action, facts, flagged", [
-    ("FREEZE", {"is_new": True}, True), ("FREEZE", {"other_victims": 1}, True),
-    ("FREEZE", {"is_new": True, "emptied": True}, False), ("ASK_AND_WATCH", {"is_new": True}, False)])
-def test_a_freeze_with_only_a_weak_sign_is_flagged(action, facts, flagged):
-    assert bool(theft.weak_sign({"action": action}, facts)) is flagged
+    ("FREEZE", {"is_new": True}, True), ("FREEZE", {"other_victims": 1}, True), ("FREEZE", {"split_at_start": True}, True),
+    ("FREEZE", {"far_above_usual": True}, True), ("FREEZE", {"sim_changed": True}, True),
+    ("FREEZE", {"split_at_start": True, "emptied": True}, False), ("FREEZE", {"is_new": True, "sent_on_fast": True}, False),
+    ("ASK_AND_WATCH", {"is_new": True}, False)])
+def test_a_freeze_with_only_a_weak_sign_is_flagged_and_names_it(action, facts, flagged):
+    found = theft.weak_sign({"action": action}, facts)
+    assert bool(found) is flagged
+    assert not flagged or RECORD_SIGNS[next(iter(facts))] in found[0]
 
 
 @pytest.mark.parametrize("told, owner_hears, everybody_hears", [

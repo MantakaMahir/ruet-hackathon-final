@@ -71,8 +71,17 @@ USUAL_SHARE_OF_MONTH = 0.5  # one payment above half a normal month is not ordin
 REGULAR_PAYMENTS = 2        # earlier payments from one sender that suggest they know each other
 
 # Warning signs in the bank's records. A caller who lies about a real payment cannot make these up.
-RECORD_SIGNS = ("is_new", "many_accounts", "emptied", "other_confirmed_case", "other_victims", "paid_by_suspect",
-                "sim_changed", "split_at_start", "far_above_usual")
+RECORD_SIGNS = {
+    "is_new": "the account is new or almost unused",
+    "many_accounts": "it dealt with many unrelated accounts tonight",
+    "emptied": "it was emptied or cashed out",
+    "other_confirmed_case": "money from another case is frozen on it",
+    "other_victims": "other customers reported the same receiver",
+    "paid_by_suspect": "a suspicious account paid it",
+    "sim_changed": "its SIM changed in the last 72 hours",
+    "split_at_start": "the victim's money went to several accounts within minutes",
+    "far_above_usual": f"this is over {BIG_TIMES_OF_MONTH} times what it normally gets in a month",
+}
 # An honest account can show these too, after one unlucky payment. So they never stop a release that the records prove.
 WEAK_SIGNS = ("is_new", "other_victims", "sim_changed", "split_at_start", "far_above_usual")
 STOLEN_STORIES = ("UNAUTHORISED", "TRICKED")
@@ -239,6 +248,12 @@ def score_account(facts):
     if facts.get("limited_view"):
         unsure.insert(0, "This bank is not connected, so owner, balance and notes are hidden")
     return _score(points, caps, unsure)
+
+
+def signs_in_words(facts):
+    """The warning signs that are true, as one sentence for the case page. Some of them give no points."""
+    words = [text for sign, text in RECORD_SIGNS.items() if facts.get(sign)]
+    return f"Warning signs in the records: {'; '.join(words)}." if words else ""
 
 
 def has_strong_sign(facts):

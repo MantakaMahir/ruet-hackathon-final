@@ -99,7 +99,7 @@ async def advance(run: RunState, case: dict) -> float | None:
             title = f"{choice['action'].replace('_', ' ').capitalize()}:"
         record_step(run.key, case_id, "ACCOUNT_SCORE", f"{title} {account_id}",
                     bank=account["bank"], confidence=choice["confidence"], points=account_score.points,
-                    reason=f"{choice['reason']} Stolen money here now: {here:,} Tk."
+                    reason=f"{choice['reason']} {score.signs_in_words(facts)} Stolen money here now: {here:,} Tk."
                            f" Innocent explanation: {facts['innocent']['explanation']}",
                     shared_text=f"{here:,} Tk of the reported money is in an account at {account['bank']}.",
                     evidence=[hop["transfer_ref"] for hop in arrived],
@@ -161,9 +161,8 @@ def facts_on_the_trail(run: RunState, case_id: str, trace: TraceResult, seen: di
 def weak_sign(choice: dict, facts: dict) -> list[str]:
     """Liars can point at an honest new account, or lie together. We still freeze, because most thieves look the
     same (docs/decision.md, liar check), but an officer must see that little else supports it."""
-    signs = {sign for sign in score.RECORD_SIGNS if facts.get(sign)}
-    if choice["action"] == "FREEZE" and signs <= {"is_new", "other_victims"}:
-        return ["The only warning signs are a new account or other reports, so the receiver may be honest"]
+    if choice["action"] == "FREEZE" and not score.has_strong_sign(facts):
+        return [f"The receiver may be honest: an honest account can show these signs too. {score.signs_in_words(facts)}"]
     return []
 
 
