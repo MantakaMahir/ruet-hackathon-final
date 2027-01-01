@@ -9,7 +9,7 @@ from datetime import datetime, timedelta
 from app.fraud.decide import decide
 from app.fraud.facts import (
     account_facts, add_receiver_details, theft_facts, transfer_from_lookup, transfers_from_list)
-from app.fraud.score import Score, innocent_check, match_claim, score_account, score_theft
+from app.fraud.score import Score, has_sign, innocent_check, match_claim, score_account, score_theft
 from app.fraud.trace import one_per_ref, trace_run
 
 START = datetime.fromisoformat("2027-01-01T23:00:00+06:00")
@@ -278,3 +278,8 @@ def test_recent_sim_change_is_shown_but_gives_no_points():
     score = account_score(changed, item("T1", 0, "IN", 50000, "victim"))
     assert score.total == 64
     assert any("SIM" in text for text in score.unsure_about)
+
+
+def test_a_sim_change_alone_is_no_sign():
+    """So it also never supports a police report."""
+    assert not has_sign({"sim_changed": True}) and has_sign({"sim_changed": True, "is_new": True})

@@ -107,7 +107,7 @@ async def advance(run: RunState, case: dict) -> float | None:
         record_account(run, case_id, account, facts, account_score, choice, here, small, [hop["transfer_ref"] for hop in arrived])
         if choice["action"] == "FREEZE":
             certain.add(account_id)
-        if score.warning_signs(facts) and not account_score.capped_by:
+        if score.has_sign(facts) and not account_score.capped_by:
             backed.add(account_id)
         if not small and score.ASK_BAR <= choice["confidence"] < score.FREEZE_BAR and review_can_change(theft, account_score):
             unclear.append((account, rows, account_score, facts, here, arrived))
