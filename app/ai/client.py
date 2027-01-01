@@ -24,7 +24,6 @@ CHEAP_MODEL = os.getenv("LLM_CHEAP_MODEL") or "gpt-6-luna"
 STRONG_MODEL = os.getenv("LLM_STRONG_MODEL") or "gpt-6-sol"
 
 TIMEOUT_S = 20.0
-RETRIES = 1
 MAX_CALLS_AT_ONCE = 6
 
 
@@ -60,7 +59,7 @@ def _get_client() -> openai.AsyncOpenAI:
         address, key = os.getenv("LLM_BASE_URL"), os.getenv("LLM_API_KEY")
         if not address or not key:  # without this, the library would send the key to its default address
             raise openai.OpenAIError("LLM_BASE_URL and LLM_API_KEY must both be set")
-        _client = openai.AsyncOpenAI(base_url=address, api_key=key, timeout=TIMEOUT_S, max_retries=RETRIES)
+        _client = openai.AsyncOpenAI(base_url=address, api_key=key, timeout=TIMEOUT_S, max_retries=0)
     return _client
 
 
@@ -105,41 +104,49 @@ async def call_model[T: BaseModel](
 
     async with _slots:  # waiting here is not counted in `ms`
         started = time.monotonic()
-        try:
-            # The library retries once. The outer limit also covers its waiting time between tries.
-            async with asyncio.timeout(timeout_s * (RETRIES + 1) + 5):
-                response = await _get_client().with_options(timeout=timeout_s).chat.completions.create(
-                    model=model,
-                    messages=[
-                        {"role": "system", "content": instruction},
-                        {"role": "user", "content": _user_content(fields, images or [])},
-                    ],
-                    response_format={
-                        "type": "json_schema",
-                        "json_schema": {"name": purpose, "schema": shape.model_json_schema(), "strict": True},
-                    },
-                    reasoning_effort="low",
-                    max_completion_tokens=max_tokens,
-                )
-            # Count the cost first: an unusable answer is still billed.
-            if response.usage:
-                tokens_in, tokens_out = response.usage.prompt_tokens, response.usage.completion_tokens
-                price = cost_usd(model, tokens_in, tokens_out)
+        # A busy provider can answer "come back in 60 seconds", and the library would wait that long. A case cannot.
+        # So we do the second try ourselves, at once, with the strong model: it has its own limit.
+        for model in (model, STRONG_MODEL):
+            try:
+                async with asyncio.timeout(timeout_s + 2):
+                    response = await _get_client().with_options(timeout=timeout_s).chat.completions.create(
+                        model=model,
+                        messages=[
+                            {"role": "system", "content": instruction},
+                            {"role": "user", "content": _user_content(fields, images or [])},
+                        ],
+                        response_format={
+                            "type": "json_schema",
+                            "json_schema": {"name": purpose, "schema": shape.model_json_schema(), "strict": True},
+                        },
+                        reasoning_effort="low",
+                        max_completion_tokens=max_tokens,
+                    )
+                # Count the cost first: an unusable answer is still billed.
+                if response.usage:
+                    tokens_in, tokens_out = response.usage.prompt_tokens, response.usage.completion_tokens
+                    price = cost_usd(model, tokens_in, tokens_out)
 
-            choice = response.choices[0]
-            if choice.finish_reason == "stop" and choice.message.content:
-                # Always check the shape ourselves, even though the provider promises it.
-                data = shape.model_validate_json(choice.message.content)
-            else:  # cut off, filtered or refused
-                error = f"stopped: {choice.finish_reason}"
-        except (openai.AuthenticationError, openai.PermissionDeniedError,
-                openai.BadRequestError, openai.NotFoundError) as problem:
-            error = type(problem).__name__
-            log.error("AI setup is wrong, trying again will not help: %s", error)
-        except (openai.OpenAIError, TimeoutError, ValidationError, IndexError) as problem:
-            # Busy, offline, too slow, no key, or an answer in the wrong shape.
-            # Log only the name: a ValidationError message can contain customer text.
-            error = type(problem).__name__
+                choice = response.choices[0]
+                if choice.finish_reason == "stop" and choice.message.content:
+                    # Always check the shape ourselves, even though the provider promises it.
+                    data, error = shape.model_validate_json(choice.message.content), ""
+                else:  # cut off, filtered or refused
+                    error = f"stopped: {choice.finish_reason}"
+                break
+            except (openai.AuthenticationError, openai.PermissionDeniedError,
+                    openai.BadRequestError, openai.NotFoundError) as problem:
+                error = type(problem).__name__
+                log.error("AI setup is wrong, trying again will not help: %s", error)
+                break
+            except (openai.APIError, TimeoutError) as problem:  # busy, offline or too slow: the second try
+                error = type(problem).__name__
+                log.warning("ai purpose=%s model=%s did not answer: %s", purpose, model, error)
+            except (openai.OpenAIError, ValidationError, IndexError) as problem:
+                # No key, or an answer in the wrong shape.
+                # Log only the name: a ValidationError message can contain customer text.
+                error = type(problem).__name__
+                break
         ms = int((time.monotonic() - started) * 1000)
 
     ok = data is not None
