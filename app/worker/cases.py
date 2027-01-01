@@ -27,7 +27,7 @@ async def place_message(run: RunState, message: dict, read: MessageRead, problem
         read.intent = "ASK_RELEASE"
         run_sql("UPDATE messages SET read_result = jsonb_set(read_result, '{read,intent}', '\"ASK_RELEASE\"')"
                 " WHERE run_key = %s AND message_id = %s", run.key, message["message_id"])
-    keys = await case_keys(run, read, accounts)
+    keys = await case_keys(run, read, accounts, message["text"])
     if read.intent == "REPORT_THEFT":
         keys += await same_theft_keys(run, read.claims.amount, message["text"])
     async with run.opening:  # two messages about one theft can arrive together
@@ -52,13 +52,14 @@ async def place_message(run: RunState, message: dict, read: MessageRead, problem
         result=message["message_id"])
 
 
-async def case_keys(run: RunState, read: MessageRead, accounts: list[str]) -> list[str]:
+async def case_keys(run: RunState, read: MessageRead, accounts: list[str], words: str) -> list[str]:
     """What makes two messages the same matter: the same transfer or victim account, or the same frozen account.
 
     A release request gets its own kind of key, so it never joins the case about the theft."""
     if read.intent == "ASK_RELEASE":
         return [f"release {account_id}" for account_id in read.claims.account_ids or accounts]
-    match = await find_payment(run, read.claims.model_dump(), accounts)
+    match = await find_payment(run, read.claims.model_dump() | {"for_somebody_else": read.claims_to_be_someone_else},
+                               accounts, words)
     if match["sure"]:
         return match["refs"] + [f"account {match['payer']['account_id']}"]
     return [f"account {account_id}" for account_id in accounts]

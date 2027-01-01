@@ -19,6 +19,10 @@ def save_usage(run_key: str, usage: list[dict], case_id: str | None = None, mess
             )
 
 
+def doubt_at(bank: str | None) -> str:
+    return f"A check at {bank} left a doubt. The details stay with that bank"
+
+
 def record_step(run_key: str, case_id: str, type: str, title: str, *, reason: str = "", shared_text: str = "",
                 bank: str | None = None, document_id: str | None = None, evidence: list | None = None,
                 confidence: int | None = None, points: list | None = None, unsure_about: list | None = None,
@@ -48,6 +52,8 @@ def record_step(run_key: str, case_id: str, type: str, title: str, *, reason: st
              result, ok, as_json(about) if about else None],
         )
         if unsure_about:
-            conn.execute("UPDATE cases SET unsure = true, unsure_reason = coalesce(unsure_reason, %s)"
-                         " WHERE run_key = %s AND case_id = %s", ["; ".join(unsure_about), run_key, case_id])
+            # The victim's bank reads this, so a doubt from another bank's records is named without its details.
+            conn.execute("UPDATE cases SET unsure = true, unsure_reason = coalesce(unsure_reason,"
+                         " CASE WHEN victim_bank <> %s THEN %s ELSE %s END) WHERE run_key = %s AND case_id = %s",
+                         [bank, doubt_at(bank), "; ".join(unsure_about), run_key, case_id])
     log.info("case=%s step=%s ok=%s", case_id, type, ok)

@@ -32,7 +32,7 @@ async def advance(run: RunState, case: dict) -> float | None:
     case_id = case["case_id"]
     message = the_row("SELECT * FROM messages WHERE run_key = %s AND case_id = %s ORDER BY at, message_id LIMIT 1",
                   run.key, case_id)["read_result"]
-    save_results(run, case_id)
+    await save_results(run, case_id)
     for sent in case_actions(run.key, case_id, "RELEASE_FREEZE"):  # already decided: only the answer is missing
         return await finish(run, case_id, sent)
     named = message["read"]["claims"]["account_ids"]
@@ -41,7 +41,7 @@ async def advance(run: RunState, case: dict) -> float | None:
         try:
             found.append(await look_up(run, account_id))
         except CityError as problem:
-            if problem.code != "ACCOUNT_NOT_FOUND":
+            if problem.status != 404:
                 raise
     # No named account exists, so it may be a typing mistake: look at the caller's own accounts.
     found = found or [await look_up(run, account_id) for account_id in message["accounts"]]
@@ -175,5 +175,5 @@ async def check_source(run: RunState, account: dict, rows: list[dict], freeze: d
         why = "The bank's records do not show where this money came from. The sender has no regular payments to this" \
               " account that fit it, and it is no known shop or school fee."
         unsure = unsure + ["The owner may be honest. Only papers that we cannot check could prove this payment"]
-    return {**result, "proven": proven, "why": why, "unsure_about": unsure,
+    return {**result, "proven": proven, "why": why, "unsure_about": [] if proven else unsure,  # known sender = the proof
             "evidence": list(dict.fromkeys(result["evidence"] + innocent["evidence"]))}

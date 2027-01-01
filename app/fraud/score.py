@@ -254,7 +254,7 @@ def score_account(facts):
         (facts.get("small_share"), SMALL_SHARE, "The stolen part is small next to its normal flow"),
     ])
     caps = [(INNOCENT_CAP, innocent["explanation"])] if innocent.get("proven") else []
-    if not set(warning_signs(facts)) - {"sim_changed"}:  # city notice CN-02: a SIM change alone is no sign of fraud
+    if not has_sign(facts):
         caps.append((NO_SIGN_CAP, "The bank's records show no warning sign on this account"))
     if officer_says == "HONEST" and facts["correction"]["same_account"]:
         caps.append((CORRECTION_CAP, "A bank officer said that this account is honest"))
@@ -273,6 +273,11 @@ def signs_in_words(facts):
 def warning_signs(facts):
     """The names of all warning signs that the bank's records show on this account."""
     return [sign for sign in ("sent_on_fast", "sent_on_in_an_hour", *RECORD_SIGNS) if facts.get(sign)]
+
+
+def has_sign(facts):
+    """Do the records show a warning sign? City notice CN-02: a SIM change alone is no sign of fraud."""
+    return bool(set(warning_signs(facts)) - {"sim_changed"})
 
 
 def correction_counts(facts):
@@ -358,7 +363,7 @@ def innocent_check(account, transfers):
             biggest["amount"] <= UNUSUAL_TIMES * max(t["amount"] for t in regular)
         return _innocent(False, "Regular earlier payments from the same sender, such as salary, family or rent"
                          if usual else "Perhaps family, rent, a loan or salary", _refs(regular or [biggest]),
-                         ["This sender has dealt with this account before"], regular_sender=usual)
+                         ["The sender and this account have dealt with each other before, so this may be a private matter"], regular_sender=usual)
     unchecked = [t for t in paid_out if not t["to_account"]
                  or (_has_word(t["memo"], FEE_WORDS) and not t.get("to_type"))]
     if unchecked:

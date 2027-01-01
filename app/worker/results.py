@@ -10,13 +10,14 @@ from app.worker.records import record_step
 from app.worker.run_state import RunState
 
 
-def save_results(run: RunState, case_id: str) -> None:
+async def save_results(run: RunState, case_id: str) -> None:
     now = city_now(run.row())
     for action in case_actions(run.key, case_id):
         result = action["result"]
         if action["status"] != "DONE" or result.get("handled"):
             continue
         kind, status = action["type"], result.get("status")
+        bank = await bank_of(run, case_id, action)
         if kind == "ASK_CALLER":
             if status == "AVAILABLE":
                 if action["body"]["info"] == "ONE_TIME_CODE":
@@ -24,13 +25,13 @@ def save_results(run: RunState, case_id: str) -> None:
                 with db() as conn:
                     save_statement(conn, run.key, case_id, {
                         **result, "info": action["body"]["info"], "message_id": action["body"].get("message_id"), "at": now})
-            record_step(run.key, case_id, "CALLER", f"Caller's answer: {action['body']['info']}", result=status,
+            record_step(run.key, case_id, "CALLER", f"Caller's answer: {action['body']['info']}", result=status, bank=bank,
                         reason="Asked the caller", shared_text="The sender's bank asked its customer.",
                         evidence=[result["evidence_id"]] if result.get("evidence_id") else [], ok=status == "AVAILABLE")
         elif kind in ("REQUEST_FREEZE", "CONFIRM_FREEZE"):
-            save_freeze_result(run, case_id, action, result)
+            save_freeze_result(run, case_id, action, result, bank)
         elif kind == "SEND_CODE":
-            record_step(run.key, case_id, "CODE", "Sent a one-time code to the phone of the account",
+            record_step(run.key, case_id, "CODE", "Sent a one-time code to the phone of the account", bank=bank,
                         reason="A caller who does not own the account must prove who they are.",
                         shared_text="A one-time code was sent.", evidence=[action["account_id"]])
         elif kind == "RELEASE_FREEZE":
@@ -42,17 +43,15 @@ def save_results(run: RunState, case_id: str) -> None:
                 run_sql("UPDATE cases SET frozen_amount = cases.frozen_amount - f.amount, message_to_caller = NULL"
                         " FROM freezes f WHERE f.run_key = %s AND f.freeze_id = %s AND cases.status = 'OPEN'"
                         " AND cases.run_key = f.run_key AND cases.case_id = f.case_id", run.key, action["body"]["freeze_id"])
-            record_step(run.key, case_id, "RELEASE_RESULT", f"Release {status.lower()}", ok=lifted,
+            record_step(run.key, case_id, "RELEASE_RESULT", f"Release {status.lower()}", ok=lifted, bank=bank,
                         reason=action["body"]["reason"], shared_text=f"Release {status.lower()}.",
                         evidence=action["body"]["evidence"], result=result.get("reason") or "RELEASED")
         elif kind == "WATCH_ACCOUNT":
-            place = one("SELECT to_bank FROM hops WHERE run_key = %s AND to_account = %s LIMIT 1", run.key, action["account_id"])
-            record_step(run.key, case_id, "WATCH", f"Watching {action['account_id']}", evidence=[action["account_id"]],
-                        bank=place["to_bank"] if place else None,
+            record_step(run.key, case_id, "WATCH", f"Watching {action['account_id']}", evidence=[action["account_id"]], bank=bank,
                         reason="Stolen money is here, and it may move on before the freeze holds.",
                         shared_text="An account on the path is being watched.")
         elif kind == "ESCALATE":
-            record_step(run.key, case_id, "APPROVAL", f"Approval {status.lower()}", ok=status == "APPROVED",
+            record_step(run.key, case_id, "APPROVAL", f"Approval {status.lower()}", ok=status == "APPROVED", bank=bank,
                         reason=f"{action['amount']:,} Tk in {action['account_id']} is above what the bank's desk may freeze alone.",
                         shared_text=f"Approval {status.lower()}.", evidence=[result.get("evidence_id") or action["account_id"]],
                         result=result.get("reason"))
@@ -63,12 +62,25 @@ def save_results(run: RunState, case_id: str) -> None:
         run_sql("UPDATE actions SET result = result || '{\"handled\": true}' WHERE key = %s", action["key"])
 
 
-def save_freeze_result(run: RunState, case_id: str, action: dict, result: dict) -> None:
+async def bank_of(run: RunState, case_id: str, action: dict) -> str | None:
+    """The bank whose records this action used. A step without it would be shown to the victim's bank in full."""
+    account_id, freeze_id = action["account_id"], action["body"].get("freeze_id")
+    if not account_id and not freeze_id:  # a question, so the bank of the caller we asked
+        return the_row("SELECT coalesce((SELECT bank FROM messages WHERE run_key = %s AND message_id = %s), victim_bank) AS bank"
+                       " FROM cases WHERE run_key = %s AND case_id = %s",
+                       run.key, action["body"].get("message_id"), run.key, case_id)["bank"]
+    known = one("SELECT bank FROM (SELECT to_bank AS bank FROM hops WHERE run_key = %s AND to_account = %s UNION ALL"
+                " SELECT bank FROM freezes WHERE run_key = %s AND (freeze_id = %s OR account_id = %s)) found"
+                " WHERE bank IS NOT NULL LIMIT 1", run.key, account_id, run.key, freeze_id, account_id)
+    if known:
+        return known["bank"]
+    account_id = account_id or (await run.get(f"/freezes/{freeze_id}"))["account_id"]  # a freeze from an earlier shift
+    return (await run.get(f"/accounts/{account_id}"))["bank"]
+
+
+def save_freeze_result(run: RunState, case_id: str, action: dict, result: dict, bank: str | None) -> None:
     accepted = result["status"] == "ACCEPTED"
     asked = "Freeze" if action["type"] == "REQUEST_FREEZE" else "Confirm"
-    bank = (one("SELECT to_bank FROM hops WHERE run_key = %s AND to_account = %s LIMIT 1", run.key, action["account_id"])
-            or one("SELECT bank AS to_bank FROM freezes WHERE run_key = %s AND freeze_id = %s",
-                   run.key, action["body"].get("freeze_id")) or {}).get("to_bank")
     if accepted and action["type"] == "REQUEST_FREEZE":
         # Held since we asked: the bank froze the whole amount, so what the account spent meanwhile was its own money.
         run_sql("INSERT INTO freezes (run_key, freeze_id, case_id, bank, account_id, amount, kind, status, document_id,"

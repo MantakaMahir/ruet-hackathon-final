@@ -1,14 +1,15 @@
 """Tests for the confirm gate and for comparing a caller's file with our records."""
 import asyncio
+from datetime import datetime, timezone
 from types import SimpleNamespace
 from typing import cast
 
 import pytest
 
-from app.city.client import BankDown
+from app.city.client import BankDown, CityError
 from app.db.connection import load_env
 from app.fraud.score import ASK_BAR, FREEZE_BAR, RECORD_SIGNS, score_theft
-from app.worker import caller, closing, files, theft
+from app.worker import caller, closing, files, money, theft
 from app.worker.database import as_json, run_sql, the_row
 from app.worker.run_state import RunState
 
@@ -20,12 +21,13 @@ RULE = SimpleNamespace(ready=True, missing_evidence=[], needed_evidence=["TRACE"
 LAST = {"transfer_ref": "TX-1"}
 
 
-@pytest.mark.parametrize("last, certain, evidence, confirmed", [
-    (LAST, set(), {"TRACE": "TX-1"}, False),                            # only the caller's word: let it end
-    (LAST, {"NB-1"}, {"TRACE": "TX-1"}, True),                          # our own decision is FREEZE
-    (LAST, set(), {"TRACE": "TX-1", "POLICE_REPORT": "F-1"}, True),     # a police report fits the records
+@pytest.mark.parametrize("last, certain, backed, evidence, confirmed", [
+    (LAST, set(), {"NB-1"}, {"TRACE": "TX-1"}, False),                           # only the caller's word: let it end
+    (LAST, {"NB-1"}, set(), {"TRACE": "TX-1"}, True),                            # our own decision is FREEZE
+    (LAST, set(), {"NB-1"}, {"TRACE": "TX-1", "POLICE_REPORT": "F-1"}, True),    # a police report, and a warning sign
+    (LAST, set(), set(), {"TRACE": "TX-1", "POLICE_REPORT": "F-1"}, False),      # anybody can make such a file
 ])
-def test_a_temporary_freeze_is_only_confirmed_with_proof(monkeypatch, last, certain, evidence, confirmed):
+def test_a_temporary_freeze_is_only_confirmed_with_proof(monkeypatch, last, certain, backed, evidence, confirmed):
     sent, asked = [], []
 
     async def ask_city(run, case_id, intent, body):
@@ -40,7 +42,7 @@ def test_a_temporary_freeze_is_only_confirmed_with_proof(monkeypatch, last, cert
                        "ask_city": ask_city, "ask_caller": ask_caller}.items():
         monkeypatch.setattr(theft, name, fake)
     run = SimpleNamespace(key="r", cards=lambda: [], documents=[], row=lambda: {})
-    asyncio.run(theft.confirm_temporary(cast(RunState, run), "K-1", certain))
+    asyncio.run(theft.confirm_temporary(cast(RunState, run), "K-1", certain, backed))
     assert (sent == ["CONFIRM_FREEZE"]) == confirmed
     assert (asked == ["POLICE_REPORT"]) != confirmed
 
@@ -67,10 +69,26 @@ def test_a_file_that_cannot_be_downloaded_does_not_stop_the_case(monkeypatch):
     assert asyncio.run(files.read_file(cast(RunState, run), "F-1")) is False  # so the case goes on, and does not look again at once
 
 
+@pytest.mark.parametrize("code", ["TOO_BIG", "BAD_FILE_URL"])
+def test_a_file_that_is_too_big_counts_as_unreadable(monkeypatch, code):
+    """So the case goes on, and does not download it again at every look."""
+    async def download(run_id, url):
+        raise CityError(413, code)
+
+    saved = []
+    monkeypatch.setattr(files, "the_row", lambda *_: {"read_result": {"url": "/v1/x"}, "case_id": "K-1", "message_id": "M-1"})
+    monkeypatch.setattr(files, "save_usage", lambda *_: None)
+    monkeypatch.setattr(files, "as_json", lambda value: value)
+    monkeypatch.setattr(files, "run_sql", lambda _sql, value, *_: saved.append(value))
+    run = SimpleNamespace(key="r", city_id="R-1", city=SimpleNamespace(file=download))
+    assert asyncio.run(files.read_file(cast(RunState, run), "F-1")) is True
+    assert saved[0]["read"]["readable"] is False and saved[0]["without_ai"] is False
+
+
 def test_a_frozen_account_outside_the_trail_does_not_stop_the_case(monkeypatch):
     monkeypatch.setattr(theft, "all_rows", lambda *_: [FREEZE])
     monkeypatch.setattr(theft, "one", lambda *_: None)
-    asyncio.run(theft.confirm_temporary(cast(RunState, SimpleNamespace(key="r")), "K-1", {"NB-1"}))
+    asyncio.run(theft.confirm_temporary(cast(RunState, SimpleNamespace(key="r")), "K-1", {"NB-1"}, set()))
 
 
 @pytest.fixture
@@ -222,3 +240,67 @@ def test_a_quarrel_with_a_freeze_tells_that_the_money_is_still_frozen(two_writer
     run = cast(RunState, SimpleNamespace(key=two_writers, row=lambda: {}))
     asyncio.run(theft.close_when_ready(run, "K-1", 25, "GOODS_QUARREL", ["VICTIM"]))
     assert closed[0][0] == "REJECTED" and "35,000 Tk" in closed[0][1] and "stays frozen" in closed[0][1]
+
+
+def named(ref, amount=None, accounts=(), other=False):
+    return {"transfer_ids": [ref] if isinstance(ref, str) else ref, "amount": amount, "account_ids": list(accounts),
+            "for_somebody_else": other}
+
+
+@pytest.mark.parametrize("claim, words, refs", [
+    (named("TX-MINE"), "", ["TX-MINE"]),                                                   # the payment left the caller's own account
+    (named("TX-WIFE"), "my money is gone", None),                                          # only the number of a stranger's transfer
+    (named("TX-WIFE", 50000), "my 50,000 is gone", None),                                  # the login shows that it is not their money
+    (named("TX-WIFE", other=True), "my wife was robbed", None),                            # says nothing that the records confirm
+    (named("TX-WIFE", 50000, other=True), "my wife lost 50,000", ["TX-WIFE"]),             # an honest helper
+    (named("TX-WIFE", other=True), "my wife Rahima Khatun was robbed", ["TX-WIFE"]),
+    (named("TX-WIFE", accounts=["NB-2"], other=True), "NB-2 was robbed", ["TX-WIFE"]),
+    (named(["TX-MINE", "TX-WIFE"]), "both are mine", ["TX-MINE"]),                         # a stranger's payment hidden next to an own one
+    (named("TX-SKY", 7000), "my 7,000 is gone", ["TX-SKY"]),                               # the login leaves out banks that are not connected
+    (named("TX-SKY"), "my money is gone", None),
+])
+def test_a_stranger_cannot_report_a_transfer_by_its_number_alone(monkeypatch, claim, words, refs):
+    at = datetime(2027, 1, 1, 23, tzinfo=timezone.utc)
+    people = {"BC-1": ("TX-MINE", 9000, {"owner": "Karim Uddin", "view": "FULL"}),
+              "NB-2": ("TX-WIFE", 50000, {"owner": "Rahima Khatun", "view": "FULL"}),
+              "SK-3": ("TX-SKY", 7000, {"view": "LIMITED"})}
+
+    async def look_up(run, account_id):
+        ref, amount, account = people[account_id]
+        return {**account, "account_id": account_id}, [{"ref": ref, "at": at, "amount": amount, "from_account": account_id,
+                                                        "to_account": "DW-9", "dir": "OUT"}]
+
+    async def get(path):
+        return {"from_account": next(a for a, (ref, *_) in people.items() if path == f"/transfers/{ref}")}
+
+    monkeypatch.setattr(money, "look_up", look_up)
+    monkeypatch.setattr(money, "city_now", lambda _: at)
+    run = cast(RunState, SimpleNamespace(get=get, row=lambda: {}))
+    match = asyncio.run(money.find_payment(run, claim, ["BC-1"], words))
+    assert (match["refs"] if match["sure"] else None) == refs
+    assert match["stranger"] is (claim["transfer_ids"] != ["TX-MINE"])
+
+
+@pytest.mark.parametrize("stranger, told", [(True, []), (False, None)])
+def test_who_names_a_strangers_payment_hears_nothing_about_it(monkeypatch, stranger, told):
+    closed = []
+
+    async def close_case(run, case_id, outcome, facts, told):
+        closed.append((outcome, told))
+
+    monkeypatch.setattr(theft, "close_case", close_case)
+    monkeypatch.setattr(theft, "record_step", lambda *_, **__: None)
+    match = {"why": "", "refs": ["TX-WIFE"], "stranger": stranger}
+    first = {"intent": "REQUEST_FREEZE_OTHER", "story_type": "UNKNOWN", "claims_to_be_someone_else": False}
+    asyncio.run(theft.ask_for_payment(cast(RunState, SimpleNamespace(key="r")), {"case_id": "K-1", "victim_bank": "BCB"}, match, first))
+    assert closed == [("REJECTED", told)]
+
+
+def test_a_later_answer_can_show_that_the_report_is_for_somebody_else(two_writers):
+    run_sql("UPDATE evidence SET read_result = %s WHERE run_key = %s AND evidence_id = 'ST-2'", as_json({
+        "text": "It is my mother's account", "read": {"intent": "REPORT_THEFT", "story_type": "UNAUTHORISED", "claims_to_be_someone_else": True,
+                                                     "claims": {"amount": 9000, "transfer_ids": []}}}), two_writers)
+    claim, _ = caller.claim_and_story(two_writers, "K-1", {"intent": "REPORT_THEFT", "story_type": "UNKNOWN",
+                                                          "claims": {"amount": None, "transfer_ids": ["TX-1"]}})
+    assert (claim["for_somebody_else"], claim["amount"]) == (True, 9000)
+    assert "my mother's account" in caller.caller_words(two_writers, "K-1")

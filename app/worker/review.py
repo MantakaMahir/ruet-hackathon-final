@@ -1,5 +1,8 @@
 """A second opinion from the strong model on an account with an unclear score (30 to 64)."""
+import json
+
 from app.ai import steps as ai
+from app.private_logs import mask
 from app.worker.database import one
 from app.worker.records import record_step, save_usage
 from app.worker.run_state import RunState
@@ -10,12 +13,13 @@ ACCOUNT_FIELDS = ("account_id", "bank", "type", "opened", "balance", "view", "si
 async def second_opinion(run: RunState, case_id: str, account: dict, known: dict) -> int:
     """How many points the model moves the score: -10 to 10, or 0 if it gave no usable answer.
 
-    Asked once for each account, and then read back from the step. The owner's name is left out."""
+    Asked once for each account, and then read back from the step. Owners' names and phone numbers are left out."""
     title = f"Second opinion on {account['account_id']}"
     before = one("SELECT result FROM steps WHERE run_key = %s AND case_id = %s AND title = %s", run.key, case_id, title)
     if before:
         return int(before["result"])
-    step = await ai.review_case({**known, "account": {key: account.get(key) for key in ACCOUNT_FIELDS}})
+    facts = {**known, "account": {key: account.get(key) for key in ACCOUNT_FIELDS}}
+    step = await ai.review_case(json.loads(mask(json.dumps(facts, ensure_ascii=False, default=str)), object_hook=without_owner))
     save_usage(run.key, step.usage, case_id)
     review = step.data
     record_step(run.key, case_id, "REVIEW", title, bank=account["bank"], ok=review is not None,
@@ -26,3 +30,8 @@ async def second_opinion(run: RunState, case_id: str, account: dict, known: dict
                 unsure_about=["An officer should look at this case later"] * review.needs_person + review.unsure_about
                 if review else step.problems)
     return review.adjust if review else 0
+
+
+def without_owner(row: dict) -> dict:
+    """A transfer without "to_owner". add_receiver_details() put it there to recognise a school, and "innocent_check" has that."""
+    return {key: value for key, value in row.items() if key != "to_owner"}

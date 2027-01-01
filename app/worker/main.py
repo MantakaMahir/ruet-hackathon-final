@@ -16,9 +16,11 @@ from app.db.connection import load_env
 
 load_env()  # before the AI client is imported, because it reads its settings at import
 
+from app.ai.client import answer_by  # noqa: E402
 from app.city.client import BankDown, CityClient, RunOver  # noqa: E402
 from app.private_logs import start_logs  # noqa: E402
 from app.worker import actions, cases, jobs, messages, rule_change, runs  # noqa: E402
+from app.worker.clock import seconds_for_ai  # noqa: E402
 from app.worker.handle import handle_new_events  # noqa: E402
 from app.worker.run_state import RunState  # noqa: E402
 
@@ -70,7 +72,9 @@ class Worker:
         """A job returns None when done, or the number of seconds until it wants to look again."""
         try:
             jobs.start_job(job)
-            again_in = await JOBS[job["kind"]](self.run_state(job["run_key"]), job)
+            run = self.run_state(job["run_key"])
+            answer_by.set(asyncio.get_running_loop().time() + seconds_for_ai(run.row()))
+            again_in = await JOBS[job["kind"]](run, job)
             save = partial(jobs.finish_job, job, again_in)
         except RunOver:
             save = partial(jobs.finish_job, job, None)

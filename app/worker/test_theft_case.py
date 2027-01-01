@@ -1,0 +1,65 @@
+"""A theft report, from the saved message to the freeze request. The city is pretend, and no AI is called.
+
+They need the local database: python -m pytest app/worker
+"""
+import asyncio
+import json
+from pathlib import Path
+from typing import cast
+
+import pytest
+
+from app.city.client import CityClient, CityError
+from app.db.connection import load_env
+from app.worker.cases import advance_case
+from app.worker.database import all_rows, as_json, run_sql
+from app.worker.run_state import RunState
+from app.worker.test_release_case import PretendCity
+
+load_env()
+CASE = json.loads((Path(__file__).parents[2] / "tests/cases/case-06.json").read_text(encoding="utf8"))
+KEY = "test-theft-case"
+
+
+class City(PretendCity):
+    async def get(self, run_id, path, params=None):
+        if not path.startswith("/transfers/"):
+            return await super().get(run_id, path, params)
+        found = next((t for t in self.case["transfers"] if path.endswith(f"/{t['ref']}")), None)
+        if not found:
+            raise CityError(404, "TRANSFER_NOT_FOUND")
+        return found
+
+    async def post(self, run_id, path, body, key=None):
+        self.sent.append(body)
+        return {"action_id": f"A-{len(self.sent)}", "type": body["type"], "ready_at": self.case["event"]["at"], "result": None}
+
+
+@pytest.mark.parametrize("own, for_other, amount, freezes", [
+    (True, False, None, True),      # the owner of the account
+    (False, True, 45000, True),     # an honest helper, such as a husband for his wife
+    (False, False, None, False),    # a stranger who only names the transfer
+    (False, False, 45000, False),   # a stranger who calls the money their own
+    (False, True, None, False),     # a helper who knows nothing about the payment: we ask first
+])
+def test_a_stranger_gets_nobody_frozen(own, for_other, amount, freezes):
+    event, city = CASE["event"], City(CASE)
+    stranger = {**CASE["accounts"][0], "account_id": "BC-0001", "owner": "Somebody Else"}
+    city.case = {**CASE, "accounts": [*CASE["accounts"], stranger]}
+    read = {"language": "ENGLISH", "intent": "REPORT_THEFT", "story_type": "TRICKED", "claims_to_be_someone_else": for_other, "quotes": [],
+            "claims": {"amount": amount, "transfer_ids": [event["transfer_ref"]], "account_ids": []}}
+    run_sql("DELETE FROM runs WHERE run_key = %s", KEY)
+    run_sql("INSERT INTO runs (run_key, city_run_id, seconds_per_minute, starts_at, ends_at, clock_city, clock_real)"
+            " VALUES (%s, 'R-1', 9, %s, %s::timestamptz + interval '1 hour', %s, now())", KEY, *[event["at"]] * 3)
+    run_sql("INSERT INTO cases (run_key, case_id, victim_bank) VALUES (%s, 'K-1', %s)", KEY, event["bank"])
+    run_sql("INSERT INTO messages (run_key, message_id, case_id, at, bank, text, read_result) VALUES (%s, 'M-1', 'K-1', %s, %s, 'help', %s)",
+            KEY, event["at"], event["bank"], as_json({"read": read, "accounts": event["customer"]["accounts"] if own else ["BC-0001"]}))
+    try:
+        asyncio.run(advance_case(RunState(KEY, cast(CityClient, city)), {"case_id": "K-1"}))
+        assert any(body["type"] == "REQUEST_FREEZE" for body in city.sent) is freezes
+        asked = {body.get("info") for body in city.sent}
+        assert freezes or {"HOW_IT_HAPPENED", "AMOUNT_AND_TIME"} <= asked  # an honest helper can still answer
+        traced = all_rows("SELECT 1 FROM hops WHERE run_key = %s", KEY)
+        assert bool(traced) is freezes  # so a stranger's report also adds no "other victim" to another case
+    finally:
+        run_sql("DELETE FROM runs WHERE run_key = %s", KEY)

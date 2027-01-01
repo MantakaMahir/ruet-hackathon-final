@@ -5,6 +5,7 @@ from app.worker.database import run_sql
 from app.worker.jobs import real_now
 
 DEFAULT_SECONDS_PER_MINUTE = 9
+AI_STOPS_AT = 1.5  # city minutes before the end of the run
 
 
 def city_now(run: dict) -> datetime:
@@ -25,6 +26,11 @@ def minutes_left(run: dict) -> float:
     if not run["ends_at"]:
         return 999
     return (run["ends_at"] - city_now(run)).total_seconds() / 60
+
+
+def seconds_for_ai(run: dict) -> float:
+    """Real seconds in which the AI may still answer. After that, cases must close without it."""
+    return (minutes_left(run) - AI_STOPS_AT) * seconds_per_minute(run)
 
 
 def seconds_per_minute(run: dict) -> float:

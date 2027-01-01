@@ -5,7 +5,7 @@ from urllib.parse import quote
 
 from app.city.client import CityError
 from app.fraud.facts import (
-    add_receiver_details, stop_at_innocent, transfer_from_lookup, transfers_from_list)
+    add_receiver_details, caller_fits, stop_at_innocent, transfer_from_lookup, transfers_from_list)
 from app.fraud.score import AMOUNT_TOLERANCE, MAX_HOPS, innocent_check, match_claim
 from app.fraud.trace import CASH, TraceResult, one_per_ref, trace_run
 from app.worker.clock import city_now
@@ -37,10 +37,13 @@ def live_freezes(account: dict) -> list[dict]:
     return [f for f in account.get("freezes", account.get("own_freezes", [])) if f["status"] in HOLDING]
 
 
-async def find_payment(run: RunState, claim: dict, accounts: list[str]) -> dict:
+async def find_payment(run: RunState, claim: dict, accounts: list[str], words: str) -> dict:
     """match_claim() over the caller's own accounts, and the payer's account if they name a transfer.
 
-    Adds "payer" and "rows", the account the money left and its transfers."""
+    words   everything the caller wrote, for caller_fits(). Without that check, anybody could name a stranger's
+            transfer and get its receiver frozen
+    Adds "payer" and "rows", the account the money left and its transfers, and "stranger": the caller named a
+    payment from an account that is not theirs."""
     found = dict(zip(accounts, await asyncio.gather(*[look_up(run, account_id) for account_id in accounts])))
     for ref in claim["transfer_ids"]:
         if not any(row["ref"] == ref for _, rows in found.values() for row in rows):
@@ -52,10 +55,17 @@ async def find_payment(run: RunState, claim: dict, accounts: list[str]) -> dict:
                     raise
     rows = [row for _, rows in found.values() for row in rows]
     match = match_claim(claim, rows, city_now(run.row()))
+    payers = {row["from_account"] for row in rows if row["ref"] in match["refs"]}
+    if match["sure"] and not all(caller_fits(claim, found[account_id][0], accounts, words)
+                                 for account_id in payers & found.keys()):
+        match = match_claim(claim, [row for account_id in accounts for row in found[account_id][1]], city_now(run.row()))
+        if not match["sure"]:
+            match["why"] = "The caller does not own the account that paid, and did not show that they know of this payment"
     payer = next((row["from_account"] for row in rows if row["ref"] in match["refs"]), None)
     if match["sure"] and not claim["amount"]:
         match = add_second_payments(match, [row for row in rows if row["from_account"] == payer])
-    return {**match, "payer": found[payer][0] if payer else None, "rows": found[payer][1] if payer else []}
+    return {**match, "stranger": bool(payers - set(accounts)),
+            "payer": found[payer][0] if payer else None, "rows": found[payer][1] if payer else []}
 
 
 def add_second_payments(match: dict, sent: list[dict]) -> dict:
