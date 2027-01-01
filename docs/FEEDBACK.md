@@ -10,7 +10,6 @@ Updated at 09:58 on commit 05b607e.
 | --- | --- | --- | --- | --- |
 | 3 | FIX, decision needed | Mantaka | If the AI cannot tell what the story is, a real theft stops at 64. Only NEON has temporary freezes, so at the other banks nothing is frozen. A later statement can repair this, but only if the AI reads that one well | Cases 6, 8 and 11 with the story set to UNKNOWN |
 | 5 | FIX, decision needed | Mantaka | Side effect of fixing number 2: if the thief uses an old, normal-looking account and the money is still there, the score stops at 64. Outside NEON nothing is frozen until the money moves | Cases 6 and 8 with the receiver opened in 2023 and 12 payments a month |
-| 4 | LATER | Mantaka | After signing out, a copied old sign-in cookie still works, for up to 12 hours | Copy the cookie, sign out, open /cases with the old cookie |
 
 ## Fixed and tested again
 
@@ -18,6 +17,7 @@ Updated at 09:58 on commit 05b607e.
 | --- | --- | --- |
 | 1 | The Documents page showed FC-02, from an issuer that may not make rules, as in force | FC-02 is now "not in force", and real rules such as BC-M04 still are. Checked in the code, not on the live page |
 | 2 | A caller who really paid an honest person could get that person's money frozen for good | The same two tries now end with a temporary freeze at NEON and no freeze at OHB. All 12 cases still pass |
+| 4 | After signing out, a copied old sign-in cookie still worked | Sessions now live in the database and end at sign-out. Automatic test, 10:15 |
 
 ## Checked and working
 

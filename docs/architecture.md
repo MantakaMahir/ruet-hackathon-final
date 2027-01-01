@@ -101,14 +101,38 @@ A bank sees a case only if its customer was robbed, or the money passed through 
 
 **Why:** the other bank needs enough to trust the freeze, not a stranger's private life. The server applies this when it reads the data (`app/web/page_data.py`), not in the page.
 
-## 6. Known limits
+## 6. Security
+
+Everything from outside is untrusted: customer messages, files, web forms, and what the AI writes.
+
+| Attack | What stops it | Where |
+| --- | --- | --- |
+| A message tells the AI to freeze or release money | The AI only fills a fixed form. Code checks it against the bank's records and decides | `app/ai/checks.py`, `app/fraud/decide.py` |
+| A liar reports a real payment as theft | A permanent freeze also needs a warning sign in the bank's records | `app/fraud/score.py` |
+| A stranger asks about, or wants to unfreeze, an account | No details for a caller who is not the owner. Lifting a freeze needs a one-time code, recent activity and proof of where the money came from | `app/worker/release.py` |
+| Fake events sent to us | `/events` needs the secret key, compared in constant time | `app/web/events.py` |
+| SQL injection | Values are always sent apart from the SQL | 110 attack requests on a test copy, none worked |
+| Script in a message or notice | Pages escape all text, and the browser may run only our own script file | Content-Security-Policy in `app/web/main.py` |
+| A hidden form on another site | Every form carries a secret token (CSRF), and no site may show our pages in a frame | `check_csrf` in `app/web/main.py` |
+| Guessing passwords | 5 wrong tries for one email, or 30 from one address, then a 15 minute wait. Passwords are stored with scrypt and a salt | `too_many_tries` in `app/web/main.py` |
+| A stolen sign-in cookie | The session lives in our database as a hash. Signing out ends it at once, and it ends by itself after 12 hours | `sessions` in `app/db/schema.sql` |
+| One bank opens another bank's case | The server filters every read. A hidden case looks the same as a missing one: 404 | `app/web/page_data.py` |
+| Someone breaks into the app | It runs as its own user without admin rights. It cannot write to the system, load drivers or see other programs | `deploy/hardening.conf` |
+| Someone steals the deploy key | That key can only send a new version to our deploy script. It cannot open a shell | `deploy/deploy.sh` |
+| A harmful package update | Exact versions are fixed, and `pip-audit` found no known hole on 1 January | `requirements.txt` |
+
+**Also:** all traffic uses https. Only ports 22, 80 and 443 are open for web and admin work, and server login needs a key, not a password. The database and the app listen only inside the server. Secrets live in one file that only root and the app can read, never in GitHub. Sign-ins, failed tries and admin choices are written to the log, without emails or passwords.
+
+**Not done:** no second sign-in step, no password reset, and no separate security test by other people. The admin password is in the server's settings file, so change it after the event. A harmful new version that passes our tests would still be deployed.
+
+## 7. Known limits
 
 - The scores and bars are our own choices. We still have to tune them on the Test Runner.
 - A theft story alone can never cause a permanent freeze: the bank's records must show a warning sign on the account. A liar who names a really new account can still pass, so we release a freeze when the owner asks and the records prove the money is honest.
 - A bank that is not connected shows less, so the trail there is marked unsure.
 - Everything runs on one server. If it stops, so do we, until it is back and catches up.
 
-## 7. Where to look in the code
+## 8. Where to look in the code
 
 | Part | Folder |
 | --- | --- |
