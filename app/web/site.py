@@ -10,6 +10,7 @@ import re
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -61,4 +62,5 @@ def payload(name: str):
 
 def add_files(app) -> None:
     if (FOLDER / "_next").is_dir():
-        app.mount("/_next", StaticFiles(directory=FOLDER / "_next"), name="built")
+        # Only these public files are compressed, never an answer that holds a form token.
+        app.mount("/_next", GZipMiddleware(StaticFiles(directory=FOLDER / "_next")), name="built")
