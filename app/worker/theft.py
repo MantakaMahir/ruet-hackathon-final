@@ -88,7 +88,7 @@ async def advance(run: RunState, case: dict) -> float | None:
         arrived = [hop for hop in trace.hops if hop["to_account"] == account_id and hop["case_id"] == case_id]
         if not arrived:
             continue
-        choice = decide(theft, account_score)
+        choice = not_twice(run.key, case_id, account_id, decide(theft, account_score))
         here = sum(lot["amount"] for lot in trace.holdings.get(account_id, []) if lot["case_id"] == case_id)
         small = here < SMALL_PART * match["total"]  # a freeze would hurt the receiver more than it saves
         if not here:
@@ -156,6 +156,15 @@ def facts_on_the_trail(run: RunState, case_id: str, trace: TraceResult, seen: di
                               other_victims=victims)
         found[account_id] = facts, score.score_account(facts)
     return found
+
+
+def not_twice(run_key: str, case_id: str, account_id: str, choice: dict) -> dict:
+    """After the owner proved this money and we lifted our freeze, the same report must not freeze it again."""
+    if one("SELECT 1 AS yes FROM freezes WHERE run_key = %s AND case_id = %s AND account_id = %s AND status = 'RELEASED'"
+           " LIMIT 1", run_key, case_id, account_id):
+        return {"action": "REFUSE", "confidence": 0,
+                "reason": "The owner proved where this money came from, and we lifted the freeze."}
+    return choice
 
 
 def weak_sign(choice: dict, facts: dict) -> list[str]:

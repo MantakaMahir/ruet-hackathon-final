@@ -160,3 +160,12 @@ def test_the_callers_own_answer_can_end_the_theft_story(two_writers, answer, sto
     assert now == story
     theft_score = score_theft({"claim_matches": True, "story_type": now, "first_payment": True, "unusual_amount": True})
     assert (theft_score.total >= FREEZE_BAR) is freezes and (freezes or theft_score.total < ASK_BAR)
+
+
+@pytest.mark.parametrize("status, action", [("RELEASED", "REFUSE"), ("LAPSED", "FREEZE")])
+def test_a_released_account_is_not_frozen_again_for_the_same_report(two_writers, status, action):
+    run_sql("INSERT INTO freezes (run_key, freeze_id, case_id, account_id, amount, kind, status)"
+            " VALUES (%s, 'FZ-1', 'K-1', 'NB-1', 20000, 'PERMANENT', %s)", two_writers, status)
+    choice = {"action": "FREEZE", "confidence": 65, "reason": ""}
+    assert theft.not_twice(two_writers, "K-1", "NB-1", choice)["action"] == action
+    assert theft.not_twice(two_writers, "K-2", "NB-1", choice)["action"] == "FREEZE"  # another report still counts

@@ -38,6 +38,10 @@ def save_results(run: RunState, case_id: str) -> None:
             if lifted:
                 run_sql("UPDATE freezes SET status = 'RELEASED' WHERE run_key = %s AND freeze_id = %s",
                         run.key, action["body"]["freeze_id"])
+                # The theft case that placed this freeze may have texts ready with the old amount.
+                run_sql("UPDATE cases SET frozen_amount = cases.frozen_amount - f.amount, message_to_caller = NULL"
+                        " FROM freezes f WHERE f.run_key = %s AND f.freeze_id = %s AND cases.status = 'OPEN'"
+                        " AND cases.run_key = f.run_key AND cases.case_id = f.case_id", run.key, action["body"]["freeze_id"])
             record_step(run.key, case_id, "RELEASE_RESULT", f"Release {status.lower()}", ok=lifted,
                         reason=action["body"]["reason"], shared_text=f"Release {status.lower()}.",
                         evidence=action["body"]["evidence"], result=result.get("reason") or "RELEASED")
