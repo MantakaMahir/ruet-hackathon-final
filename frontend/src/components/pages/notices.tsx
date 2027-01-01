@@ -64,7 +64,7 @@ function NoticeCard({ notice, reload }: { notice: Notice; reload: () => Promise<
               <NoticeForm path={`/api/notices/${notice.id}`} button="Save change" rows={4} notice={notice}
                 saved={async () => { await reload(); details.current?.removeAttribute("open"); }} />
               <div className="grid justify-items-start gap-2 border-t pt-4">
-                <Button variant="destructive" disabled={remove.busy} onClick={() => void remove.submit(`/api/notices/${notice.id}/delete`, {}, reload)}>Remove this notice</Button>
+                <Button variant="destructive" disabled={remove.busy} onClick={() => { if (confirm("Remove this notice? It cannot be brought back.")) void remove.submit(`/api/notices/${notice.id}/delete`, {}, reload); }}>Remove this notice</Button>
                 <SendProblem problem={remove.problem} />
               </div>
             </div>
