@@ -169,3 +169,22 @@ def test_a_released_account_is_not_frozen_again_for_the_same_report(two_writers,
     choice = {"action": "FREEZE", "confidence": 65, "reason": ""}
     assert theft.not_twice(two_writers, "K-1", "NB-1", choice)["action"] == action
     assert theft.not_twice(two_writers, "K-2", "NB-1", choice)["action"] == "FREEZE"  # another report still counts
+
+
+@pytest.mark.parametrize("left, closes", [(10, False), (0.5, True)])
+def test_a_case_in_any_language_closes_even_if_the_reply_fails(two_writers, monkeypatch, left, closes):
+    run_sql("UPDATE messages SET text = 'amar টাকা gese', read_result = jsonb_set(read_result, '{read,language}', '\"MIXED\"')"
+            " WHERE run_key = %s", two_writers)
+    monkeypatch.setattr(closing.checks, "detect_language", lambda _: "MIXED")
+    monkeypatch.setattr(closing, "minutes_left", lambda _: left)
+
+    async def post(path, body):
+        raise BankDown(503, "BANK_UNAVAILABLE")
+
+    run = cast(RunState, SimpleNamespace(key=two_writers, post=post, row=lambda: {}))
+    work = closing.text_for_everybody(run, "K-1", "the result", ["VICTIM"])
+    if closes:  # no time for another try
+        assert asyncio.run(work) == closing.OWNER_HAS_THE_RESULT["ENGLISH"]
+    else:
+        with pytest.raises(BankDown):
+            asyncio.run(work)  # the job tries again

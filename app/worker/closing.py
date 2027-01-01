@@ -14,11 +14,11 @@ log = logging.getLogger("worker")
 
 # For a case with more than one caller. True for all of them, and it gives nothing away.
 OWNER_HAS_THE_RESULT = {
-    "ENGLISH": "We have finished our work on this report. The owner of the account got the result in a separate reply."
+    "ENGLISH": "We have finished our work on this report. Only the owner of the account gets the result, in a separate reply."
                " We may not give details of an account to anyone else.",
-    "BANGLISH": "Ei report niye amader kaj shesh. Account er malik ke alada reply te fol janano hoyeche."
+    "BANGLISH": "Ei report niye amader kaj shesh. Fol shudhu account er malik ke alada reply te janano hoy."
                 " Onno kauke account er tothyo deya jay na.",
-    "BANGLA": "এই অভিযোগ নিয়ে আমাদের কাজ শেষ। অ্যাকাউন্টের মালিককে আলাদা উত্তরে ফল জানানো হয়েছে।"
+    "BANGLA": "এই অভিযোগ নিয়ে আমাদের কাজ শেষ। ফল শুধু অ্যাকাউন্টের মালিককে আলাদা উত্তরে জানানো হয়।"
               " অন্য কাউকে অ্যাকাউন্টের তথ্য দেওয়া যায় না।",
 }
 
@@ -107,7 +107,13 @@ async def text_for_everybody(run: RunState, case_id: str, result: str, told: lis
     for row in rows:
         sent = row["reply_text"] == result and row["reply_status"] in ("SENT", "UNKNOWN")  # before a restart
         if row["message_id"] in told and not sent:
-            await send_reply(run, row["message_id"], result, "The result, only for the owner of the account", [])
+            try:
+                await send_reply(run, row["message_id"], result, "The result, only for the owner of the account", [])
+            except CityError:  # it did not arrive
+                if minutes_left(run.row()) > 1:
+                    raise  # the job tries again, and the case closes after that
+                log.warning("message=%s the owner did not get the result", row["message_id"])
     message = deciding_message(run.key, case_id)
     language = message["read_result"]["read"]["language"]
-    return OWNER_HAS_THE_RESULT[checks.detect_language(message["text"]) if language == "MIXED" else language]
+    language = checks.detect_language(message["text"]) if language == "MIXED" else language
+    return OWNER_HAS_THE_RESULT.get(language, OWNER_HAS_THE_RESULT["ENGLISH"])
