@@ -58,3 +58,35 @@ def test_the_outcome_follows_the_real_freeze(monkeypatch, city_status, outcome):
     asyncio.run(release.finish(Mock(get=get), "K-1", sent))
     assert closed[0][0] == outcome
     assert ("released_amount" in closed[0][1]) == (outcome == "RELEASED")
+
+
+def payment(ref, days_ago, amount, sender):
+    return {"ref": ref, "at": NOW - timedelta(days=days_ago), "amount": amount, "from_account": sender, "from_bank": "B",
+            "to_account": "MINE", "to_bank": "B", "memo": None, "dir": "IN", "dealt_before": None}
+
+
+RENT = [payment("R1", 62, 20000, "TENANT"), payment("R2", 31, 20000, "TENANT")]
+
+
+@pytest.mark.parametrize("rows, stolen, signs, proven", [
+    (RENT + [payment("T1", 0, 20000, "TENANT")], ["T1"], {"split_at_start": True}, True),     # the usual rent
+    (RENT + [payment("T1", 0, 20000, "TENANT")], ["T1"], {"many_accounts": True}, False),     # a strong sign
+    (RENT + [payment("T1", 0, 20000, "TENANT")], ["T1"], {"sent_on_fast": True}, False),      # money was sent on
+    (RENT + [payment("T1", 0, 90000, "TENANT")], ["T1"], {"split_at_start": True}, False),    # far more than the rent
+    ([payment("T1", 0, 20000, "STRANGER")], ["T1"], {"split_at_start": True}, False),         # never paid before
+    (RENT + [payment("T1", 0, 20000, "TENANT"), payment("T2", 0, 9000, "STRANGER")], ["T2"],  # the rent does not
+     {"split_at_start": True}, False)])                                                       # prove other money
+def test_only_the_records_can_free_reported_money(monkeypatch, rows, stolen, signs, proven):
+    account = {"account_id": "MINE", "type": "PERSONAL", "opened": "2022-01-01", "view": "FULL", "balance": 20000,
+               "monthly": [{"month": f"2026-{m}", "in": 30000, "out": 29000, "count": 6} for m in (10, 11, 12)]}
+
+    async def follow_money(_):
+        return Mock(hops=[{"transfer_ref": ref, "to_account": "MINE"} for ref in stolen]), {"MINE": (account, rows)}
+
+    monkeypatch.setattr(release, "one", lambda *_: {"case_id": "K-1"})
+    monkeypatch.setattr(release, "follow_money", follow_money)
+    monkeypatch.setattr(release, "facts_on_the_trail", lambda *_: {"MINE": (signs, None)})
+    amount = next(row["amount"] for row in rows if row["ref"] == stolen[0])
+    source = asyncio.run(release.check_source(Mock(key="k"), account, rows, {"amount": amount}, {"amount": amount}))
+    assert source["proven"] is proven
+    assert source["payment"]["ref"] == stolen[0]

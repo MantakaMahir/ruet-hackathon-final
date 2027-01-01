@@ -45,7 +45,6 @@ UNKNOWN_STORY_CAP = 64      # no clear story, so never a permanent freeze
 FREEZE_BAR = 65             # waiting loses the money, and a wrong freeze can be released
 TEMPORARY_BAR = 50          # a temporary freeze ends by itself, so its bar is lower
 ASK_BAR = 30                # below this there is nothing worth asking
-RELEASE_BAR = 40            # for the worker: under this, lift a freeze we placed ourselves
 REVIEW_LIMIT = 10           # a review may move the score a little, never decide it
 
 # What the words above mean in numbers, used by facts.py and trace.py.
@@ -74,6 +73,8 @@ REGULAR_PAYMENTS = 2        # earlier payments from one sender that suggest they
 # Warning signs in the bank's records. A caller who lies about a real payment cannot make these up.
 RECORD_SIGNS = ("is_new", "many_accounts", "emptied", "other_confirmed_case", "other_victims", "paid_by_suspect",
                 "sim_changed", "split_at_start", "far_above_usual")
+# An honest account can show these too, after one unlucky payment. So they never stop a release that the records prove.
+WEAK_SIGNS = ("is_new", "other_victims", "sim_changed", "split_at_start", "far_above_usual")
 STOLEN_STORIES = ("UNAUTHORISED", "TRICKED")
 INNOCENT_STORIES = ("WRONG_NUMBER", "NOT_A_LOSS")
 TRADE_TYPES = ("BUSINESS", "MERCHANT", "SHOP")
@@ -238,6 +239,12 @@ def score_account(facts):
     if facts.get("limited_view"):
         unsure.insert(0, "This bank is not connected, so owner, balance and notes are hidden")
     return _score(points, caps, unsure)
+
+
+def has_strong_sign(facts):
+    """True if the bank's records show more than what can also happen to an honest account."""
+    return bool(facts.get("sent_on_fast") or facts.get("sent_on_in_an_hour")
+                or any(facts.get(sign) for sign in RECORD_SIGNS if sign not in WEAK_SIGNS))
 
 
 def _points(rows):

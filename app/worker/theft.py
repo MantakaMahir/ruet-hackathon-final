@@ -11,6 +11,7 @@ from app.fraud import score
 from app.fraud.decide import cap_to_case_total, decide, freeze_amount
 from app.fraud.facts import account_facts, theft_facts
 from app.fraud.rules import RuleChoice, choose_rule
+from app.fraud.trace import TraceResult
 from app.worker.actions import OPEN_STATUSES, ask_city, case_actions
 from app.worker.clock import city_now, minutes_left, seconds_per_minute
 from app.worker.caller import ask_caller, claim_and_story, compare_files, deciding_message, files, read_answers, still_waiting
@@ -65,9 +66,8 @@ async def advance(run: RunState, case: dict) -> float | None:
                          [run.key, ref, case_id])
 
     trace, seen = await follow_money(run)
-    victims = other_victims(run.key, case_id)
     theft = score.score_theft(theft_facts(claim, match, story, match["payer"], match["rows"],
-                                          victims, [file for file in files(run.key, case_id)  # not a file of somebody else
+                                          other_victims(run.key, case_id), [file for file in files(run.key, case_id)  # not a file of somebody else
                                                     if (file["message_id"] or message["first_id"]) == message["message_id"]]))
     run_sql("UPDATE cases SET stolen_amount = %s, urgent = true WHERE run_key = %s AND case_id = %s",
             match["total"], run.key, case_id)
@@ -77,16 +77,10 @@ async def advance(run: RunState, case: dict) -> float | None:
                 evidence=match["refs"], confidence=theft.total, points=theft.points, unsure_about=theft.unsure_about)
 
     best, unclear = 0, []
-    scores: dict[str, int] = {}
     certain: set[str] = set()
-    for account_id in sorted(seen, key=lambda a: min((h["hop"] for h in trace.hops if h["to_account"] == a), default=99)):
+    for account_id, (facts, account_score) in facts_on_the_trail(run, case_id, trace, seen).items():
         account, rows = seen[account_id]
         arrived = [hop for hop in trace.hops if hop["to_account"] == account_id and hop["case_id"] == case_id]
-        facts = account_facts(account, rows, trace, city_now(run.row()), scores,
-                              other_confirmed_case=frozen_by_another_case(run.key, case_id, account_id),
-                              other_victims=victims)
-        account_score = score.score_account(facts)
-        scores[account_id] = account_score.total
         if not arrived:
             continue
         choice = decide(theft, account_score)
@@ -140,6 +134,20 @@ async def advance(run: RunState, case: dict) -> float | None:
 
 
 # --- Facts from our own records ---
+
+def facts_on_the_trail(run: RunState, case_id: str, trace: TraceResult, seen: dict) -> dict[str, tuple[dict, score.Score]]:
+    """Facts and score of every account the money reached. First receivers first, because a suspect makes the next
+    account suspect too. A release request uses the same facts as the theft case."""
+    victims = other_victims(run.key, case_id)
+    found: dict[str, tuple[dict, score.Score]] = {}
+    for account_id in sorted(seen, key=lambda a: min((h["hop"] for h in trace.hops if h["to_account"] == a), default=99)):
+        account, rows = seen[account_id]
+        facts = account_facts(account, rows, trace, city_now(run.row()), {a: s.total for a, (_, s) in found.items()},
+                              other_confirmed_case=frozen_by_another_case(run.key, case_id, account_id),
+                              other_victims=victims)
+        found[account_id] = facts, score.score_account(facts)
+    return found
+
 
 def weak_sign(choice: dict, facts: dict) -> list[str]:
     """Liars can point at an honest new account, or lie together. We still freeze, because most thieves look the

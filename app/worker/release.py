@@ -11,17 +11,18 @@ from app.city.client import CityError
 from app.fraud.decide import decide_release
 from app.fraud.facts import add_receiver_details
 from app.fraud.rules import choose_rule
-from app.fraud.score import TONIGHT_HOURS, innocent_check
+from app.fraud.score import TONIGHT_HOURS, has_strong_sign, innocent_check
 from app.fraud.trace import CASH
 from app.worker.actions import ask_city, case_actions
 from app.worker.caller import answer, ask_caller, claim_and_story, compare_files, read_answers, still_waiting
 from app.worker.clock import city_now, seconds_per_minute
 from app.worker.closing import close_case
 from app.worker.database import one, the_row
-from app.worker.money import live_freezes, look_up
+from app.worker.money import follow_money, live_freezes, look_up
 from app.worker.records import record_step
 from app.worker.results import save_results
 from app.worker.run_state import RunState
+from app.worker.theft import facts_on_the_trail
 
 RECENT_DAYS = 30  # "recent activity" that a caller should be able to describe
 SIM_HOURS = 72    # city notice: after a SIM change, a correct code proves nothing for this long
@@ -94,7 +95,8 @@ async def advance(run: RunState, case: dict) -> float | None:
                 evidence=list(evidence.values()), unsure_about=rule.unsure_about, ok=decision["action"] == "RELEASE")
     if decision["action"] == "REFUSE":
         return await close_case(run, case_id, "RELEASE_REFUSED",
-                                {"frozen_amount": freeze["amount"], "why": decision["reason"]}, None if identity[0] else [])
+                                {"frozen_amount": freeze["amount"], "why": decision["reason"] if source["proven"] else
+                                 "The freeze stays. " + source["why"]}, None if identity[0] else [])
 
     sent = await ask_city(run, case_id, f"release {freeze['freeze_id']}", {
         "type": "RELEASE_FREEZE", "freeze_id": freeze["freeze_id"],
@@ -141,12 +143,19 @@ async def check_source(run: RunState, account: dict, rows: list[dict], freeze: d
     payment = next((row for row in paid_in if row["amount"] == freeze["amount"]), None) \
         or next((row for row in paid_in if row["amount"] > freeze["amount"]), None)
     result = {"proven": False, "payment": payment, "evidence": [mine], "unsure_about": []}
+    reported = one("SELECT case_id FROM stolen_parts WHERE run_key = %s AND account_id = %s LIMIT 1", run.key, mine)
+    questioned = [payment]  # the payments that need proof
+    if reported:
+        trace, seen = await follow_money(run)
+        refs = {hop["transfer_ref"] for hop in trace.hops if hop["to_account"] == mine}
+        questioned = [row for row in paid_in if row["ref"] in refs]
+        payment = result["payment"] = max(questioned, key=lambda row: row["amount"], default=None)
     if not payment:
         return {**result, "why": "We could not find the payment that was frozen.",
                 "unsure_about": ["Which payment the freeze is about"]}
     result["evidence"] = [mine, payment["ref"]]
-    if one("SELECT 1 AS yes FROM stolen_parts WHERE run_key = %s AND account_id = %s LIMIT 1", run.key, mine):
-        return {**result, "why": "Money from a theft report of tonight is in this account."}
+    if reported and has_strong_sign(facts_on_the_trail(run, reported["case_id"], trace, seen)[mine][0]):
+        return {**result, "why": "A customer reported this money as stolen, and the records show more warning signs."}
     if claim["amount"] and claim["amount"] not in (payment["amount"], freeze["amount"]):
         return {**result, "why": "The amount in the caller's statement does not match the records."}
     # Judge the account as it was around that payment, which may have come before tonight.
@@ -154,6 +163,15 @@ async def check_source(run: RunState, account: dict, rows: list[dict], freeze: d
     paid = {row["to_account"] for row in near if row["at"] >= payment["at"]} - {mine, CASH, None}
     receivers = dict(zip(paid, await asyncio.gather(*[run.get(f"/accounts/{account_id}") for account_id in paid])))
     innocent = innocent_check(account, add_receiver_details(near, receivers))
-    return {**result, "proven": innocent["proven"] or innocent["regular_sender"], "why": innocent["explanation"] + ".",
-            "evidence": list(dict.fromkeys(result["evidence"] + innocent["evidence"])),
-            "unsure_about": innocent["unsure_about"]}
+    # Regular payments only prove the money of that same sender.
+    paid_by = {row["ref"]: row["from_account"] for row in rows}
+    regular = innocent["regular_sender"] and {paid_by[ref] for ref in innocent["evidence"]} == \
+        {row["from_account"] for row in questioned}
+    proven = innocent["proven"] or regular
+    why, unsure = innocent["explanation"] + ".", innocent["unsure_about"]
+    if not proven:
+        why = "The bank's records do not show where this money came from. The sender has no regular payments to this" \
+              " account that fit it, and it is no known shop or school fee."
+        unsure = unsure + ["The owner may be honest. Only papers that we cannot check could prove this payment"]
+    return {**result, "proven": proven, "why": why, "unsure_about": unsure,
+            "evidence": list(dict.fromkeys(result["evidence"] + innocent["evidence"]))}
