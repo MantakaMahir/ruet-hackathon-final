@@ -15,10 +15,10 @@ City <--lookups, actions-- worker <--next job-------+
 | Folder | Owner | Holds |
 | --- | --- | --- |
 | `app/web/` | Mantaka | Sign-in, page routes, screens, styles, `page_data.py` (section 4) |
-| `app/web/events.py` | Mantaka | `POST /events` and `/health` |
-| `app/db/` | Mantaka | `schema.sql` (section 2) and the connection |
-| `app/worker/` | Mantaka | Event handling, case steps, timers, catch-up |
-| `app/city/` | Mantaka | City API client |
+| `app/web/events.py` | Ismail | `POST /events` and `/health` |
+| `app/db/` | Ismail | `schema.sql` (section 2) and the connection |
+| `app/worker/` | Ismail | Event handling, case steps, timers, catch-up |
+| `app/city/` | Ismail | City API client |
 | `app/fraud/` | Mantaka | Gates, score, tracing, amounts, rule choice. No network calls |
 | `app/ai/` | Mantaka | Instructions, output shapes, model calls, cost |
 | `tests/` | Mobin | Cases and answers |

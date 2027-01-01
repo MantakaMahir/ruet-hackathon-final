@@ -24,7 +24,7 @@ Status: TODO, DOING, DONE, BLOCKED. Ids in brackets point to `docs/question.md`.
 | MA7 Pitch, 4 minutes live plus 4 minutes of questions | 2:30 | TODO | `docs/pitch.md` |
 | MA8 Question practice | 4:00 | TODO | |
 
-## Ismail: architecture, optimisation and VPS
+## Ismail: backend, architecture, optimisation and VPS
 
 | Step | By | Status |
 | --- | --- | --- |
@@ -40,7 +40,7 @@ Status: TODO, DOING, DONE, BLOCKED. Ids in brackets point to `docs/question.md`.
 | Approved BCB and NEON logins for the form | 3:15 | TODO |
 | Submit the form | 3:30 | TODO |
 
-## Backend: Mantaka, with an agent
+## Backend: Ismail owns it. Mantaka's agent writes the first version, then hands it over
 
 | Step | By | Status |
 | --- | --- | --- |
@@ -60,7 +60,7 @@ Status: TODO, DOING, DONE, BLOCKED. Ids in brackets point to `docs/question.md`.
 | One bank cannot open another bank's case [U10 U11] | 10:00 | DOING |
 | Money map [O2] | 12:00 | TODO |
 
-## Mobin: testing only
+## Mobin: testing, screens check and demo flow
 
 | Step | By | Status |
 | --- | --- | --- |

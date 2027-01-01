@@ -21,9 +21,9 @@ The question paper wins over the playbook. Never hard-code a case, person, accou
 
 | Person | Only they change |
 | --- | --- |
-| Mantaka | `docs/question.md`, `docs/decision.md`, `docs/SPEC.md`, `docs/CONTRACT.md`, `docs/pitch.md`, `app/ai/`, `app/fraud/`, `app/` (built with agents) |
-| Ismail | `docs/architecture.md`, `docs/live.md`, `docs/speed.md`, `deploy/`, `README.md`, the VPS, packages, and speed or cost changes in `app/` after telling Mantaka |
-| Mobin | Testing only: `tests/`, `docs/facts.md`, `docs/FEEDBACK.md`, `docs/scores.md` |
+| Mantaka | AI and decision logic: `app/ai/`, `app/fraud/`. Product choices, `docs/question.md`, `docs/decision.md`, `docs/SPEC.md`, `docs/CONTRACT.md`, `docs/pitch.md` |
+| Ismail | Backend and deployment: `app/worker/`, `app/city/`, `app/db/`, `app/web/events.py`, `deploy/`, packages, the VPS, `README.md`, `docs/architecture.md`, `docs/live.md`, `docs/speed.md` |
+| Mobin | Everything else: testing, trying and checking the screens (`app/web/`), demo flow, `tests/`, `docs/facts.md`, `docs/FEEDBACK.md`, `docs/scores.md` |
 
 Each person also owns their own file in `docs/ideas/` and `docs/status/`. If you need a change in someone else's file, write a REQUEST line in your own status file. Only Ismail installs packages and deploys.
 
