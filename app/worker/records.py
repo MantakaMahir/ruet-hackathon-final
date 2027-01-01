@@ -54,8 +54,10 @@ def record_step(run_key: str, case_id: str, type: str, title: str, *, reason: st
         )
         doubts = [doubt for doubt in unsure_about or [] if NOT_CONNECTED not in doubt]
         if doubts:
+            # An unclear message, such as a relative's second one, changes nothing once the theft is found in the records.
             # The victim's bank reads this, so a doubt from another bank's records is named without its details.
             conn.execute("UPDATE cases SET unsure = true, unsure_reason = coalesce(unsure_reason,"
-                         " CASE WHEN victim_bank <> %s THEN %s ELSE %s END) WHERE run_key = %s AND case_id = %s",
-                         [bank, doubt_at(bank), "; ".join(doubts), run_key, case_id])
+                         " CASE WHEN victim_bank <> %s THEN %s ELSE %s END) WHERE run_key = %s AND case_id = %s"
+                         " AND NOT (%s AND coalesce(stolen_amount, 0) > 0)",
+                         [bank, doubt_at(bank), "; ".join(doubts), run_key, case_id, type == "MESSAGE"])
     log.info("case=%s step=%s ok=%s", case_id, type, ok)
