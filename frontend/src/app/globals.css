@@ -85,7 +85,7 @@
   * { @apply border-border; }
   html { @apply font-sans; scroll-padding-top: 1rem; accent-color: var(--primary); }
   body { @apply bg-background text-foreground text-[1.0625rem] leading-relaxed antialiased; }
-  h1 { @apply text-[1.75rem] leading-tight font-semibold tracking-tight text-balance max-sm:text-2xl; }
+  h1 { @apply text-[1.75rem] leading-tight font-semibold tracking-[-0.01em] text-balance max-sm:text-2xl; }
   h2 { @apply text-xl leading-snug font-semibold; }
   h3 { @apply text-[1.0625rem] leading-snug font-semibold; }
   ::selection { background: #bfdde3; color: var(--foreground); }

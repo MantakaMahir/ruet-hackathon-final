@@ -131,5 +131,5 @@ export function FieldError({ id, children }: { id: string; children?: string }) 
 
 /** Why a button or a form did not work, when it is not about one field. */
 export function SendProblem({ problem }: { problem: { title: string; text: string; errors?: unknown } | null }) {
-  return <div role="alert">{problem && !problem.errors && <p className="animate-open text-[0.9375rem] font-medium text-risk">{problem.title}. {problem.text}</p>}</div>;
+  return <div role="alert" className="empty:absolute">{problem && !problem.errors && <p className="animate-open text-[0.9375rem] font-medium text-risk">{problem.title}. {problem.text}</p>}</div>;
 }
