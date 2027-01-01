@@ -22,6 +22,8 @@ Everything here is fictional: Byte City, its five banks (`BCB`, `DOEL`, `NEON`, 
 - **Lifts** a freeze when the owner asks and the records prove that the money is honest. Otherwise it refuses and says why.
 - **Shows** every step to the officers, and says what we were unsure about.
 - **Hides** what a bank should not see. An officer sees only cases that involve their bank, and another bank's customer details stay hidden.
+- **Links** cases whose money went to the same account, and draws the money's way bank by bank.
+- **Learns from officers:** an officer marks a decision as wrong and says why. Later decisions on accounts like it count that, and show it.
 - **Admin page:** approve or suspend banks, see failures and AI cost.
 
 No person has to approve a freeze. People check the work afterwards.
@@ -97,7 +99,7 @@ How to restart, read logs and roll back: [docs/live.md](docs/live.md).
 
 ## Known limits
 
-- The scores are our own choices. We still have to tune them on more test problems.
+- The points are our own choices, guided by research and tested on 12 sample cases: [docs/evidence.md](docs/evidence.md). Real banks would tune them on real cases.
 - A real payment plus a convincing lie can still cause a wrong freeze. The owner can get it lifted if the bank's records prove the money: a known shop, or a sender who paid them regularly before. A first payment from a stranger, such as a car sale, stays frozen until a bank officer checks it.
 - A bank that is not connected shows us less, so the trail there is less certain.
 - Everything runs on one server. If it stops, work waits until it is back.
