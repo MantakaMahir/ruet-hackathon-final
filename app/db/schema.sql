@@ -104,6 +104,8 @@ CREATE TABLE IF NOT EXISTS steps (
     FOREIGN KEY (run_key, case_id) REFERENCES cases ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS steps_by_case ON steps (run_key, case_id, at, id);
+-- Only for a decision on one account: {"account_id", "first_receiver", "signs", "correction_id"}.
+ALTER TABLE steps ADD COLUMN IF NOT EXISTS about jsonb;
 
 CREATE TABLE IF NOT EXISTS actions (
     key        text PRIMARY KEY,
@@ -248,6 +250,25 @@ CREATE TABLE IF NOT EXISTS users (
     created_at_real timestamptz NOT NULL DEFAULT now(),
     CHECK (role = 'ADMIN' OR bank IS NOT NULL)
 );
+
+-- An officer marks the decision on one account as wrong. Taking it back stops its use and keeps the record.
+CREATE TABLE IF NOT EXISTS corrections (
+    id                 bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    run_key            text NOT NULL,
+    case_id            text NOT NULL,
+    account_id         text NOT NULL,
+    bank               text NOT NULL,      -- the bank that holds the account
+    verdict            text NOT NULL CHECK (verdict IN ('HONEST', 'FREEZE')),
+    why                text NOT NULL,      -- the officer's own words: only for this bank, never for the AI
+    first_receiver     boolean NOT NULL,
+    signs              jsonb NOT NULL,     -- the warning signs the officer saw
+    user_id            bigint REFERENCES users ON DELETE SET NULL,
+    made_at_real       timestamptz NOT NULL DEFAULT now(),
+    taken_back_at_real timestamptz,
+    FOREIGN KEY (run_key, case_id) REFERENCES cases ON DELETE CASCADE
+);
+CREATE UNIQUE INDEX IF NOT EXISTS corrections_in_use ON corrections (run_key, case_id, account_id)
+    WHERE taken_back_at_real IS NULL;
 
 -- One row per sign-in. Signing out deletes it, so a copied cookie stops working at once.
 CREATE TABLE IF NOT EXISTS sessions (
