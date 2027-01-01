@@ -7,6 +7,7 @@ import re
 
 import pytest
 from fastapi.testclient import TestClient
+from psycopg.types.json import Jsonb
 
 from app.db.connection import connect
 from app.db.passwords import hash_password
@@ -124,6 +125,26 @@ def test_no_text_names_another_banks_account_in_full():
     assert "TX-700000" in str(page_data.get_case(viewer("TEST-A"), RUN, "K-1"))  # evidence stays readable
     admin = page_data.get_case({"role": "ADMIN", "bank": None, "approved": True}, RUN, "K-1")
     assert admin and "TC-444444" in admin["report_to_bank"]
+
+
+def test_only_the_customers_bank_reads_the_answers_and_nobody_a_code():
+    def ask(info, text):
+        insert(db, "actions", dict(key=f"{RUN}-{info}", run_key=RUN, case_id="K-1", type="ASK_CALLER", status="DONE",
+                                   body=Jsonb({"info": info}), result=Jsonb({"status": "AVAILABLE", "text": text})))
+        insert(db, "evidence", dict(run_key=RUN, evidence_id=f"ST-{info}", kind="STATEMENT", case_id="K-1",
+                                    read_result=Jsonb({"info": info, "text": text})))
+
+    with connect() as db:
+        ask("HOW_IT_HAPPENED", "PRIVATE-ANSWER")
+        ask("ONE_TIME_CODE", "481516")
+        insert(db, "steps", dict(run_key=RUN, case_id="K-1", bank="TEST-A", title="Caller's answer: HOW_IT_HAPPENED",
+                                 result="ONE_REQUEST"))
+    own, other = (sign_in(bank).get(f"/cases/{RUN}/K-1").text for bank in "AB")
+    assert "How did it happen?" in own and "PRIVATE-ANSWER" in own and "We never show it" in own
+    assert "answer: how it happened" in own and "One request is enough" in own
+    assert "PRIVATE-ANSWER" not in other and "How did it happen?" not in other
+    for page in (own, other):
+        assert "481516" not in page and "HOW_IT_HAPPENED" not in page and "ONE_REQUEST" not in page
 
 
 def test_unrelated_bank_gets_404():

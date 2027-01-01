@@ -144,6 +144,10 @@
         <p class="file"><strong>File {{ file.name }}:</strong> {{ file.what_it_says }}.
           {% if file.matches_records is true %}Matches our records.{% elif file.matches_records is false %}<strong class="step-unsure">Does not match our records, so it was not used as evidence.</strong>{% else %}Not checked against our records yet.{% endif %}</p>
         {% endfor %}
+        {% for asked in message.questions %}
+        <p><strong>We asked:</strong> {{ asked.question }}</p>
+        {% if asked.answer %}<blockquote dir="auto"><strong>Answer:</strong> {{ asked.answer }}</blockquote>{% else %}<p class="muted">{{ asked.note }}</p>{% endif %}
+        {% endfor %}
       </div>
       {% else %}<p class="empty">No message from one of your customers is in this case.</p>{% endfor %}
     </section>

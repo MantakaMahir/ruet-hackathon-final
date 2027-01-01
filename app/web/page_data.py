@@ -18,6 +18,35 @@ CITY_TIME = ZoneInfo("Asia/Dhaka")
 LIBRARY = Path(__file__).resolve().parents[1] / "fraud" / "data" / "library.json"
 HIDDEN_REASON = "This step used another bank's records, so the details stay with that bank."
 
+# What we can ask a customer, as a question.
+QUESTIONS = {
+    "TRANSACTION_ID": "What is the id of the transfer?",
+    "AMOUNT_AND_TIME": "How much money was it, and when?",
+    "RECIPIENT": "Who did the money go to?",
+    "PAYMENT_PROOF": "Can you send a receipt, or a photo of the SMS?",
+    "ONE_TIME_CODE": "What is the one-time code we sent to the phone of the account?",
+    "RECENT_ACTIVITY": "What happened on the account recently?",
+    "POLICE_REPORT": "Can you send the police report?",
+    "HOW_IT_HAPPENED": "How did it happen?",
+    "SOURCE_OF_MONEY": "Where did the money in the account come from?",
+}
+
+# A result that is only a code, as a sentence. plain() handles all other codes.
+RESULTS = {
+    "AVAILABLE": "The customer answered", "LATER": "The customer will look for it and answer later",
+    "NONE": "The customer could not answer", "WAITING": "Waiting for the bank", "UNKNOWN": "No answer yet",
+    "ONE_REQUEST": "One request is enough", "SPLIT": "It takes several smaller requests",
+    "APPROVAL_FIRST": "The bank must approve it first", "NOT_ALLOWED": "The rule does not allow it",
+    "BASIS_INVALID": "That rule does not allow this, or is not in force",
+    "EVIDENCE_MISSING": "The bank needs other evidence", "POLICE_REPORT_REQUIRED": "The bank needs a police report",
+    "OVER_LIMIT": "More than the bank allows in one request", "WRONG_CHANNEL": "Sent through the wrong channel",
+    "DUPLICATE_REQUEST": "The bank already has a request for this account",
+    "INSUFFICIENT_BALANCE": "The account does not have that much unfrozen money",
+    "FREEZE_ENDED": "The freeze had already ended",
+}
+CODE = re.compile(r"\b(?:[A-Z]+(?:_[A-Z]+)+|RECOVERED|PARTIAL|LOST|REJECTED|DUPLICATE|RELEASED|UNCLEAR|DISPUTE|TRICKED"
+                  r"|UNAUTHORISED|UNKNOWN|STATEMENT|APPROVAL)\b")
+
 
 # --- Who may see what ----------------------------------------------------------------------
 
@@ -85,6 +114,15 @@ def hide_foreign_accounts(db, viewer, shown):
                           if found[1].upper() in readable else mask(found.group()), value, flags=re.I)
         return value
     return hide(shown)
+
+
+def plain(text):
+    """Our own texts without codes: "Closed as RELEASE_REFUSED" becomes "Closed as release refused"."""
+    if not text:
+        return text
+    if re.fullmatch(r"[A-Z_]+", text):
+        return RESULTS.get(text) or words(text)
+    return CODE.sub(lambda found: words(found.group()).lower(), text)
 
 
 def clock(moment):
@@ -194,11 +232,36 @@ def case_messages(db, viewer, ids):
         "SELECT * FROM evidence WHERE run_key = %(run)s AND kind = 'FILE' AND message_id = ANY(%(messages)s)"
         " ORDER BY at, evidence_id", {**ids, "messages": [m["message_id"] for m in messages]}
     ).fetchall()
+    # Without a message id, the city asked the first caller of the case.
+    asked = db.execute(
+        """WITH first AS (SELECT message_id FROM messages WHERE run_key = %(run)s AND case_id = %(case)s
+                           ORDER BY at, message_id LIMIT 1)
+           SELECT coalesce(a.body->>'message_id', first.message_id) AS message_id, a.body->>'info' AS info,
+                  a.result->>'status' AS status, said.evidence_id, said.read_result->>'text' AS text
+             FROM actions a CROSS JOIN first
+             LEFT JOIN evidence said ON said.run_key = a.run_key AND said.case_id = a.case_id
+                  AND said.kind = 'STATEMENT' AND said.read_result->>'info' = a.body->>'info'
+                  AND coalesce(said.message_id, first.message_id) = coalesce(a.body->>'message_id', first.message_id)
+            WHERE a.run_key = %(run)s AND a.case_id = %(case)s AND a.type = 'ASK_CALLER'
+            ORDER BY a.sent_at, a.key""", ids
+    ).fetchall()
     return [{
         "at": clock(message["at"]),
         "text": message["text"],
         "files": [show_file(f) for f in files if f["message_id"] == message["message_id"]],
+        "questions": [show_question(q) for q in asked if q["message_id"] == message["message_id"]],
     } for message in messages]
+
+
+def show_question(row):
+    """What we asked and what the customer said. A one-time code is never shown."""
+    secret = row["info"] == "ONE_TIME_CODE"
+    if row["evidence_id"]:
+        note = "The customer gave a code. We never show it." if secret else "The customer sent a file."
+    else:
+        note = f"{RESULTS.get(row['status'], 'No answer yet')}."
+    return {"question": QUESTIONS.get(row["info"]) or words(row["info"]),
+            "answer": None if secret else row["text"] or None, "note": note}
 
 
 def show_file(row):
@@ -225,14 +288,14 @@ def show_step(viewer, role, row):
            or (row["bank"] is None and role == "VICTIM"))
     return {
         "at": clock(row["at"]),
-        "title": row["title"] if own else hide_ids(row["title"]),
-        "reason": row["reason"] if own else hide_ids(row["shared_text"]) or HIDDEN_REASON,
+        "title": plain(row["title"] if own else hide_ids(row["title"])),
+        "reason": plain(row["reason"] if own else hide_ids(row["shared_text"]) or HIDDEN_REASON),
         "document_id": row["document_id"],
         "evidence": row["evidence"] if own else [],
         "confidence": row["confidence"],
         "points": row["points"] if own else [],
         "unsure_about": row["unsure_about"] if own else None,
-        "result": row["result"] if own else hide_ids(row["result"]),
+        "result": plain(row["result"] if own else hide_ids(row["result"])),
         "ok": row["ok"],
     }
 
