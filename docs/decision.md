@@ -54,7 +54,7 @@ Code answers two questions, each from 0 to 100. **Confidence = the lower of the 
 - Story is `UNKNOWN`: theft score 64 at most.
 - Records prove the innocent explanation, such as an honest agent, a shop sale or a semester fee paid on to a college: account score 29 at most, and the trace stops there. A payment note alone proves nothing.
 
-**Liar check (added 1 Jan, 09:55):** a real payment plus a theft story is never enough for a permanent freeze. The bank's records must also show a warning sign on that account: new or almost unused, many strangers, money sent on or emptied, paid by a suspect, a SIM change in 72 hours, or another victim or confirmed case. Without one the score stops at 64. **Still weak:** a liar who names a really new account can pass this check, and the owner must then ask for a release.
+**Liar check (added 1 Jan, 09:55):** a real payment plus a theft story is never enough for a permanent freeze. The bank's records must also show a warning sign on that account: new or almost unused, many strangers, money sent on or emptied, paid by a suspect, one of several accounts the victim's money went to within 10 minutes, a SIM change in 72 hours, or another victim or confirmed case. Without one the score stops at 64. **Still weak:** a liar who names a really new account can pass this check, and the owner must then ask for a release.
 
 **Also changed:** money sent on within an hour gives +15 (within 10 minutes stays +25), and an account that sends stolen money on gets no -30 for a long history. Reasons: [evidence.md](evidence.md).
 
