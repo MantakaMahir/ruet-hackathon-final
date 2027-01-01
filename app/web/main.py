@@ -329,22 +329,16 @@ def signup(request: Request, email: Annotated[str, Form()] = "", password: Annot
 def admin(request: Request, viewer: Admin):
     overview = page_data.admin_overview()
     for bank in overview["banks"]:
-        bank["waiting"] = [u["email"] for u in overview["users"]
-                           if u["bank"] == bank["bank"] and not u["approved"]]
+        bank["waiting"] = [u for u in overview["users"] if u["bank"] == bank["bank"] and not u["approved"]]
     return page(request, "admin.html", cases=page_data.list_cases(viewer), **overview)
 
 
 @app.post("/admin/banks/{bank}/approve", dependencies=CSRF)
 def approve_bank(bank: str, viewer: Admin):
-    """Approving a new bank also approves the officer who asked first. Later officers wait."""
+    """Opens the portal for the bank, and lets nobody new in. The admin approves each officer by name."""
     with connect() as db:
-        before = db.execute("SELECT status FROM banks WHERE bank = %s FOR UPDATE", [bank]).fetchone()
-        if before is None:
+        if db.execute("UPDATE banks SET status = 'APPROVED' WHERE bank = %s", [bank]).rowcount == 0:
             raise HTTPException(404)
-        db.execute("UPDATE banks SET status = 'APPROVED' WHERE bank = %s", [bank])
-        if before["status"] == "PENDING":
-            db.execute("UPDATE users SET approved = true WHERE id ="
-                       " (SELECT min(id) FROM users WHERE bank = %s AND role = 'OFFICER')", [bank])
     log.warning("bank approved: bank=%s by user=%s", bank, viewer["id"])
     return go("/admin")
 
@@ -360,11 +354,14 @@ def suspend_bank(bank: str, viewer: Admin):
 
 @app.post("/admin/users/{user_id}/approve", dependencies=CSRF)
 def approve_user(user_id: int, viewer: Admin):
+    """Lets in this one person. If their bank is waiting too, the same click approves the bank."""
     with connect() as db:
-        if db.execute("UPDATE users SET approved = true WHERE id = %s AND role = 'OFFICER'",
-                      [user_id]).rowcount == 0:
+        officer = db.execute("UPDATE users SET approved = true WHERE id = %s AND role = 'OFFICER' RETURNING bank",
+                             [user_id]).fetchone()
+        if officer is None:
             raise HTTPException(404)
-    log.warning("officer approved: user=%s by user=%s", user_id, viewer["id"])
+        db.execute("UPDATE banks SET status = 'APPROVED' WHERE bank = %s AND status = 'PENDING'", [officer["bank"]])
+    log.warning("officer approved: user=%s bank=%s by user=%s", user_id, officer["bank"], viewer["id"])
     return go("/admin")
 
 

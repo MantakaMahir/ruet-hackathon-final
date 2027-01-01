@@ -51,11 +51,18 @@
         <td><span class="status {{ bank.status | lower }}">{{ {'NONE': 'Has not asked', 'PENDING': 'Waiting for you', 'APPROVED': 'Approved', 'SUSPENDED': 'Suspended'}[bank.status] }}</span></td>
         <td class="number"><span class="label">Open cases</span>{{ bank.open_cases }}</td>
         <td>
-          {% if bank.status in ('PENDING', 'SUSPENDED') %}
+          {% if bank.status == 'PENDING' and bank.waiting %}
+          {% for user in bank.waiting %}
+          <form method="post" action="/admin/users/{{ user.id }}/approve">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <button aria-label="Approve {{ bank.bank }} and let in {{ user.email }}">Approve {{ bank.bank }}</button>
+            <p class="hint wrap-any">and let in {{ user.email }}</p>
+          </form>
+          {% endfor %}
+          {% elif bank.status in ('PENDING', 'SUSPENDED') %}
           <form method="post" action="/admin/banks/{{ bank.bank }}/approve">
             <input type="hidden" name="csrf" value="{{ csrf }}">
             <button>Approve {{ bank.bank }}</button>
-            {% if bank.status == 'PENDING' and bank.waiting %}<p class="hint">Also approves {{ bank.waiting[0] }}</p>{% endif %}
           </form>
           {% elif bank.status == 'APPROVED' %}
           <form method="post" action="/admin/banks/{{ bank.bank }}/suspend">
@@ -85,7 +92,7 @@
         <td>{% if user.approved %}<span class="status approved">Approved</span>{% else %}
           <form method="post" action="/admin/users/{{ user.id }}/approve">
             <input type="hidden" name="csrf" value="{{ csrf }}">
-            <button class="second">Approve officer</button>
+            <button class="second">Approve officer{% if user.bank in waiting | map(attribute='bank') %} and {{ user.bank }}{% endif %}</button>
           </form>{% endif %}</td>
       </tr>
     {% endfor %}
