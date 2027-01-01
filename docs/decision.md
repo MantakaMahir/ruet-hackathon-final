@@ -54,7 +54,11 @@ Code answers two questions, each from 0 to 100. **Confidence = the lower of the 
 - Story is `UNKNOWN`: theft score 64 at most.
 - Records prove the innocent explanation, such as an honest agent, a shop sale or a semester fee paid on to a college: account score 29 at most, and the trace stops there. A payment note alone proves nothing.
 
-**Liar check (added 1 Jan, 09:55):** a real payment plus a theft story is never enough for a permanent freeze. The bank's records must also show a warning sign on that account: new or almost unused, many strangers, money sent on or emptied, paid by a suspect, one of several accounts the victim's money went to within 10 minutes, more than 3 times what it normally gets in a month, a SIM change in 72 hours, or another victim or confirmed case. Without one the score stops at 64. **Still weak:** a liar who names a really new account can pass this check, and the owner must then ask for a release.
+**Liar check (added 1 Jan, 09:55):** a real payment plus a theft story is never enough for a permanent freeze. The bank's records must also show a warning sign on that account: new or almost unused, many strangers, money sent on or emptied, paid by a suspect, one of several accounts the victim's money went to within 10 minutes **if another of them passed it on**, more than 3 times what it normally gets in a month, or another victim or confirmed case. Without one the score stops at 64. A SIM change in 72 hours is shown, but alone it is no sign, as city notice CN-02 says.
+
+**Still weak, and why we accept it:** a liar who names a really new account, or who pays an honest person over 3 times their normal month, can pass this check. In the practice problems thieves do use old, normal accounts, and the large amount is then the only sign. So we freeze, mark it unsure for an officer, and freeze only that amount, never the account.
+
+**Paid before (changed 1 Jan, 11:20):** a receiver the customer paid regularly is never frozen on the customer's word. Scammers ask for small test payments first, so we count only payments before tonight of at least a tenth of the new amount.
 
 **Also changed:** money sent on within an hour gives +15 (within 10 minutes stays +25), and an account that sends stolen money on gets no -30 for a long history. Reasons: [evidence.md](evidence.md).
 
