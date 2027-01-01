@@ -263,7 +263,7 @@ Open two browsers before we start: one signed in as **BCB**, one as **NEON**. Zo
 | 1 | BCB, **Cases** | "This is what an officer sees in the morning. Open cases come first. It updates by itself, and I can search by case, bank or amount." |
 | 2 | Open R-52, K-2 (type `R-52 K-2` in the search) | "In ten seconds I know: 85,000 stolen, 84,615 frozen, at which bank, and what I need to do." |
 | 3 | Yellow box | "We also say what we are **not** sure about." |
-| 4 | **Money path** | "Here is the money, account by account." |
+| 4 | **Money map** | "Here is the money, account by account." |
 | 5 | **Steps** (six on a page), open "Why this score" | "Every decision shows its points, its evidence and the bank's rule. I can open the rule." |
 | 6 | **Customer** | "She wrote in Banglish, so we answered in Banglish." |
 | 7 | R-51, K-4 | "And here we did **not** freeze. She had paid this person before." |
@@ -279,7 +279,7 @@ Open two browsers before we start: one signed in as **BCB**, one as **NEON**. Zo
 | Task | Like I'm five | Show | Honest limit |
 | --- | --- | --- | --- |
 | **Linked cases** | Two victims, one thief: put the two stories side by side | A case page names the other case if the money of both reached the same account | In practice problems 1 to 8 this never happened, so we show it with **sample data** on our own computer. See below |
-| **Money map** | A treasure map of the money | R-52, K-2, **Money path** | Shows only transfers that the banks tell us |
+| **Money map** | A treasure map of the money | R-52, K-2, **Money map** | Shows only transfers that the banks tell us |
 | **Officer corrections** | The guard learns when the boss says "that one was fine" | In a **Freeze** step: **Is this decision wrong?** Say why. The next similar case shows it and counts it: 15 points | One click never decides alone, or one officer could open the door for thieves |
 | **Private logs** | Our diary never holds a phone number | `app/test_private_logs.py`. In 10,456 live log lines: no phone number, no customer message | The practice problems never sent us a phone number, so the test is the proof |
 

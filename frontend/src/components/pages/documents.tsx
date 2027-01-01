@@ -9,6 +9,7 @@ import { Empty, LoadProblem, PageHead, PageSkeleton, Panel, Said } from "@/compo
 import { pageOf, Pager, usePage } from "@/components/app/pager";
 import { useViewer } from "@/components/app/session";
 import { FilterTag } from "@/components/case-list/filters";
+import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useApi } from "@/lib/api";
 import { documentHref } from "@/lib/show";
@@ -92,9 +93,9 @@ function OneDocument({ id }: { id: string }) {
   if (!found) return <PageSkeleton />;
   return (
     <div className="animate-open">
-      <p className="mb-3">
-        <Link className="link inline-flex items-center gap-1" href="/documents" prefetch={false}><ChevronLeftIcon className="size-4" aria-hidden />All documents</Link>
-      </p>
+      <Button asChild variant="outline" size="sm" className="mb-3">
+        <Link href="/documents" prefetch={false}><ChevronLeftIcon aria-hidden />All documents</Link>
+      </Button>
       <article className="max-w-[52rem]">
         <h1>{found.title}</h1>
         <p className="mt-2 mb-5 text-muted-foreground">

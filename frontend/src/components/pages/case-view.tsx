@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { flushSync } from "react-dom";
+import { ChevronLeftIcon } from "lucide-react";
 import { CaseLink } from "@/components/app/case-link";
 import { LoadProblem, Offline } from "@/components/app/parts";
 import type { Draft, Drafts } from "@/components/case/correction";
@@ -42,7 +43,7 @@ export function CaseView({ runKey, caseId }: { runKey: string; caseId: string })
   return (
     <>
       <Offline show={offline} />
-      <Button asChild variant="outline" size="sm" className="mb-3"><CaseLink list><span aria-hidden="true">←</span>All cases</CaseLink></Button>
+      <Button asChild variant="outline" size="sm" className="mb-3"><CaseLink list><ChevronLeftIcon aria-hidden />All cases</CaseLink></Button>
       {/* The step must be on the page before the browser follows the link to it. */}
       <Summary found={found} onLatest={() => flushSync(() => setStepPage(pageWith(found.steps.length)))} />
       <JumpLinks found={found} />
@@ -65,7 +66,7 @@ export function CaseView({ runKey, caseId }: { runKey: string; caseId: string })
 function JumpLinks({ found }: { found: Case }) {
   const linked = new Set(found.linked_cases.map((other) => other.case_id)).size;
   const links = [
-    [found.money_map ? "#map-title" : "#path-title", "Money path"], ["#steps-title", "Steps"], ["#freezes-title", "Freezes"],
+    found.money_map ? ["#map-title", "Money map"] : ["#path-title", "Where the money went"], ["#steps-title", "Steps"], ["#freezes-title", "Freezes"],
     linked > 0 && ["#linked-title", `Linked cases (${linked})`], !found.on_path && ["#messages-title", "Customer"],
   ].filter((link) => link !== false);
   return (

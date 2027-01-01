@@ -8,7 +8,7 @@
 
 1. Sign in with a bank officer's login.
 2. Open the first case. Urgent ones are on top.
-3. Click **Money path** to see where the money went, then **Steps** to see why we acted: the time, the bank rule, the evidence and how sure we were.
+3. Click **Money map** to see where the money went, then **Steps** to see why we acted: the time, the bank rule, the evidence and how sure we were.
 
 Everything here is fictional: Byte City, its five banks (`BCB`, `DOEL`, `NEON`, `OHB`, `SKY`), the customers and the money. No real person's data is used.
 
