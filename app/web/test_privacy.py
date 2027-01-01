@@ -12,6 +12,7 @@ from psycopg.types.json import Jsonb
 from app.db.connection import connect
 from app.db.passwords import hash_password
 from app.db.sample import insert
+from app.fraud.score import score_theft
 from app.web import page_data
 from app.web.main import app
 
@@ -188,6 +189,55 @@ def test_map_shows_another_bank_only_its_own_transfers():
     assert page_data.get_case(viewer("TEST-B"), RUN, "K-1")["money_map"] == drawn
     full = page_data.get_case(ADMIN, RUN, "K-1")["money_map"]
     assert "TC-444444" in str(full) and "TA-111111" in str(full)
+
+
+def add_case(case_id, bank, *hops):
+    """A second theft. Each hop is (from, from_bank, to, to_bank)."""
+    with connect() as db:
+        insert(db, "cases", dict(run_key=RUN, case_id=case_id, victim_bank=bank, stolen_amount=700))
+        insert(db, "case_banks", dict(run_key=RUN, case_id=case_id, bank=bank, role="VICTIM"))
+        for other in {end for hop in hops for end in (hop[1], hop[3])} - {bank}:
+            insert(db, "case_banks", dict(run_key=RUN, case_id=case_id, bank=other, role="ON_PATH"))
+        for n, (start, start_bank, end, end_bank) in enumerate(hops, 1):
+            insert(db, "hops", dict(run_key=RUN, case_id=case_id, transfer_ref=f"{case_id}-{n}", hop=n, amount=700,
+                                    from_account=start, from_bank=start_bank, to_account=end, to_bank=end_bank,
+                                    stolen_amount=700))
+
+
+def links(who):
+    case = page_data.get_case(who, RUN, "K-1")
+    marked = {row["case_id"] for row in page_data.list_cases(who) if row["run_key"] == RUN and row["linked"]}
+    assert ("K-1" in marked) == bool(case["linked_cases"])  # the list and the case page agree
+    return [(link["case_id"], link["account"]) for link in case["linked_cases"]]
+
+
+def test_linked_cases_only_for_a_bank_that_may_open_both():
+    add_case("K-2", "TEST-D", ("TD-555555", "TEST-D", "TB-222222", "TEST-B"))
+    assert links(ADMIN) == [("K-2", "TB-222222")]
+    assert links(viewer("TEST-B")) == [("K-2", "TB-222222")]  # its own account, so it is in both cases
+    assert links(viewer("TEST-A")) == []
+    page = sign_in("A").get(f"/cases/{RUN}/K-1").text
+    assert "K-2" not in page and "TEST-D" not in page and "Another report" not in page
+    assert f'href="/cases/{RUN}/K-2"' in sign_in("B").get(f"/cases/{RUN}/K-1").text
+
+
+def test_a_hidden_link_is_named_only_if_a_step_already_said_it():
+    add_case("K-2", "TEST-D", ("TD-555555", "TEST-D", "TB-222222", "TEST-B"))
+    with connect() as db:
+        insert(db, "steps", dict(run_key=RUN, case_id="K-1", bank="TEST-A", title="Checked", points=Jsonb(
+            score_theft({"other_victims": 1}).points)))
+    page = sign_in("A").get(f"/cases/{RUN}/K-1").text
+    assert "Another report names the same account" in page
+    assert "K-2" not in page and "TEST-D" not in page and "TD-" not in page
+    assert page_data.get_case(viewer("TEST-C"), RUN, "K-1") is None
+
+
+def test_a_bank_on_the_path_is_not_told_about_an_account_it_cannot_see():
+    """TEST-B may open both cases, but both reach TC-444444 by transfers that do not touch TEST-B."""
+    add_case("K-2", "TEST-D", ("TD-555555", "TEST-D", "TB-999999", "TEST-B"), ("TC-666666", "TEST-C", "TC-444444", "TEST-C"))
+    assert links(ADMIN) == [("K-2", "TC-444444")]
+    assert links(viewer("TEST-B")) == []
+    assert page_data.get_case(viewer("TEST-B"), RUN, "K-2")
 
 
 def test_unrelated_bank_gets_404():

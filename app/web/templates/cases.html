@@ -30,7 +30,7 @@
         <a class="case-row{% if case.urgent and not case.outcome %} is-urgent{% endif %}" href="/cases/{{ case.run_key | urlencode }}/{{ case.case_id | urlencode }}">
           <span class="tags case-attention">{{ attention(case) }}</span>
           <span class="case-name">
-            <span><strong class="case-id">{% if case.run_id %}{{ case.run_id }}, {% endif %}{{ case.case_id }}</strong> {{ sample_tag(case.run_key) }}</span>
+            <span><strong class="case-id">{% if case.run_id %}{{ case.run_id }}, {% endif %}{{ case.case_id }}</strong> {{ sample_tag(case.run_key) }}{% if case.linked %}<span class="tag zero">Linked</span>{% endif %}</span>
             <span class="muted">{{ case.victim_bank or 'Bank not known' }} customer, opened {{ case.opened_at or 'time not known' }}</span>
           </span>
           <span class="case-state">

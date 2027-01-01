@@ -44,6 +44,7 @@ RESULTS = {
     "INSUFFICIENT_BALANCE": "The account does not have that much unfrozen money",
     "FREEZE_ENDED": "The freeze had already ended",
 }
+OTHER_VICTIM = "Another separate victim paid the same receiver"  # the words of app/fraud/score.py
 CODE = re.compile(r"\b(?:[A-Z]+(?:_[A-Z]+)+|RECOVERED|PARTIAL|LOST|REJECTED|DUPLICATE|RELEASED|UNCLEAR|DISPUTE|TRICKED"
                   r"|UNAUTHORISED|UNKNOWN|STATEMENT|APPROVAL)\b")
 
@@ -184,7 +185,11 @@ def list_cases(viewer):
              ORDER BY c.outcome IS NOT NULL, c.urgent DESC, c.unsure DESC, c.opened_at DESC NULLS LAST""",
             {"bank": viewer["bank"]},
         ).fetchall()
-        return hide_foreign_accounts(db, viewer, [case_summary(row) for row in rows])
+        linked = {(row["run_key"], row["case_id"]) for row in db.execute(
+            f"WITH seen AS ({seen_arrivals(viewer)}) SELECT DISTINCT one.run_key, one.case_id FROM seen one"
+            " JOIN seen two USING (run_key, to_account) WHERE one.case_id <> two.case_id", {"bank": viewer["bank"]})}
+        return hide_foreign_accounts(db, viewer, [
+            {**case_summary(row), "linked": (row["run_key"], row["case_id"]) in linked} for row in rows])
 
 
 def get_case(viewer, run_key, case_id):
@@ -215,6 +220,9 @@ def get_case(viewer, run_key, case_id):
             money_map=money_map(viewer, role, hops, freezes),
             linked_cases=linked_cases(db, viewer, ids),
         )
+        # Another victim whose case this bank may not open. We say so only if a step above already told the bank.
+        case["hidden_link"] = not case["linked_cases"] and any(
+            point["why"] == OTHER_VICTIM for step in case["steps"] for point in step["points"])
         return hide_foreign_accounts(db, viewer, case)
 
 
@@ -399,21 +407,33 @@ def money_map(viewer, role, hops, freezes):
     }
 
 
+def seen_arrivals(viewer):
+    """SQL: stolen money arriving at an account, in every case where the viewer may see that transfer.
+    The same rule as in case_hops()."""
+    if is_admin(viewer):
+        return "SELECT h.* FROM hops h WHERE h.to_account <> 'CASH'"
+    return """SELECT h.* FROM hops h
+                JOIN case_banks cb ON cb.run_key = h.run_key AND cb.case_id = h.case_id AND cb.bank = %(bank)s
+               WHERE h.to_account <> 'CASH' AND (cb.role = 'VICTIM' OR cb.bank IN (h.from_bank, h.to_bank))"""
+
+
 def linked_cases(db, viewer, ids):
-    """Cases in this run whose stolen money reached the same account, if the viewer may open them."""
+    """Other cases in this run whose stolen money reached the same account. The viewer must be allowed to open
+    the other case, and to see the money arrive in both. Otherwise a link would tell a bank something new."""
     rows = db.execute(
-        "SELECT DISTINCT other.case_id FROM hops other"
-        " WHERE other.run_key = %(run)s AND other.case_id <> %(case)s AND other.to_account <> 'CASH'"
-        "   AND other.to_account IN ("
-        "       SELECT to_account FROM hops WHERE run_key = %(run)s AND case_id = %(case)s"
-        "       UNION SELECT jsonb_array_elements_text(read_result->'accounts') FROM messages"
-        "              WHERE run_key = %(run)s AND case_id = %(case)s)"  # a request to lift a freeze has no hops
-        + ("" if is_admin(viewer) else
-           " AND EXISTS (SELECT 1 FROM case_banks cb WHERE cb.run_key = other.run_key"
-           "             AND cb.case_id = other.case_id AND cb.bank = %(bank)s)")
-        + " ORDER BY other.case_id", ids
+        f"WITH seen AS ({seen_arrivals(viewer)})"
+        " SELECT other.case_id, c.victim_bank, other.to_account, other.to_bank, SUM(other.stolen_amount)::bigint AS amount"
+        "   FROM seen other JOIN cases c USING (run_key, case_id)"
+        "  WHERE other.run_key = %(run)s AND other.case_id <> %(case)s AND other.to_account IN ("
+        "        SELECT to_account FROM seen WHERE run_key = %(run)s AND case_id = %(case)s"
+        "        UNION SELECT jsonb_array_elements_text(read_result->'accounts') FROM messages"
+        "               WHERE run_key = %(run)s AND case_id = %(case)s"  # a request to lift a freeze has no hops
+        + ("" if is_admin(viewer) else " AND bank = %(bank)s")
+        + ") GROUP BY 1, 2, 3, 4 ORDER BY 1, 3", ids
     ).fetchall()
-    return [row["case_id"] for row in rows]
+    return [{"case_id": row["case_id"], "victim_bank": row["victim_bank"], "amount": row["amount"],
+             "account": show_account(viewer, row["to_account"], row["to_bank"]), "bank": row["to_bank"]}
+            for row in rows]
 
 
 # --- Messages ------------------------------------------------------------------------------

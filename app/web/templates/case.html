@@ -53,7 +53,7 @@
 </section>
 
 <nav class="jump" aria-label="On this page">
-  <a href="#{{ 'map' if case.money_map else 'path' }}-title">Money path</a><a href="#steps-title">Steps</a><a href="#freezes-title">Freezes</a>{% if case.your_role != 'ON_PATH' %}<a href="#messages-title">Customer</a>{% endif %}
+  <a href="#{{ 'map' if case.money_map else 'path' }}-title">Money path</a><a href="#steps-title">Steps</a><a href="#freezes-title">Freezes</a>{% if case.linked_cases %}<a href="#linked-title">Linked cases ({{ case.linked_cases | map(attribute='case_id') | unique | list | length }})</a>{% endif %}{% if case.your_role != 'ON_PATH' %}<a href="#messages-title">Customer</a>{% endif %}
 </nav>
 
 {% if case.money_map %}
@@ -162,11 +162,21 @@
       {% else %}<p class="empty">{% if for_release %}This case placed no freeze. It was about an earlier one, which {{ 'is now lifted' if case.outcome == 'RELEASED' else 'stays' }}.{% else %}No money is frozen in this case.{% endif %}</p>{% endif %}
     </section>
 
-    {% if case.linked_cases %}
+    {% if case.linked_cases or case.hidden_link %}
     <section aria-labelledby="linked-title">
       <h2 id="linked-title">Linked cases</h2>
-      <p>Stolen money from these cases reached the same account{{ ', or this customer\'s account' if for_release }}:
-        {% for other in case.linked_cases %}<a href="/cases/{{ case.run_key | urlencode }}/{{ other | urlencode }}">{{ other }}</a>{{ ', ' if not loop.last }}{% endfor %}</p>
+      {% if case.linked_cases %}
+      <ul class="freezes card">
+        {% for other in case.linked_cases %}
+        <li>
+          <p><a href="/cases/{{ case.run_key | urlencode }}/{{ other.case_id | urlencode }}"><strong>Case {{ other.case_id }}</strong></a>, {{ other.victim_bank or 'bank not known' }} customer</p>
+          <p class="number"><strong>{{ other.amount | taka }}</strong></p>
+          <p class="muted">Reached the same account: {{ other.bank or 'bank not known' }} <span class="id">{{ other.account }}</span></p>
+        </li>
+        {% endfor %}
+      </ul>
+      <p class="hint">Stolen money from these cases reached {{ "this customer's account" if for_release else 'the same account as in this case' }}.</p>
+      {% else %}<p class="empty">Another report names the same account. Its details stay with the banks in that case.</p>{% endif %}
     </section>
     {% endif %}
 
