@@ -135,6 +135,17 @@ def test_an_account_that_sends_money_on_is_frozen_at_once(look):
     assert one("SELECT 1 AS yes FROM corrections WHERE run_key = %s AND taken_back_at_real IS NULL", OLD)  # it held nothing back
 
 
+def test_honest_counts_when_the_officer_saw_the_stronger_signs(look):
+    """One officer, one thief: the mark takes 15 points and shows on the page, but the freeze stays."""
+    look(OLD, sends_it_on)
+    bank = correct("HONEST")
+    assert look(NEW, sends_it_on) == [10000]
+    step = decision(NEW)
+    assert {"why": "A bank officer said that such an account is honest", "points": -score.OFFICER_SIGN} in step["points"]
+    assert corrections.for_case(viewer(bank), NEW, "K-1")["used"][step["id"]]["followed"] is True
+    assert one("SELECT 1 AS yes FROM corrections WHERE run_key = %s AND taken_back_at_real IS NULL", OLD)
+
+
 def test_a_correction_that_was_taken_back_is_not_used(look):
     look(OLD)
     bank = correct("HONEST")
