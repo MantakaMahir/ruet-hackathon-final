@@ -213,7 +213,7 @@ def get_case(viewer, run_key, case_id):
             confidence=row["confidence"],
             messages=[] if role == "ON_PATH" else case_messages(db, viewer, ids),
             message_to_caller=None if role == "ON_PATH" else row["message_to_caller"],
-            report_to_bank=None if role == "ON_PATH" else row["report_to_bank"],
+            report_to_bank=None if role == "ON_PATH" else plain(row["report_to_bank"]),
             steps=case_steps(db, viewer, role, ids),
             hops=[show_hop(viewer, hop) for hop in hops],
             freezes=[show_freeze(viewer, freeze) for freeze in freezes],

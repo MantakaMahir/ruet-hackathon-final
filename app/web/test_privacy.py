@@ -138,6 +138,7 @@ def test_only_the_customers_bank_reads_the_answers_and_nobody_a_code():
     with connect() as db:
         ask("HOW_IT_HAPPENED", "PRIVATE-ANSWER")
         ask("ONE_TIME_CODE", "481516")
+        db.execute("UPDATE cases SET report_to_bank = 'Rule: ONE_REQUEST' WHERE run_key = %s", [RUN])
         insert(db, "steps", dict(run_key=RUN, case_id="K-1", bank="TEST-A", title="Caller's answer: HOW_IT_HAPPENED",
                                  result="ONE_REQUEST"))
     own, other = (sign_in(bank).get(f"/cases/{RUN}/K-1").text for bank in "AB")
