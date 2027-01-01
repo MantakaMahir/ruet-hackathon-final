@@ -1,5 +1,6 @@
 """What we write down when a bank answers a freeze request. Needs the local database."""
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 from typing import cast
 
 import pytest
@@ -8,7 +9,7 @@ from app.city.client import CityClient
 from app.db.connection import load_env
 from app.worker.actions import get_action, take_over
 from app.worker.database import run_sql, the_row
-from app.worker.results import save_freeze_result
+from app.worker.results import save_freeze_result, temporary_end
 from app.worker.run_state import RunState
 
 load_env()
@@ -32,6 +33,15 @@ def test_a_freeze_found_in_the_banks_list_names_what_it_is(action_id, result, wo
         assert the_row("SELECT reason FROM steps WHERE run_key = %s", KEY)["reason"] == words
     finally:
         run_sql("DELETE FROM runs WHERE run_key = %s", KEY)
+
+
+def test_a_temporary_freeze_found_in_the_banks_list_gets_an_end():
+    """It has no ready_at. That stopped every later look at the case, and the case stayed open."""
+    cards = [{"source_id": "NB-1", "action": "TEMPORARY_FREEZE", "duration_minutes": 30}]
+    run = cast(RunState, SimpleNamespace(cards=lambda: cards))
+    asked = datetime.now(UTC)
+    found = {"ready_at": None, "sent_at": asked, "body": {"basis": "NB-1"}}
+    assert temporary_end(run, found, {"kind": "TEMPORARY"}) == asked + timedelta(minutes=30)
 
 
 def test_a_solved_failure_keeps_its_error_for_the_admin():

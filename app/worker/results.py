@@ -109,7 +109,8 @@ def temporary_end(run: RunState, action: dict, result: dict) -> datetime | None:
         return None
     minutes = next((card["duration_minutes"] for card in run.cards() if card["source_id"] == action["body"]["basis"]
                     and card["action"] == "TEMPORARY_FREEZE"), None)
-    return action["ready_at"] + timedelta(minutes=minutes) if minutes else None
+    # A freeze that we found in the bank's own list has no ready_at, so count from when we asked.
+    return (action["ready_at"] or action["sent_at"]) + timedelta(minutes=minutes) if minutes else None
 
 
 def frozen_total(run_key: str, case_id: str, account_id: str | None = None) -> int:
