@@ -3,6 +3,7 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
 import { Empty, LoadProblem, Offline, PageHead } from "@/components/app/parts";
+import { pageOf, Pager, usePage } from "@/components/app/pager";
 import { useViewer } from "@/components/app/session";
 import { CaseListHead, CaseListRow } from "@/components/case-list/case-row";
 import { type Filter, FilterTag, isOpen, MATCHES } from "@/components/case-list/filters";
@@ -76,25 +77,36 @@ export function CaseList() {
         {groups.map(({ id, title, rows }) => (
           <section key={id} aria-labelledby={`${id}-title`}>
             <div className="mb-3 flex min-h-10 flex-wrap items-center justify-between gap-3">
-              <h2 id={`${id}-title`}>{title} <span className="font-normal text-muted-foreground">{rows.length}</span></h2>
+              <h2 id={`${id}-title`} tabIndex={-1} className="scroll-mt-4 outline-none">{title} <span className="font-normal text-muted-foreground">{rows.length}</span></h2>
               {id === "closed" && closedUnsure > 0 && tag("closed-unsure", "later", `${closedUnsure} unsure`)}
             </div>
-            <div className="overflow-hidden rounded-xl border bg-card">
-              <CaseListHead />
-              <ul>
-                <AnimatePresence initial={false}>
-                  {rows.map((row) => (
-                    <motion.li key={`${row.run_key}/${row.case_id}`} layout="position" initial={{ opacity: 0 }} animate={{ opacity: 1 }}
-                      exit={{ opacity: 0, transition: { duration: 0.15 } }} className="border-t first:max-lg:border-t-0">
-                      <CaseListRow row={row} />
-                    </motion.li>
-                  ))}
-                </AnimatePresence>
-              </ul>
-            </div>
+            <PagedCases key={`${filter}/${search}`} name={`${id}/${filter}/${search}`} top={`${id}-title`} what={`${title.toLowerCase()} cases`} all={rows} />
           </section>
         ))}
       </div>
+    </>
+  );
+}
+
+function PagedCases({ name, top, what, all }: { name: string; top: string; what: string; all: CaseRow[] }) {
+  const [page, setPage] = usePage(name);
+  const { rows, ...at } = pageOf(all, page, 10);
+  return (
+    <>
+      <div className="overflow-hidden rounded-xl border bg-card">
+        <CaseListHead />
+        <ul>
+          <AnimatePresence key={at.now} initial={false}>
+            {rows.map((row) => (
+              <motion.li key={`${row.run_key}/${row.case_id}`} layout="position" initial={{ opacity: 0 }} animate={{ opacity: 1 }}
+                exit={{ opacity: 0, transition: { duration: 0.15 } }} className="border-t first:max-lg:border-t-0">
+                <CaseListRow row={row} />
+              </motion.li>
+            ))}
+          </AnimatePresence>
+        </ul>
+      </div>
+      <Pager what={what} top={top} {...at} onPage={setPage} />
     </>
   );
 }

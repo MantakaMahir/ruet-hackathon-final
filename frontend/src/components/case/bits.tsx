@@ -26,7 +26,7 @@ export function MovingTaka({ amount }: { amount: number }) {
 export function Part({ id, title, children }: { id: string; title: React.ReactNode; children: React.ReactNode }) {
   return (
     <section aria-labelledby={id}>
-      <h2 id={id} className="mb-3">{title}</h2>
+      <h2 id={id} tabIndex={-1} className="mb-3 scroll-mt-4 outline-none">{title}</h2>
       {children}
     </section>
   );

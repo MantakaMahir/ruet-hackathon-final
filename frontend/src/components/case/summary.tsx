@@ -31,7 +31,7 @@ function whereFrozen(found: Case) {
 export const isForRelease = (found: Case) => found.outcome === "RELEASED" || found.outcome === "RELEASE_REFUSED";
 
 /** What matters first: what came of it, how much is saved, and how much is still at risk. */
-export function Summary({ found }: { found: Case }) {
+export function Summary({ found, onLatest }: { found: Case; onLatest: () => void }) {
   const title = found.outcome_text ?? (found.run_over ? "Not closed before the run ended" : "Open: we are still working on it");
   const first = found.hops[0];
   const told = found.steps.flatMap((step) => step.unsure_about || []);
@@ -92,7 +92,7 @@ export function Summary({ found }: { found: Case }) {
           {latest && (
             <p className="min-w-0 wrap-anywhere">
               <strong className="font-semibold">Latest step{latest.at && `, ${latest.at}`}:</strong>{" "}
-              <a className="link" href={`#step-${found.steps.length}`}>{latest.title}</a>{latest.result && `. ${latest.result}`}
+              <a className="link" href={`#step-${found.steps.length}`} onClick={onLatest}>{latest.title}</a>{latest.result && `. ${latest.result}`}
             </p>
           )}
           <p className="text-[0.9375rem] text-muted-foreground tabular-nums">AI cost {usd(found.llm_cost_usd)}</p>

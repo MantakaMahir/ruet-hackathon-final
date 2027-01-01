@@ -42,3 +42,6 @@ In: several callers in one case, or a request to lift a freeze. What happens: th
 12:17 | READY | Branch `code-quality`: every parameter and return value of all 929 Python functions has a type | open any file in the IDE, or run Pyright: `pyrightconfig.json` now reports a missing type as an error | 649 tests passed, 9 skipped. Sample cases: 12 of 12. Every web route is the same as before. Not tested: a Test Runner run
 In: nothing new. What happens: the same decisions. `Row` in `app/types.py` is one database row or JSON object. Out: the same answers. If it fails: the checker names the file and the line before the code runs.
 12:17 | REQUEST | Mantaka and Mobin: the branch adds types to your files too (`app/ai`, `app/fraud`, `app/web`, `tests`). Please review it. Merge only when no test run is active, because a merge restarts the app.
+
+12:28 | READY | Branch `page-lists`: messages, cases, documents and the steps of a case are shown in pages | sign in, open Messages, then press Next | 16 checks in a real browser, 653 tests passed, 8 skipped. Not tested: Safari, Firefox, real cases on the live site
+12:28 | REQUEST | Mobin: the branch changes your pages in `frontend/`. Please look at it. Merge only when no test run is active.
