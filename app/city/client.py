@@ -140,6 +140,8 @@ class CityClient:
             error = read_error(response, body)
             if response.status_code < 500 and error.code != "SLOW_DOWN":
                 break
+        if error.status >= 500:  # also 502 or 504: a lookup changes nothing, so it is always safe to ask again later
+            raise BankDown(error.status, error.code)
         raise error
 
 
