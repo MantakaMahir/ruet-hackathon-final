@@ -76,6 +76,7 @@ Do this once, when the organisers email the address and key, and only when no te
 | `GET /v1/documents` with the Test Runner key (step 3 above) | `200` |
 | Services start again after a deploy | Yes, seen at 9:44 |
 | `deploy.sh` on the server is the same as in the repo | Yes |
-| Stop and start by hand in the middle of a run | Not tested |
+| Restart in the middle of a run | A deploy restarted both services during R-4 and R-5. Both runs ended with every event saved and handled |
+| Services stopped for several minutes during a run | Not tested |
 | Automatic rollback | Not tested |
 | Switch to the Evaluator | Not tested, no key yet |
