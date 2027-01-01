@@ -1,0 +1,51 @@
+"""What we write down: AI cost and case steps."""
+import logging
+
+from app.worker.clock import city_now
+from app.worker.database import as_json, db, one
+
+log = logging.getLogger("worker")
+
+
+def save_usage(run_key: str, usage: list[dict], case_id: str | None = None, message_id: str | None = None) -> None:
+    """One row in llm_calls for each call."""
+    with db() as conn:
+        for call in usage:
+            conn.execute(
+                "INSERT INTO llm_calls (run_key, case_id, message_id, purpose, model, tokens_in, tokens_out,"
+                " cost_usd, ms, ok) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                [run_key, case_id, message_id, call["purpose"], call["model"], call["tokens_in"],
+                 call["tokens_out"], call["cost_usd"] or 0, call["ms"], call["ok"]],
+            )
+
+
+def record_step(run_key: str, case_id: str, type: str, title: str, *, reason: str = "", shared_text: str = "",
+                bank: str | None = None, document_id: str | None = None, evidence: list | None = None,
+                confidence: int | None = None, points: list | None = None, unsure_about: list | None = None,
+                result: str | None = None, ok: bool = True) -> None:
+    """Add one step to the case. The same step twice in a row of looks is written once.
+
+    `reason` is for the bank whose records it uses. `shared_text` is for the other banks on the path,
+    so it never holds names, messages, balances or files.
+    """
+    same = one(
+        "SELECT id FROM steps WHERE run_key = %s AND case_id = %s AND type = %s AND title = %s"
+        " AND reason = %s AND result IS NOT DISTINCT FROM %s",
+        run_key, case_id, type, title, reason, result,
+    )
+    if same:
+        return
+    run = one("SELECT * FROM runs WHERE run_key = %s", run_key)
+    with db() as conn:
+        conn.execute(
+            "INSERT INTO steps (run_key, case_id, at, bank, type, title, reason, shared_text, document_id, evidence,"
+            " confidence, points, unsure_about, result, ok)"
+            " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+            [run_key, case_id, city_now(run), bank, type, title, reason, shared_text, document_id,
+             as_json(evidence or []), confidence, as_json(points or []), "; ".join(unsure_about or []) or None,
+             result, ok],
+        )
+        if unsure_about:
+            conn.execute("UPDATE cases SET unsure = true, unsure_reason = coalesce(unsure_reason, %s)"
+                         " WHERE run_key = %s AND case_id = %s", ["; ".join(unsure_about), run_key, case_id])
+    log.info("case=%s step=%s ok=%s", case_id, type, ok)

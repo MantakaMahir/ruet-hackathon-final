@@ -1,0 +1,71 @@
+"""The job list. Every piece of work, wait and retry is a row in the jobs table,
+so a restart continues where we stopped.
+
+A job with a unique_key exists once. Adding it again wakes it up instead of making a copy.
+"""
+from datetime import datetime, timedelta, timezone
+
+from app.worker.database import all_rows, as_json, one, run_sql
+
+MAX_ATTEMPTS = 6
+
+
+def real_now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def add_job(db, run_key: str, kind: str, *, name: str, case_id: str | None = None, message_id: str | None = None,
+            payload: dict | None = None, in_seconds: float = 0) -> None:
+    """`name` makes the job unique inside its run."""
+    db.execute(
+        "INSERT INTO jobs (run_key, case_id, message_id, kind, payload, unique_key, due_at_real)"
+        " VALUES (%s, %s, %s, %s, %s, %s, %s)"
+        " ON CONFLICT (unique_key) DO UPDATE SET payload = excluded.payload, attempts = 0, status = 'READY',"
+        " due_at_real = CASE WHEN jobs.status = 'READY' THEN LEAST(jobs.due_at_real, excluded.due_at_real)"
+        "               ELSE excluded.due_at_real END",
+        [run_key, case_id, message_id, kind, as_json(payload or {}), f"{run_key}:{name}",
+         real_now() + timedelta(seconds=in_seconds)],
+    )
+
+
+def wake_case(db, run_key: str, case_id: str, in_seconds: float = 0) -> None:
+    """Ask the worker to look at this case again. This is how every event reaches a case."""
+    add_job(db, run_key, "ADVANCE_CASE", name=f"case:{case_id}", case_id=case_id, in_seconds=in_seconds)
+
+
+def due_jobs() -> list[dict]:
+    return all_rows(
+        "SELECT jobs.* FROM jobs JOIN runs USING (run_key) WHERE jobs.status = 'READY' AND due_at_real <= now()"
+        " AND runs.status <> 'ENDED' ORDER BY due_at_real, id LIMIT 50"
+    )
+
+
+def start_job(job: dict) -> None:
+    run_sql("UPDATE jobs SET status = 'RUNNING', attempts = attempts + 1 WHERE id = %s", job["id"])
+
+
+def finish_job(job: dict, again_in: float | None) -> None:
+    """Done, or look again in some seconds. If an event woke the job meanwhile, it stays awake."""
+    if again_in is None:
+        run_sql("UPDATE jobs SET status = 'DONE', last_error = NULL WHERE id = %s AND status = 'RUNNING'", job["id"])
+        return
+    run_sql(
+        "UPDATE jobs SET last_error = NULL, attempts = 0, due_at_real = CASE WHEN status = 'READY'"
+        " THEN LEAST(due_at_real, %s) ELSE %s END, status = 'READY' WHERE id = %s",
+        *[real_now() + timedelta(seconds=again_in)] * 2, job["id"],
+    )
+
+
+def fail_job(job: dict, error: str) -> None:
+    """Try again, a little later each time. After MAX_ATTEMPTS the job is marked FAILED for the admin page."""
+    attempts = one("SELECT attempts FROM jobs WHERE id = %s", job["id"])["attempts"]
+    status = "FAILED" if attempts >= MAX_ATTEMPTS else "READY"
+    run_sql(
+        "UPDATE jobs SET status = %s, last_error = %s, due_at_real = %s WHERE id = %s",
+        status, error[:300], real_now() + timedelta(seconds=min(2 ** attempts, 20)), job["id"],
+    )
+
+
+def release_running_jobs() -> None:
+    """At the start of the worker: nobody else runs jobs, so a RUNNING one was cut off. Do it again."""
+    run_sql("UPDATE jobs SET status = 'READY', due_at_real = now() WHERE status = 'RUNNING'")

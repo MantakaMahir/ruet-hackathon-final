@@ -1,0 +1,85 @@
+"""What the worker keeps in memory for one run: documents, rule cards and the transfers we have seen.
+
+All of it can be read again from the database or the city, so a restart loses nothing.
+"""
+import asyncio
+import json
+from pathlib import Path
+
+from app.ai import steps as ai
+from app.city.client import CityClient
+from app.worker.database import all_rows, as_json, db, one
+from app.worker.records import save_usage
+
+LIBRARY_CARDS = Path(__file__).parents[1] / "fraud" / "data" / "rule_cards.json"
+LIBRARY = Path(__file__).parents[1] / "fraud" / "data" / "library.json"
+
+
+class RunState:
+    def __init__(self, run_key: str, city: CityClient):
+        self.key = run_key
+        self.city = city
+        self.city_id = self.row()["city_run_id"]
+        self.documents: list[dict] = []          # this run's documents, with withdrawn_at
+        self.transfers: dict[str, dict] = {}     # ref -> transfer, both sides filled in
+        self.accounts: dict[str, dict] = {}      # account id -> the city's last answer
+        self.opening = asyncio.Lock()            # one message at a time may open or join a case
+        self._loading = asyncio.Lock()
+
+    def row(self) -> dict:
+        """The run as it is in the database now."""
+        return one("SELECT * FROM runs WHERE run_key = %s", self.key)
+
+    async def get(self, path: str, params: dict | None = None) -> dict:
+        return await self.city.get(self.city_id, path, params)
+
+    async def post(self, path: str, body: dict, key: str | None = None) -> dict:
+        return await self.city.post(self.city_id, path, body, key)
+
+    async def load_rules(self) -> None:
+        """Read this run's document list once, and copy the library's rule cards into the run."""
+        async with self._loading:
+            if self.documents:
+                return
+            documents = await self.city.documents(self.city_id)
+            known = {doc["id"]: doc for doc in json.loads(LIBRARY.read_text(encoding="utf8"))}
+            cards = json.loads(LIBRARY_CARDS.read_text(encoding="utf8"))
+            for doc in documents:  # a PDF has no body, so use the text we read from it before
+                doc["text"] = doc.get("body") or known.get(doc["id"], {}).get("text") or ""
+            have = {row["document_id"] for row in
+                    all_rows("SELECT document_id FROM rule_cards WHERE run_key = %s", self.key)}
+            in_run = {doc["id"] for doc in documents}
+            with db() as conn:
+                for card in cards:
+                    if card["source_id"] in in_run and card["source_id"] not in have:
+                        save_card(conn, self.key, card)
+            for doc in documents:
+                if doc["id"] not in known and doc["id"] not in have:
+                    await self.read_new_document(doc, in_run)
+            self.documents = documents
+
+    async def read_new_document(self, doc: dict, known_ids) -> int:
+        """Turn a document we have never seen into rule cards, for this run only. Returns how many."""
+        pdf = None
+        if not doc.get("body") and doc.get("attachment"):
+            pdf = await self.city.file(self.city_id, doc["attachment"]["url"])
+            doc["text"] = ai.pdf_text(pdf)
+        read = await ai.read_document(doc, list(known_ids), pdf)
+        save_usage(self.key, read.usage)
+        rules = [rule.model_dump(by_alias=True) for rule in read.data.rules] if read.data else []
+        with db() as conn:
+            for card in rules:
+                save_card(conn, self.key, card)
+        return len(rules)
+
+    def cards(self) -> list[dict]:
+        return [row["card"] for row in all_rows("SELECT card FROM rule_cards WHERE run_key = %s", self.key)]
+
+
+def save_card(conn, run_key: str, card: dict) -> None:
+    conn.execute(
+        "INSERT INTO rule_cards (run_key, document_id, section, action, issuer, effective, card)"
+        " VALUES (%s, %s, %s, %s, %s, %s, %s) ON CONFLICT DO NOTHING",
+        [run_key, card["source_id"], card["section"] or "", card["action"] or "", card["issuer"],
+         card["effective"], as_json(card)],
+    )

@@ -1,0 +1,35 @@
+"""City time. The city's clock runs faster than ours: normally 9 real seconds are 1 city minute."""
+from datetime import datetime, timedelta
+
+from app.worker.database import run_sql
+from app.worker.jobs import real_now
+
+DEFAULT_SECONDS_PER_MINUTE = 9
+
+
+def city_now(run: dict) -> datetime:
+    """`run` is a row of the runs table. clock_city was the city time at clock_real."""
+    if not run["clock_real"]:
+        return run["starts_at"] or real_now()
+    real_seconds = (real_now() - run["clock_real"]).total_seconds()
+    return run["clock_city"] + timedelta(minutes=real_seconds / seconds_per_minute(run))
+
+
+def real_seconds_until(run: dict, city_time: datetime) -> float:
+    city_minutes = (city_time - city_now(run)).total_seconds() / 60
+    return max(0.0, city_minutes * seconds_per_minute(run))
+
+
+def minutes_left(run: dict) -> float:
+    """City minutes until the run ends."""
+    if not run["ends_at"]:
+        return 999
+    return (run["ends_at"] - city_now(run)).total_seconds() / 60
+
+
+def seconds_per_minute(run: dict) -> float:
+    return run["seconds_per_minute"] or DEFAULT_SECONDS_PER_MINUTE
+
+
+def set_clock(run_key: str, city_time, real_time: datetime) -> None:
+    run_sql("UPDATE runs SET clock_city = %s, clock_real = %s WHERE run_key = %s", city_time, real_time, run_key)

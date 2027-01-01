@@ -1,0 +1,115 @@
+"""Tests for the event log, the city client and the clock. They need the local database.
+
+    python -m pytest app/worker
+"""
+import asyncio
+from datetime import datetime, timedelta, timezone
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+
+from app.city.client import BankDown, CityClient, CityError, RunOver, UnknownResult
+from app.db.connection import connect, load_env
+from app.web.main import app
+from app.worker.clock import minutes_left
+from app.worker.inbox import save_event
+
+load_env()
+URL = "http://test.invalid"  # no real run uses this address, so these rows are easy to remove
+
+
+@pytest.fixture
+def conn():
+    with connect() as conn:
+        yield conn
+        conn.rollback()  # nothing from a test stays in the database
+
+
+def joined(n=1, token="T-1", bank="NEON"):
+    return {"run_id": "R-1", "n": n, "kind": "BANK_JOINED", "at": "2027-01-01T22:50:00+06:00",
+            "bank": bank, "name": bank, "token": token}
+
+
+def started(n=2):
+    return {"run_id": "R-1", "n": n, "kind": "RUN_STARTED", "at": "2027-01-01T22:50:00+06:00"}
+
+
+def runs(conn):
+    return conn.execute("SELECT run_key, status FROM runs WHERE city_url = %s ORDER BY created_at_real", [URL]).fetchall()
+
+
+# --- The event log ---
+
+def test_same_event_twice_is_saved_once(conn):
+    assert save_event(conn, URL, joined())
+    assert not save_event(conn, URL, joined())
+    assert len(runs(conn)) == 1
+
+
+def test_banks_that_join_together_share_one_run(conn):
+    save_event(conn, URL, joined(1, "T-1"))
+    save_event(conn, URL, joined(2, "T-2", "BCB"))
+    save_event(conn, URL, started(3))
+    assert len(runs(conn)) == 1
+
+
+def test_a_repeated_run_id_with_a_new_token_is_a_new_run(conn):
+    save_event(conn, URL, joined(1, "T-1"))
+    save_event(conn, URL, joined(1, "T-NEW"))
+    assert sorted(run["status"] for run in runs(conn)) == ["ENDED", "JOINING"]
+
+
+# --- The route ---
+
+def test_wrong_key_is_refused():
+    client = TestClient(app)
+    assert client.post("/events", json=started(), headers={"Authorization": "Bearer wrong"}).status_code == 401
+    assert client.post("/events", json=started()).status_code == 401
+
+
+# --- The city client ---
+
+def answer(status, body):
+    return CityClient(URL, "key", httpx.MockTransport(lambda request: httpx.Response(status, json=body)))
+
+
+@pytest.mark.parametrize("status, code, error", [
+    (503, "BANK_UNAVAILABLE", BankDown), (504, "BANK_TIMEOUT", UnknownResult),
+    (409, "RUN_FINISHED", RunOver), (409, "CASE_CLOSED", CityError),
+])
+def test_each_failure_has_its_own_error(status, code, error):
+    with pytest.raises(error) as caught:
+        asyncio.run(answer(status, {"error": code}).post("R-1", "/cases", {}))
+    assert type(caught.value) is error
+
+
+def test_a_dropped_line_is_an_unknown_result():
+    def drop(request):
+        raise httpx.ReadTimeout("slow")
+    with pytest.raises(UnknownResult):
+        asyncio.run(CityClient(URL, "key", httpx.MockTransport(drop)).post("R-1", "/cases", {}))
+
+
+def test_rate_stays_under_10_a_second():
+    times = []
+
+    def count(request):
+        times.append(asyncio.get_running_loop().time())
+        return httpx.Response(200, json={})
+
+    async def many():
+        city = CityClient(URL, "key", httpx.MockTransport(count))
+        await asyncio.gather(*[city.get("R-1", "") for _ in range(20)])
+
+    asyncio.run(many())
+    assert all(later - first > 1 for first, later in zip(times, times[9:]))
+
+
+# --- The clock ---
+
+def test_city_minutes_pass_faster_than_real_ones():
+    now = datetime.now(timezone.utc)
+    run = {"clock_city": now, "clock_real": now - timedelta(seconds=90), "seconds_per_minute": 9,
+           "starts_at": now, "ends_at": now + timedelta(minutes=65)}
+    assert minutes_left(run) == pytest.approx(55, abs=0.1)  # 90 real seconds are 10 city minutes
