@@ -41,7 +41,7 @@ async def advance(run: RunState, case: dict) -> float | None:
         try:
             found.append(await look_up(run, account_id))
         except CityError as problem:
-            if problem.code != "ACCOUNT_NOT_FOUND":
+            if problem.status != 404:
                 raise
     # No named account exists, so it may be a typing mistake: look at the caller's own accounts.
     found = found or [await look_up(run, account_id) for account_id in message["accounts"]]

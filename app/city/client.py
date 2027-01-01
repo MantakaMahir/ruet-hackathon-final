@@ -12,9 +12,11 @@ It keeps each run under 10 requests a second and turns every failure into one of
     UnknownResult  504, or the line dropped: it may have happened, so check before sending again
 """
 import asyncio
+import json
 import logging
 import time
 from collections import defaultdict, deque
+from urllib.parse import quote, unquote
 
 import httpx
 
@@ -23,6 +25,7 @@ log = logging.getLogger("city")
 REQUESTS_PER_WINDOW = 8   # the city allows 10 a second for each run. 9 was sometimes too fast
 WINDOW_S = 1.1
 TRIES = 4                 # for lookups and for SLOW_DOWN
+MAX_BYTES = 20_000_000    # for one answer. A scanned police report has 1 or 2 million
 
 
 class CityError(Exception):
@@ -82,14 +85,13 @@ class CityClient:
 
     async def get(self, run_id: str, path: str, params: dict | None = None) -> dict:
         """A lookup. Always safe to repeat, so it is retried here."""
-        response = await self._lookup(run_id, f"/v1/runs/{run_id}{path}", params)
-        return response.json()
+        return json.loads(await self._lookup(run_id, address(run_id, path), params))
 
     async def file(self, run_id: str, url: str) -> bytes:
         """Download a PDF. `url` comes from the city and starts with /v1/."""
-        if not url.startswith("/v1/"):
+        if not url.startswith("/v1/") or ".." in unquote(url) or set("?#\\") & set(unquote(url)):
             raise CityError(0, "BAD_FILE_URL")  # never send our key to another address
-        return (await self._lookup(run_id, url, None)).content
+        return await self._lookup(run_id, url, None)
 
     async def documents(self, run_id: str) -> list[dict]:
         """All documents of this run, every page."""
@@ -108,7 +110,7 @@ class CityClient:
             attempt += 1
             await self.limits[run_id].wait()
             try:
-                response = await self.http.post(f"/v1/runs/{run_id}{path}", json=body, headers=headers)
+                response = await self.http.post(address(run_id, path), json=body, headers=headers)
             except (httpx.ConnectError, httpx.ConnectTimeout) as problem:
                 raise BankDown(0, "NOT_REACHED") from problem
             except httpx.HTTPError as problem:
@@ -120,7 +122,7 @@ class CityClient:
                 raise error
             await asyncio.sleep(1)
 
-    async def _lookup(self, run_id: str, path: str, params: dict | None) -> httpx.Response:
+    async def _lookup(self, run_id: str, path: str, params: dict | None) -> bytes:
         error = CityError(0, "NOT_SENT")
         for attempt in range(TRIES):
             if attempt:
@@ -128,22 +130,43 @@ class CityClient:
             async with self.limits[run_id].lookups:
                 await self.limits[run_id].wait()
             try:
-                response = await self.http.get(path, params=params)
+                async with self.http.stream("GET", path, params=params) as response:
+                    body = await read_body(response)
             except httpx.HTTPError as problem:
                 error = BankDown(0, type(problem).__name__)
                 continue
             if response.is_success:
-                return response
-            error = read_error(response)
+                return body
+            error = read_error(response, body)
             if response.status_code < 500 and error.code != "SLOW_DOWN":
                 break
         raise error
 
 
-def read_error(response: httpx.Response) -> CityError:
+def address(run_id: str, path: str) -> str:
+    """The full path of a request. Ids in it can come from a customer's message, so none may change where it goes.
+
+    "%" stays as it is: look_up() already quotes a whole id, because only there we know that a "/" is part of it."""
+    whole = f"/v1/runs/{quote(run_id, safe='')}{quote(path, safe='/%')}"
+    if {".", ".."} & set(unquote(whole).split("/")):
+        raise CityError(404, "BAD_ADDRESS")
+    return whole
+
+
+async def read_body(response: httpx.Response) -> bytes:
+    """Read an answer, and stop as soon as it is too big."""
+    body = bytearray()
+    async for part in response.aiter_bytes():
+        body += part
+        if len(body) > MAX_BYTES:
+            raise CityError(413, "TOO_BIG")
+    return bytes(body)
+
+
+def read_error(response: httpx.Response, body: bytes | None = None) -> CityError:
     """Turn an answer that is not 2xx into the right error."""
     try:
-        details = response.json()
+        details = json.loads(response.content if body is None else body)
     except ValueError:
         details = {}
     if not isinstance(details, dict):

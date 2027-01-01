@@ -4,11 +4,13 @@
 """
 import asyncio
 from datetime import datetime, timedelta, timezone
+from urllib.parse import quote
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
 
+from app.city import client
 from app.city.client import BankDown, CityClient, CityError, RunOver, UnknownResult
 from app.db.connection import connect, load_env
 from app.web.main import app
@@ -65,9 +67,9 @@ def test_a_repeated_run_id_with_a_new_token_is_a_new_run(conn):
 # --- The route ---
 
 def test_wrong_key_is_refused():
-    client = TestClient(app)
-    assert client.post("/events", json=started(), headers={"Authorization": "Bearer wrong"}).status_code == 401
-    assert client.post("/events", json=started()).status_code == 401
+    web = TestClient(app)
+    assert web.post("/events", json=started(), headers={"Authorization": "Bearer wrong"}).status_code == 401
+    assert web.post("/events", json=started()).status_code == 401
 
 
 # --- The city client ---
@@ -123,6 +125,50 @@ def test_a_freeze_request_does_not_wait_behind_many_lookups():
         await asyncio.gather(*lookups)
     asyncio.run(work())
     assert sent.index("POST") <= 9  # 8 lookups went out at once, and one was next in line
+
+
+@pytest.mark.parametrize("path, sent", [
+    ("/accounts/DW-1/transfers", "/v1/runs/R-1/accounts/DW-1/transfers"),
+    ("/transfers/TX-1?to=x#y z", "/v1/runs/R-1/transfers/TX-1%3Fto%3Dx%23y%20z"),
+    (f"/transfers/{quote('TX/1', safe='')}", "/v1/runs/R-1/transfers/TX%2F1"),
+    ("/accounts/../freezes/FZ-1", None), (f"/accounts/{quote('../x', safe='')}", None),
+])
+def test_an_id_cannot_change_the_address(path, sent):
+    seen = []
+
+    def note(request):
+        seen.append(request.url.raw_path.decode())
+        return httpx.Response(200, json={})
+
+    city = CityClient(URL, "key", httpx.MockTransport(note))
+    for call in (lambda: city.get("R-1", path), lambda: city.post("R-1", path, {})):
+        try:
+            asyncio.run(call())
+        except CityError as problem:
+            assert problem.status == 404
+    assert seen == ([sent] * 2 if sent else [])
+
+
+@pytest.mark.parametrize("url", ["https://evil.invalid/v1/x", "/v1/../admin", "/v1/%2e%2e/admin", "/v1/files/F-1?next=x", "/v1/files/F-1#x"])
+def test_a_strange_file_address_is_never_opened(url):
+    with pytest.raises(CityError, match="BAD_FILE_URL"):
+        asyncio.run(answer(200, {}).file("R-1", url))
+
+
+def test_a_huge_file_is_not_downloaded_to_the_end(monkeypatch):
+    monkeypatch.setattr(client, "MAX_BYTES", 1000)
+    read = []
+
+    class Endless(httpx.AsyncByteStream):
+        async def __aiter__(self):
+            while True:
+                read.append(400)
+                yield b"x" * 400
+
+    city = CityClient(URL, "key", httpx.MockTransport(lambda _: httpx.Response(200, stream=Endless())))
+    with pytest.raises(CityError, match="TOO_BIG"):
+        asyncio.run(city.file("R-1", "/v1/files/F-1"))
+    assert sum(read) == 1200
 
 
 # --- Lookups ---

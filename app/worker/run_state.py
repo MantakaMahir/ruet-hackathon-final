@@ -10,7 +10,7 @@ from datetime import datetime
 from pathlib import Path
 
 from app.ai import steps as ai
-from app.city.client import CityClient
+from app.city.client import CityClient, CityError
 from app.db.connection import Connection
 from app.fraud.trace import TraceResult
 from app.worker.database import all_rows, as_json, db, the_row
@@ -72,7 +72,12 @@ class RunState:
         """Turn a document we have never seen into rule cards, for this run only. Returns how many."""
         pdf = None
         if not doc.get("body") and doc.get("attachment"):
-            pdf = await self.city.file(self.city_id, doc["attachment"]["url"])
+            try:
+                pdf = await self.city.file(self.city_id, doc["attachment"]["url"])
+            except CityError as problem:
+                if problem.code not in ("TOO_BIG", "BAD_FILE_URL"):
+                    raise  # the job tries again
+                pdf = b""  # then it has no text, so no rule
             doc["text"] = ai.pdf_text(pdf)
         read = await ai.read_document(doc, list(known_ids), pdf)
         save_usage(self.key, read.usage)
