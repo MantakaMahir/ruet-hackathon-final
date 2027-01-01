@@ -51,6 +51,7 @@ FREEZE_BAR = 65             # waiting loses the money, and a wrong freeze can be
 TEMPORARY_BAR = 50          # a temporary freeze ends by itself, so its bar is lower
 ASK_BAR = 30                # below this there is nothing worth asking
 REVIEW_LIMIT = 10           # a review may move the score a little, never decide it
+STRONG_BAR = 80             # "strong signs" on the page. From here a weak warning sign alone marks no case as unsure
 
 # What the words above mean in numbers, used by facts.py and trace.py.
 AMOUNT_TOLERANCE = 0.10     # people round amounts when they are upset
@@ -104,6 +105,7 @@ FEE_WORDS = ("FEE", "SEMESTER", "TUITION", "ADMISSION", "ফি", "সেমি�
 
 # Shown on the step. No reason to call the whole case unsure: it says what we could not see, not that we may be wrong.
 NOT_CONNECTED = "is not connected, so owner, balance and notes are hidden"
+MAY_BE_HONEST = "The receiver may be honest: an honest account can show these signs too."
 
 
 @dataclass

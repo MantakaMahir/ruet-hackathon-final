@@ -355,3 +355,24 @@ def test_the_closing_text_of_a_loan_app_victim_gets_a_next_step(two_writers: str
     asyncio.run(closing.prepare_texts(cast(RunState, SimpleNamespace(key=two_writers)), "K-1", "RECOVERED", {"frozen_amount": 9000}))
     saved = the_row("SELECT message_to_caller FROM cases WHERE run_key = %s", two_writers)["message_to_caller"]
     assert "9,000 Tk je account e giyeche, sekhane freeze" in saved and "app namiye thakle seta muche felun" in saved
+
+
+@pytest.mark.parametrize("words, owner, long, warned", [
+    ("ekjon phone e PIN chaise, ami disi", True, 0, True), ("ekjon phone e PIN chaise, ami disi", True, 5, True),
+    ("ekjon phone e PIN chaise, ami dei nai", True, 0, False), ("ekjon phone e PIN chaise, ami disi", False, 0, False)])  # who is not the owner hears no details
+def test_the_closing_text_warns_a_victim_who_gave_the_pin_away(two_writers: str, monkeypatch: pytest.MonkeyPatch,
+                                                               words: str, owner: bool, long: int, warned: bool) -> None:
+    run_sql("INSERT INTO cases (run_key, case_id, status, stolen_amount) VALUES (%s, 'K-1', 'OPEN', 9000)", two_writers)
+    run_sql("UPDATE messages SET text = %s, read_result = jsonb_set(read_result, '{read,language}', '\"BANGLISH\"')"
+            " WHERE run_key = %s AND message_id = 'VICTIM'", words, two_writers)
+
+    async def write_texts(language: str, for_caller: Row, for_bank: Row, caller_is_owner: bool,
+                          caller_text: str = "") -> StepResult[Any]:
+        texts = closing.checks.fixed_texts(language, for_caller, for_bank, caller_is_owner, caller_text)
+        texts.message_to_caller += " Amra record dekhechi" * long  # the AI may already use all the words that a reply can have
+        return closing.ai.StepResult(texts, [])
+
+    monkeypatch.setattr(closing.ai, "write_texts", write_texts)
+    asyncio.run(closing.prepare_texts(cast(RunState, SimpleNamespace(key=two_writers)), "K-1", "RECOVERED", {"frozen_amount": 9000}, owner))
+    saved = the_row("SELECT message_to_caller FROM cases WHERE run_key = %s", two_writers)["message_to_caller"]
+    assert ("PIN/password ekhoni bodlan" in saved) is warned and len(saved.split()) < 40

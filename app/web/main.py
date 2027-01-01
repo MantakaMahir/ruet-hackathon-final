@@ -230,7 +230,7 @@ def sureness(confidence: int | None) -> str:
     """The bars in docs/decision.md, section 2, in plain words."""
     if confidence is None:
         return "Not scored yet"
-    if confidence >= 80:
+    if confidence >= score.STRONG_BAR:
         return "Strong signs of theft"
     if confidence >= 65:
         return "Enough signs to freeze, not certain"

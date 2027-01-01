@@ -8,7 +8,7 @@ from app.city.client import CityError
 from app.fraud.trace import CASH
 from app.types import Row
 from app.web.page_data import mask
-from app.worker.caller import deciding_message
+from app.worker.caller import caller_words, deciding_message
 from app.worker.clock import city_now, minutes_left
 from app.worker.database import all_rows, db, one, run_sql, the_row
 from app.worker.records import doubt_at, record_step, save_usage
@@ -61,6 +61,11 @@ async def prepare_texts(run: RunState, case_id: str, outcome: str, for_caller: R
     for_bank = json.loads(text)
     texts = await ai.write_texts(read["language"], for_caller, for_bank, caller_is_owner=may_know, caller_text=message["text"])
     save_usage(run.key, texts.usage, case_id)
+    if may_know and (warning := checks.secret_warning(outcome, read["language"], caller_words(run.key, case_id))):
+        for text in (texts.data.message_to_caller, checks.fixed_reply(read["language"], for_caller, True, message["text"])):
+            if not checks.reply_problems(f"{text} {warning}", read["language"], for_caller, message["text"]):  # 40 words or more
+                texts.data.message_to_caller = f"{text} {warning}"
+                break
     run_sql("UPDATE cases SET outcome = %s, message_to_caller = %s, report_to_bank = %s, unsure = unsure OR %s,"
             " unsure_reason = coalesce(unsure_reason, %s) WHERE run_key = %s AND case_id = %s",
             outcome, texts.data.message_to_caller, texts.data.report_to_bank, bool(texts.problems),

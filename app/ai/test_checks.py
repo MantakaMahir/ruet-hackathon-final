@@ -346,6 +346,19 @@ def test_fixed_replies_pass_our_own_checks(language: str, facts: Row) -> None:
         assert owner or not checks.find_amounts(text)
 
 
+@pytest.mark.parametrize("words, language, warned", [
+    ("ekjon bank er lok. PIN chaise, ami disi", "BANGLISH", True), ("ekta code ashchilo, oita bolsi", "BANGLISH", True),
+    ("ekjon scholarship er kotha bole code nilo, ekhon phone dhore na", "BANGLISH", True),
+    ("He asked for my PIN and I gave it", "ENGLISH", True), ("আমি পিন দিয়েছি", "BANGLA", True), ("আমি পিন দিয়েছি", "MIXED", True),
+    ("PIN chaise, ami dei nai", "BANGLISH", False), ("He asked for my PIN", "ENGLISH", False),
+    ("I never gave anyone my PIN", "ENGLISH", False), ("ami 5000 taka disi", "BANGLISH", False), ("taka nilo, code bujhi na", "BANGLISH", False),
+])
+def test_a_victim_who_gave_a_secret_away_is_warned(words: str, language: str, warned: bool) -> None:
+    warning = checks.secret_warning("PARTIAL", language, words)
+    assert bool(warning) is warned and checks.secret_warning("REJECTED", language, words) == ""
+    assert not warned or checks.reply_problems(warning, language, {"outcome": "PARTIAL"}, words) == []  # it asks for nothing
+
+
 @pytest.mark.parametrize("words", ["I installed a loan app", "ekta link e click korsi", "একটা অ্যাপ নামাতে বলছে"])
 def test_closing_text_gives_a_safe_next_step_about_an_app_or_link(words: str) -> None:
     facts = {"outcome": "RECOVERED", "frozen_amount": 6000, **checks.next_step("RECOVERED", words)}

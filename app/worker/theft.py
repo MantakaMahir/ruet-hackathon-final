@@ -208,7 +208,7 @@ def weak_sign(choice: Row, facts: Row) -> list[str]:
     """Liars can point at an honest new account, or lie together. We still freeze, because most thieves look the
     same (docs/decision.md, liar check), but an officer must see that little else supports it."""
     if choice["action"] == "FREEZE" and not score.has_strong_sign(facts):
-        return [f"The receiver may be honest: an honest account can show these signs too. {score.signs_in_words(facts)}"]
+        return [f"{score.MAY_BE_HONEST} {score.signs_in_words(facts)}"]
     return []
 
 
