@@ -12,7 +12,7 @@ from app.ai import steps as ai
 from app.city.client import CityClient
 from app.db.connection import Connection
 from app.fraud.trace import TraceResult
-from app.worker.database import all_rows, as_json, db, one, the_row
+from app.worker.database import all_rows, as_json, db, the_row
 from app.worker.records import save_usage
 
 LIBRARY_CARDS = Path(__file__).parents[1] / "fraud" / "data" / "rule_cards.json"

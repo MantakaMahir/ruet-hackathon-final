@@ -6,7 +6,7 @@ A job with a unique_key exists once. Adding it again wakes it up instead of maki
 from datetime import datetime, timedelta, timezone
 
 from app.db.connection import Connection
-from app.worker.database import all_rows, as_json, one, run_sql, the_row
+from app.worker.database import all_rows, as_json, run_sql, the_row
 
 MAX_ATTEMPTS = 6
 

@@ -9,7 +9,7 @@ from app.fraud.facts import (
 from app.fraud.score import AMOUNT_TOLERANCE, MAX_HOPS, innocent_check, match_claim
 from app.fraud.trace import CASH, TraceResult, one_per_ref, trace_run
 from app.worker.clock import city_now
-from app.worker.database import all_rows, db, one, the_row
+from app.worker.database import all_rows, db, the_row
 from app.worker.jobs import real_now
 from app.worker.run_state import RunState
 

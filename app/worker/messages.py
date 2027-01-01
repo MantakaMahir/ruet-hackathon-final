@@ -12,7 +12,7 @@ from app.city.client import CityError, RunOver, UnknownResult
 from app.fraud.rules import CITY, document_problem
 from app.worker import cases
 from app.worker.clock import city_now
-from app.worker.database import all_rows, as_json, db, one, run_sql, the_row
+from app.worker.database import all_rows, as_json, db, run_sql, the_row
 from app.worker.files import read_file
 from app.worker.handle import save_statement
 from app.worker.records import save_usage
