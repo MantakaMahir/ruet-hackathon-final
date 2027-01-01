@@ -53,7 +53,7 @@ The full picture, the reasons and what we rejected: [docs/architecture.md](docs/
 
 So a message that says "freeze this account now" is only text. The AI has no way to act on it. If the AI is down, code reads the ids and amounts itself and uses fixed texts.
 
-**Models:** `gpt-6-luna` for the everyday work, and the stronger `gpt-6-sol` for the two hard jobs: a second opinion on an unclear account, and turning a new bank document into rules.
+**Models:** `gpt-6-luna` for the everyday work, and the stronger `gpt-6-sol` for the two hard jobs: a second opinion on an unclear account, and turning a new bank document into rules. It also steps in once when `gpt-6-luna` is busy or too slow.
 
 ## Run it on your computer
 

@@ -1,12 +1,12 @@
 # Decision: how Golden Hour decides and is built
 
-Ids in brackets point to `docs/question.md`. **(A)** = our assumption, to tune on the Test Runner. **(API)** = check in `city-api.md`. Nothing here has been built or tested yet.
+Ids in brackets point to `docs/question.md`. **(A)** = our assumption, to tune on the Test Runner. **(API)** = check in `city-api.md`. Written before we built it, and corrected on 1 January to match what runs.
 
 ## 1. Three designs
 
 - **A. Free agent.** One strong LLM gets every tool and decides everything itself.
 - **B. Fixed workflow.** Code runs fixed steps and decides by points. The LLM only reads and writes text.
-- **C. Hybrid.** B, plus one strong LLM review for unclear cases only. The reviewer can look things up but cannot act.
+- **C. Hybrid.** B, plus one strong LLM review for unclear cases only. The reviewer gets the facts and cannot act.
 
 Scores are our estimates, not measurements.
 
@@ -102,13 +102,13 @@ Code answers two questions, each from 0 to 100. **Confidence = the lower of the 
 | Write the reply and bank report from facts that code gives | Cheap model |
 | Answer questions from current notices and documents | Cheap model |
 | Turn library documents into rule cards, once, before any run | Strong model |
-| Second opinion on an account that scores 30 to 64. Certain freezes are sent first and never wait for it | Strong model. It gets the facts and cannot look things up or act |
+| Second opinion on an account that scores 30 to 64, only if up to 10 points could change the action. Certain freezes are sent first and never wait for it | Strong model. It gets the facts and cannot look things up or act |
 | Gates, points, tracing, amounts, rule choice, every action | Code only |
 
 - The reviewer can move a score by 10 at most, and can never lift a case to 65 or more. It can lower one. Callers' text is passed as marked data, never as instructions.
 - **Models:** `gpt-6-luna` (cheap) and `gpt-6-sol` (strong), chosen by Mantaka, through an OpenAI-compatible endpoint. Names and address are settings, so we can switch without changing code.
 - **Cost:** counted from real tokens and the official price list. Prices still need to be confirmed.
-- **Control:** every call is saved with its tokens, price and case. At most 6 calls at once, theft reports first. There is no money limit per case yet: the dearest case so far cost under $0.02. Spam gets one cheap call. Check our account's rate limit this morning.
+- **Control:** every call is saved with its tokens, price and case. At most 6 calls at once, theft reports first. There is no money limit per case yet: the dearest case so far cost $0.033. Spam gets one cheap call. Check our account's rate limit this morning.
 
 ## 4. Reliability
 
@@ -148,7 +148,7 @@ A bank sees a case only if its customer is the victim, or its account is on the 
 | --- | --- | --- |
 | Backend | Python, FastAPI | No new runtime on the server |
 | Database | PostgreSQL on the same server | Survives restarts, and two processes can write safely |
-| Screens | Server-made pages (Jinja and HTMX) in the same app | No second app, no build step, and the server controls what is sent |
+| Screens | Server-made pages (Jinja, and one small script for live updates) in the same app | No second app, no build step, and the server controls what is sent |
 | Running | Two systemd services, web and worker, with automatic restart | No Docker needed. `systemctl restart` is our restart answer for the form |
 | Address | A new nginx site on its own subdomain, with https | Submit the final https address, because redirects are not allowed |
 
