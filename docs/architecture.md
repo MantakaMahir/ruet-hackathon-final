@@ -85,6 +85,7 @@ Every new event only wakes the case. The worker then looks at the whole case aga
 | --- | --- |
 | The same event comes twice | The run and event number are unique, so the second copy is ignored |
 | A bank is down | The request did not happen, so we send it again after 3 seconds |
+| The city says that we ask too fast (429) | We send at most 8 requests in 1.1 seconds for each run, so this should be rare. We try 4 times in all: a lookup waits 1, 2 and then 3 seconds, and everything else waits 1 second each time. If the city still says no, lookups and closing a case are tried again later, and a freeze is asked for again at the next look at the case. A reply to a customer, or another action such as confirming a freeze, is marked as failed and is not sent again |
 | A bank does not answer | It may have worked. We look in the city's case file first, and only then send it again with the same key |
 | The AI is down or gives a bad answer | It gets 20 seconds and one retry. Then code finds ids and amounts itself and uses fixed texts. If both tries hang, we leave the AI alone for a minute |
 | The worker restarts | Unfinished jobs start again, and a half-sent request counts as unknown |
