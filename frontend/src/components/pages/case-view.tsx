@@ -9,6 +9,7 @@ import { MoneyMap } from "@/components/case/money-map";
 import { Customer, Freezes, Linked, Path } from "@/components/case/side";
 import { Steps, STEPS_ON_A_PAGE } from "@/components/case/steps";
 import { Summary } from "@/components/case/summary";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useApi } from "@/lib/api";
 import { caseHref } from "@/lib/show";
@@ -41,7 +42,7 @@ export function CaseView({ runKey, caseId }: { runKey: string; caseId: string })
   return (
     <>
       <Offline show={offline} />
-      <p className="mb-3"><CaseLink list className="link">All cases</CaseLink></p>
+      <Button asChild variant="outline" size="sm" className="mb-3"><CaseLink list><span aria-hidden="true">←</span>All cases</CaseLink></Button>
       {/* The step must be on the page before the browser follows the link to it. */}
       <Summary found={found} onLatest={() => flushSync(() => setStepPage(pageWith(found.steps.length)))} />
       <JumpLinks found={found} />
@@ -79,7 +80,7 @@ function JumpLinks({ found }: { found: Case }) {
 function CaseSkeleton() {
   return (
     <div role="status" aria-label="Loading">
-      <Skeleton className="mb-4 h-5 w-20" />
+      <Skeleton className="mb-3 h-10 w-28" />
       <div className="grid gap-5 rounded-xl border bg-card p-4 sm:p-7">
         <Skeleton className="h-4 w-full max-w-80" />
         <Skeleton className="h-8 w-full max-w-md" />

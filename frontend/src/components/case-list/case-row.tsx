@@ -28,7 +28,7 @@ export function CaseListRow({ row }: { row: CaseRow }) {
   const counted = Boolean(row.stolen_amount) && !row.only_reported;
   return (
     <CaseLink runKey={row.run_key} caseId={row.case_id} className={cn(
-      "grid grid-cols-10 items-start gap-x-2 px-4 py-4 -outline-offset-3 transition-colors sm:px-5", COLUMNS,
+      "group grid grid-cols-10 items-start gap-x-2 px-4 py-4 -outline-offset-3 transition-colors sm:px-5", COLUMNS,
       urgent ? "bg-risk-soft hover:bg-[#fae2df]" : "hover:bg-accent/60")}>
       {(urgent || row.unsure) ? (
         <span className="order-2 col-span-5 flex flex-wrap justify-end gap-1.5 lg:order-none lg:col-span-1 lg:flex-col lg:justify-start"><Attention row={row} /></span>
@@ -36,7 +36,7 @@ export function CaseListRow({ row }: { row: CaseRow }) {
 
       <span className="contents lg:block">
         <span className="order-1 col-span-5 flex flex-wrap items-center gap-x-2 gap-y-1">
-          <strong className="text-lg leading-snug font-semibold">{row.run_id ? `${row.run_id}, ` : ""}{row.case_id}</strong>
+          <strong className="text-lg leading-snug font-semibold text-primary underline decoration-primary/40 underline-offset-4 group-hover:decoration-primary group-hover:decoration-2">{row.run_id ? `${row.run_id}, ` : ""}{row.case_id}</strong>
           <SampleTag runKey={row.run_key} />
           {row.linked && <Badge className="border-input/40 bg-muted text-foreground">Linked</Badge>}
         </span>
