@@ -29,7 +29,10 @@ Scores are our estimates, not measurements.
 
 Code answers two questions, each from 0 to 100. **Confidence = the lower of the two.** It is a score, not a probability.
 
-**First, two gates.** The transfer must exist in the bank records. The caller must own the account or pass the one-time code [M9]. If not, no freeze and no private facts.
+**First, two gates.**
+
+1. The transfer must exist in the bank records, and must match the claim. If not, no freeze.
+2. Identity, as city notice CN-02 asks. **Anyone may report a theft**, so a freeze needs only a light check: gate 1 plus the points below. Releasing money or sharing account details needs a full check: the caller owns the account, or gives the right one-time code **and** describes its recent activity. If the SIM changed in the last 72 hours, the code proves nothing. A caller who is not the owner is told only that the report arrived and what to do next [M9].
 
 | Was this money stolen? (A) | | Is this account part of it? (A) | |
 | --- | --- | --- | --- |
@@ -51,14 +54,17 @@ Code answers two questions, each from 0 to 100. **Confidence = the lower of the 
 
 | Confidence (A) | Action |
 | --- | --- |
-| 80 or more | Freeze and confirm, if the bank rule's evidence is complete |
-| 50 to 79 | Freeze temporarily, and ask for what is missing at the same time |
+| 65 or more | Permanent freeze. If its evidence is not ready, freeze temporarily where the bank allows it, then confirm |
+| 50 to 64 | Temporary freeze, where the bank allows it. Elsewhere ask and watch, and freeze as soon as the score reaches 65 |
 | 30 to 49 | Do not freeze. Ask and watch |
 | Under 30 | Refuse or just answer, with a polite reason |
 | Falls under 40 after a freeze | Release. Also release any amount above the stolen part (API) |
 
-- A temporary freeze ends by itself, so its bar is low. A confirmed freeze hurts longer, so its bar is high.
-- If a temporary freeze never reaches 80, let it end and close the case as unsure. No case waits for a person [X1].
+- A temporary freeze ends by itself, so its bar is low. A permanent freeze hurts longer, so its bar is higher.
+- **Only Neon Bank has temporary freezes today.** At the other four, an accepted freeze is permanent at once. We first set that bar at 80 and lowered it to 65: waiting loses the money, and we can still release a wrong freeze.
+- The code asks the rule card whether a temporary freeze exists. It never checks the bank's name.
+- An honest shop's money is not frozen, even if the buyer paid with stolen money (CN-03).
+- If a temporary freeze never reaches 65, let it end and close the case as unsure. No case waits for a person [X1].
 - A complaint alone never releases money. Only bank records or checked files change the score.
 - The same points apply to everyone. No account, name or test problem is in the code [X5].
 
@@ -73,7 +79,7 @@ Code answers two questions, each from 0 to 100. **Confidence = the lower of the 
 | Review cases at 40 to 79, or with conflicting facts | Strong model, 4 lookups at most |
 | Gates, points, tracing, amounts, rule choice, every action | Code only |
 
-- The reviewer can move a score by 10 at most, and can never lift a case to 80. Callers' text is passed as marked data, never as instructions.
+- The reviewer can move a score by 10 at most, and can never lift a case to 65 or more. It can lower one. Callers' text is passed as marked data, never as instructions.
 - **Models:** `claude-haiku-5-5` (cheap, $0.10 in and $0.50 out per million tokens) and `claude-opus-5-6` (strong, $4 and $20). Prices are from a 10 December 2026 list. Opus 5.6 keeps data for 30 days, and our data is fictional. Test Haiku on Bangla scans first. If it misreads, use the strong model for scans.
 - **Rough cost (A):** about $0.001 to $0.003 for a simple case, about $0.05 with a review.
 - **Control:** every call is saved with its tokens, price and case. At most 6 calls at once, theft reports first. Soft limit of $0.10 a case, then cheap model only. Spam gets one cheap call. Check our account's rate limit this morning.
@@ -129,7 +135,7 @@ A bank sees a case only if its customer is the victim, or its account is on the 
 
 **Three strongest reasons this loses**
 
-1. **The numbers look invented.** "Why 80?" needs an answer. Keep a small table of test runs, with wrong freezes and missed thefts at two or three thresholds.
+1. **The numbers look invented.** "Why 65?" needs an answer. Keep a small table of test runs, with wrong freezes and missed thefts at two or three thresholds.
 2. **One wrong rule card breaks many freezes.** The rejections would be visible in our own records. Check the cards by eye before tuning any points.
 3. **It was never run at real speed online.** The judged run comes after 4:00 PM, when we cannot fix anything. Test at 9 seconds per city minute, with a restart in the middle, before 3:15 PM.
 

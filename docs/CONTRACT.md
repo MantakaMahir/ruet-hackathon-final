@@ -135,6 +135,6 @@ Ids above are made-up examples. Sample data shows a "SAMPLE DATA" label.
 
 **Write texts:** `{"message_to_caller", "report_to_bank"}`, from facts that code supplies.
 
-**Code checks after every call:** the shape is valid, every id exists in our records, amounts match the records, `adjust` is between -10 and 10, and a review never lifts a case to 80. If a check fails or the AI is down, use the code-only path and mark the case unsure.
+**Code checks after every call:** the shape is valid, every id exists in our records, amounts match the records, `adjust` is between -10 and 10, and a review never lifts a case to 65 or more. If a check fails or the AI is down, use the code-only path and mark the case unsure.
 
 `needs_person` marks the case for later review. **It never makes the case wait.**
