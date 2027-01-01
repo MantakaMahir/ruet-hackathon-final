@@ -73,9 +73,9 @@ function CorrectionForm({ step, account, draft, path, change, saved }:
   const verdictId = `verdict-${step.id}`, whyId = `why-${step.id}`;
   const described = (id: string, error?: string) => ({ "aria-invalid": Boolean(error), "aria-describedby": error ? `${id}-error` : undefined });
   return (
-    <details id={`correct-${account}`} tabIndex={-1} className="mt-1 outline-none" open={now.open}
+    <details id={`correct-${account}`} tabIndex={-1} className="mt-2 outline-none" open={now.open}
       onToggle={(event) => { if (event.currentTarget.open !== now.open) change({ ...now, stepId: step.id, open: event.currentTarget.open }); }}>
-      <summary className="text-[0.9375rem]">Is this decision wrong?</summary>
+      <summary>Is this decision wrong?</summary>
       <form className="grid max-w-xl gap-4 pt-3 pb-1" onSubmit={(event) => {
         event.preventDefault();
         void submit(`${path}/corrections`, { account_id: account, verdict: now.verdict, why: now.why }, saved);

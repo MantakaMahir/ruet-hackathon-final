@@ -15,7 +15,7 @@ function FirstAndRest<T>({ id, all, first, what, children }:
       {children(all.slice(0, first))}
       {all.length > first && (
         <details id={id} className="mt-3">
-          <summary className="py-1.5">Show {all.length - first} {what}</summary>
+          <summary>Show {all.length - first} {what}</summary>
           <div className="pt-2">{children(all.slice(first))}</div>
         </details>
       )}

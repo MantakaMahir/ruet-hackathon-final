@@ -83,7 +83,7 @@ function StepItem({ step, number, last, children }: { step: Step; number: number
           </dl>
         )}
         {step.points.length > 0 && (
-          <details id={`points-${number}`} className="mt-1 text-[0.9375rem]">
+          <details id={`points-${number}`} className="mt-2 text-[0.9375rem]">
             <summary>Why this score</summary>
             <table className="mt-2 mb-1">
               <tbody>

@@ -90,7 +90,8 @@
   h3 { @apply text-[1.0625rem] leading-snug font-semibold; }
   ::selection { background: #bfdde3; color: var(--foreground); }
   :focus-visible { @apply outline-3 outline-offset-2 outline-ring; }
-  summary { @apply w-fit cursor-pointer font-medium text-primary underline-offset-4 hover:underline; }
+  /* Opens more on the same page. It looks like a button, so that people see it and can hit it with a finger. */
+  summary { @apply w-fit cursor-pointer rounded-lg border border-input/60 bg-card px-3 py-2 text-[0.9375rem] leading-snug font-medium text-primary transition-colors hover:border-primary hover:bg-accent; }
   details::details-content { block-size: 0; overflow: clip; transition: block-size 0.2s var(--ease-out-quint), content-visibility 0.2s allow-discrete; }
   details[open]::details-content { block-size: auto; }
   :root { interpolate-size: allow-keywords; }
