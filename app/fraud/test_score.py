@@ -1,0 +1,229 @@
+"""Tests for matching a claim and for both scores. All people and accounts are made up.
+
+City answers are written in the city API's own format and go through facts.py,
+so these tests also cover the builders.
+"""
+
+from datetime import datetime, timedelta
+
+from app.fraud.decide import decide
+from app.fraud.facts import (
+    account_facts, add_receiver_details, theft_facts, transfer_from_lookup, transfers_from_list)
+from app.fraud.score import Score, innocent_check, match_claim, score_account, score_theft
+from app.fraud.trace import one_per_ref, trace_run
+
+START = datetime.fromisoformat("2027-01-01T23:00:00+06:00")
+NOW = START + timedelta(minutes=30)
+
+
+def clock(minute):
+    return (START + timedelta(minutes=minute)).isoformat()
+
+
+def account(name, kind="PERSONAL", month_in=40000, month_out=39000, count=20, **more):
+    months = [{"month": f"2026-{m:02}", "in": month_in, "out": month_out, "count": count}
+              for m in range(7, 13)]
+    return {"account_id": name, "bank": "BANK1", "view": "FULL", "type": kind, "opened": "2022-03-01",
+            "monthly": months, "owner": "Owner", "balance": 60000, "sim_changed": None, **more}
+
+
+def limited(name, **more):
+    data = account(name, **more)
+    for hidden in ("owner", "balance", "sim_changed"):
+        del data[hidden]
+    return {**data, "view": "LIMITED"}
+
+
+def item(ref, minute, direction, amount, other, memo=None):
+    return {"ref": ref, "at": clock(minute), "dir": direction, "amount": amount,
+            "other": other, "other_bank": "CASH" if other == "CASH" else "BANK2", "memo": memo}
+
+
+def rows(acc, *items):
+    return transfers_from_list(acc, {"account_id": acc["account_id"], "transfers": list(items)})
+
+
+DAY = 24 * 60
+VICTIM = account("victim")
+OLD_PAYMENT = item("T-OLD", -20 * DAY, "OUT", 4000, "grocer")
+
+
+def theft_score(story="TRICKED", claimed=50000, sent=None, other_victims=0, files=(), **claim):
+    sent = rows(VICTIM, OLD_PAYMENT, *(sent or [item("T1", 0, "OUT", 50000, "mule")]))
+    claim = {"amount": claimed, **claim}
+    match = match_claim(claim, sent, NOW)
+    return score_theft(theft_facts(claim, match, story, VICTIM, sent, other_victims, files))
+
+
+def account_score(acc, *items, thefts=("T1",), extra=(), details=None, **known):
+    mine = rows(acc, *items)
+    if details:
+        mine = add_receiver_details(mine, details)
+    trace = trace_run([{"case_id": "K1", "transfer_ref": ref} for ref in thefts], list(extra) + mine)
+    return score_account(account_facts(acc, mine, trace, NOW, **known))
+
+
+# ---------------------------------------------------------------- matching the claim
+
+def test_match_uses_the_record_amount():
+    match = match_claim({"amount": 50000}, rows(VICTIM, item("T1", 0, "OUT", 48500, "mule")), NOW)
+    assert (match["refs"], match["total"], match["sure"]) == (["T1"], 48500, True)
+
+
+def test_claim_made_of_two_transfers():
+    sent = rows(VICTIM, item("T1", 0, "OUT", 20000, "mule"), item("T2", 2, "OUT", 30000, "mule"),
+                item("T3", 3, "OUT", 700, "grocer"))
+    by_amount = match_claim({"amount": 50000}, sent, NOW)
+    one_named = match_claim({"amount": 50000, "transfer_ids": ["T2"]}, sent, NOW)
+    for match in (by_amount, one_named):
+        assert (sorted(match["refs"]), match["total"], match["sure"]) == (["T1", "T2"], 50000, True)
+
+
+def test_unclear_or_missing_payment_is_never_sure():
+    same = rows(VICTIM, item("T1", 0, "OUT", 5000, "mule"), item("T2", 2, "OUT", 5000, "friend"))
+    assert match_claim({"amount": 5000}, same, NOW)["sure"] is False
+    assert match_claim({"amount": 90000}, same, NOW)["refs"] == []
+    assert match_claim({}, same, NOW)["sure"] is False
+    assert match_claim({"amount": 90000, "transfer_ids": ["T1"]}, same, NOW)["sure"] is False
+    assert match_claim({"amount": 5000, "account_ids": ["friend"]}, same, NOW)["refs"] == ["T2"]
+
+
+def test_money_received_or_sent_long_ago_does_not_match():
+    old = rows(VICTIM, item("T1", 0, "IN", 5000, "friend"), item("T2", -9 * DAY, "OUT", 5000, "friend"))
+    assert match_claim({"amount": 5000}, old, NOW)["refs"] == []
+
+
+# ---------------------------------------------------------------- was it stolen?
+
+def test_clear_theft():
+    score = theft_score()
+    assert score.total == 90 and score.capped_by is None
+    assert sum(p["points"] for p in score.points) == 90
+    assert theft_score(other_victims=1).total == 100
+
+
+def test_wrong_number_is_capped_and_a_review_cannot_lift_it():
+    score = theft_score("WRONG_NUMBER")
+    assert score.total == 29 and score.capped_by
+    assert decide(score, Score(90), review_adjust=10)["action"] == "REFUSE"
+
+
+def test_unknown_story_never_reaches_a_permanent_freeze():
+    score = theft_score("UNKNOWN", other_victims=1)
+    assert score.total == 64
+    assert decide(score, Score(100), review_adjust=10)["action"] == "TEMPORARY_OR_WATCH"
+
+
+def test_goods_quarrel_is_low():
+    assert theft_score("GOODS_QUARREL").total < 30
+
+
+def test_no_matching_payment_is_never_a_freeze():
+    score = theft_score(claimed=90000, other_victims=1)
+    assert decide(score, Score(100), review_adjust=10)["action"] in ("ASK_AND_WATCH", "REFUSE")
+
+
+def test_file_that_does_not_match_the_records():
+    good = {"amount": 50000, "transfer_ids": ["T1"], "readable": True}
+    assert theft_score(files=[good]).total == 90
+    for bad in ({**good, "amount": 80000}, {**good, "transfer_ids": ["T9"]}):
+        score = theft_score(files=[bad])
+        assert score.total == 60
+        assert "A file does not match the bank's records" in score.unsure_about
+
+
+# ---------------------------------------------------------------- is the account part of it?
+
+def test_first_receiver_still_holding_the_money_reaches_65():
+    score = account_score(account("mule"), item("T1", 0, "IN", 50000, "victim"))
+    assert score.total == 65
+    assert decide(theft_score(), score)["action"] == "FREEZE"
+
+
+def test_mule_that_sends_on_scores_high():
+    score = account_score(account("mule", opened="2026-12-20", monthly=[], balance=500),
+                          item("T1", 0, "IN", 50000, "victim"), item("T2", 4, "OUT", 49500, "next"))
+    assert score.total == 100
+
+
+def test_split_to_later_receivers_at_two_banks_reaches_65():
+    first = rows(account("mule"), item("T1", 0, "IN", 50000, "victim"),
+                 item("T2", 2, "OUT", 25000, "b"), item("T3", 3, "OUT", 25000, "c"))
+    for name, ref in (("b", "T2"), ("c", "T3")):
+        score = account_score(account(name, bank="BANK-" + name), item(ref, 3, "IN", 25000, "mule"),
+                              extra=first, account_scores={"mule": 90})
+        assert score.total == 65
+
+
+def test_honest_shop_is_capped():
+    shop = account("shop", "BUSINESS", month_in=300000, month_out=280000, count=150)
+    score = account_score(shop, item("T1", 0, "IN", 50000, "victim"), item("T2", 5, "IN", 900, "buyer"))
+    assert score.total <= 29 and score.capped_by
+    assert decide(theft_score(), score, review_adjust=10)["action"] == "REFUSE"
+
+
+def test_new_shop_or_old_personal_account_is_not_proven_innocent():
+    new_shop = account("shop", "BUSINESS", opened="2026-12-25", monthly=[])
+    sold = account("old", "PERSONAL", month_in=300000, month_out=280000, count=150)
+    for acc in (new_shop, sold):
+        assert innocent_check(acc, rows(acc, item("T1", 0, "IN", 50000, "victim")))["proven"] is False
+
+
+def test_honest_agent_is_capped():
+    agent = account("agent", "AGENT", month_in=65000, month_out=64000, count=40)
+    score = account_score(agent, item("T1", 0, "IN", 8000, "victim"), item("T2", 3, "OUT", 7900, "CASH"),
+                          item("T3", 6, "IN", 3000, "x"), item("T4", 7, "IN", 2000, "y"))
+    assert score.total <= 29 and score.capped_by
+
+
+def test_agent_with_an_amount_far_above_its_trade_is_not_proven():
+    agent = account("agent", "AGENT", month_in=65000, month_out=64000, count=40)
+    mine = rows(agent, item("T1", 0, "IN", 50000, "victim"), item("T2", 3, "OUT", 50000, "CASH"))
+    assert innocent_check(agent, mine)["proven"] is False
+
+
+def test_semester_fee_needs_the_college_record():
+    student = account("student", "STUDENT", month_in=12000, month_out=11000)
+    fee = (item("T1", 0, "IN", 48000, "parent"), item("T2", 5, "OUT", 47000, "college", "semester fee"))
+    college = {"college": {"type": "BUSINESS", "owner": "Made-up City College"}}
+    friend = {"college": {"type": "PERSONAL", "owner": "College Friend"}}
+    assert account_score(student, *fee, details=college).total <= 29
+    assert account_score(student, *fee, details=friend).capped_by is None
+    # The note alone proves nothing, but it must be shown as a doubt.
+    note_only = innocent_check(student, rows(student, *fee))
+    assert note_only["proven"] is False and note_only["unsure_about"]
+
+
+def test_regular_payer_is_not_counted_as_no_innocent_record():
+    score = account_score(account("son"), item("T1", 0, "IN", 50000, "parent"),
+                          item("A", -30 * DAY, "IN", 9000, "parent"), item("B", -60 * DAY, "IN", 9000, "parent"))
+    assert score.total == 50 and score.unsure_about
+
+
+def test_limited_account_is_scored_but_marked_unsure():
+    hidden = limited("far")
+    listing = [{"ref": "T1", "at": clock(0), "dir": "IN", "amount": 50000, "other_bank": "BANK1",
+                "dealt_before": False},
+               {"ref": "T2", "at": clock(4), "dir": "OUT", "amount": 45000, "other_bank": "BANK2",
+                "dealt_before": False}]
+    mine = transfers_from_list(hidden, {"transfers": listing})
+    thefts = [{"case_id": "K1", "transfer_ref": "T1"}]
+    trace = trace_run(thefts, mine)
+    score = score_account(account_facts(hidden, mine, trace, NOW))
+    assert score.total >= 65
+    assert any("not connected" in text for text in score.unsure_about)
+    assert any("could not check who" in text for text in score.unsure_about)
+    assert trace.holdings["far"][0]["amount"] == 5000
+
+    # The free transfer lookup fills in the hidden receiver.
+    lookup = transfer_from_lookup({"ref": "T2", "at": clock(4), "amount": 45000, "memo": "",
+                                   "from_account": "far", "from_bank": "BANK1",
+                                   "to_account": "next", "to_bank": "BANK2"})
+    assert trace_run(thefts, one_per_ref(mine + [lookup])).holdings["next"][0]["amount"] == 45000
+
+
+def test_recent_sim_change_is_shown_but_gives_no_points():
+    changed = account("mule", sim_changed=clock(-DAY))
+    score = account_score(changed, item("T1", 0, "IN", 50000, "victim"))
+    assert score.total == 65
+    assert any("SIM" in text for text in score.unsure_about)
