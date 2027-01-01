@@ -128,7 +128,7 @@ Code answers two questions, each from 0 to 100. **Confidence = the lower of the 
 
 ## 5. What each bank sees
 
-A bank sees a case only if its customer is the victim, or its account is on the money's path.
+A bank sees a case only if its customer is the victim, or its account is on the money's path. If a later look shows that the money never went to a bank, that bank loses the case again, unless we asked it for a freeze.
 
 | | Own customer | Other bank's side |
 | --- | --- | --- |

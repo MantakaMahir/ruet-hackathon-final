@@ -157,6 +157,14 @@ def save_trace(run_key: str, trace: TraceResult) -> None:
             for bank in {hop["from_bank"], hop["to_bank"]} - {None, CASH}:
                 conn.execute("INSERT INTO case_banks (run_key, case_id, bank, role) VALUES (%s, %s, %s, 'ON_PATH')"
                              " ON CONFLICT DO NOTHING", [run_key, hop["case_id"], bank])
+        # A later look may show that the money never went to a bank. It loses access, unless we asked it for a freeze.
+        conn.execute("DELETE FROM case_banks b WHERE run_key = %s AND role = 'ON_PATH' AND case_id = ANY(%s)"
+                     " AND NOT EXISTS (SELECT 1 FROM hops h WHERE h.run_key = b.run_key AND h.case_id = b.case_id"
+                     " AND b.bank IN (h.from_bank, h.to_bank))"
+                     " AND NOT EXISTS (SELECT 1 FROM freezes f WHERE f.run_key = b.run_key AND f.case_id = b.case_id"
+                     " AND f.bank = b.bank)"
+                     " AND NOT EXISTS (SELECT 1 FROM steps s WHERE s.run_key = b.run_key AND s.case_id = b.case_id"
+                     " AND s.bank = b.bank AND s.type = 'FREEZE_SENT')", [run_key, list({hop["case_id"] for hop in trace.hops})])
         for account_id, lots in trace.holdings.items():
             for lot in lots:
                 conn.execute(
