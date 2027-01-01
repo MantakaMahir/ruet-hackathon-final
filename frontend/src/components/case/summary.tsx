@@ -2,6 +2,7 @@
 
 import { AnimatePresence, motion } from "motion/react";
 import { Attention, FrozenBar, OutcomeTag, Panel, SampleTag } from "@/components/app/parts";
+import { useViewer } from "@/components/app/session";
 import { Alert } from "@/components/ui/alert";
 import { frozenShare, taka, usd } from "@/lib/show";
 import type { Case } from "@/lib/types";
@@ -9,11 +10,13 @@ import { cn } from "@/lib/utils";
 import { MovingTaka } from "./bits";
 
 /** What the officer has to do, because we do the rest. */
-function whatToDo(found: Case) {
-  if (found.only_reported) return "Nothing. We found no theft, so nothing is frozen.";
+function whatToDo(found: Case, bank: string | null) {
+  if (found.only_reported) return found.unsure ? "Read what we are unsure about. Nothing is frozen." : "Nothing. We found no theft, so nothing is frozen.";
   if (found.outcome === "RELEASE_REFUSED") return "Check the owner's papers, because we cannot. The bank's records alone do not prove where this money came from.";
   if (found.run_over && !found.outcome) return "Nothing. This run is over.";
-  if (found.frozen_amount > 0 && found.unsure) return "Check the accounts we froze. If one owner is honest, open its Freeze step and tell us that the decision is wrong.";
+  if (found.frozen_amount > 0 && found.unsure) return !bank || found.freezes.some((freeze) => freeze.bank === bank)
+    ? "Check the account we froze. If its owner is honest, open its Freeze step and tell us that the decision is wrong."
+    : "Nothing. The bank that holds the money checks the frozen account.";
   return found.outcome ? "Nothing. This case is finished." : "Nothing yet. We are still following the money.";
 }
 
@@ -70,7 +73,7 @@ export function Summary({ found }: { found: Case }) {
           </div>
         )}
 
-        <p className="max-w-[85ch] text-pretty"><strong className="font-semibold">What you need to do:</strong> {whatToDo(found)}</p>
+        <p className="max-w-[85ch] text-pretty"><strong className="font-semibold">What you need to do:</strong> {whatToDo(found, useViewer().bank)}</p>
 
         {(found.unsure_reason || doubts.length > 0) && (
           <Alert variant="unsure">
