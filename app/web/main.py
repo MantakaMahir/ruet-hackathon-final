@@ -3,7 +3,9 @@
     python -m uvicorn app.web.main:app
 """
 
+import hashlib
 import hmac
+import logging
 import os
 import secrets
 from pathlib import Path
@@ -29,13 +31,17 @@ if len(SESSION_SECRET) < 16:
     raise RuntimeError("SESSION_SECRET in .env is missing or too short. Use 32 random characters or more.")
 
 HERE = Path(__file__).parent
+SECURE = os.environ.get("COOKIE_SECURE") == "1"  # set it where the site runs on https
+SESSION_HOURS = 12
+TRIES, TRIES_PER_IP, SIGN_UPS, WINDOW = 5, 30, 10, "15 minutes"  # one office shares one IP, so that limit is higher
+log = logging.getLogger("security")
 MACHINE_PATHS = ("/events", "/health")  # these answer JSON, never a page
 NO_USER_HASH = hash_password(secrets.token_hex())  # so a wrong email takes as long as a wrong password
 
 app = FastAPI(title="Golden Hour", docs_url=None, redoc_url=None, openapi_url=None)
-# The cookie is signed, HttpOnly and SameSite=Lax. Set COOKIE_SECURE=1 where the site runs on https.
+# The cookie is signed, HttpOnly and SameSite=Lax.
 app.add_middleware(SessionMiddleware, secret_key=SESSION_SECRET, session_cookie="golden_hour",
-                   max_age=12 * 60 * 60, same_site="lax", https_only=os.environ.get("COOKIE_SECURE") == "1")
+                   max_age=SESSION_HOURS * 60 * 60, same_site="lax", https_only=SECURE)
 app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
 
 app.include_router(events_router)
@@ -47,7 +53,11 @@ async def safety_headers(request, call_next):
     response.headers["Content-Security-Policy"] = (
         "default-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'")
     response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "same-origin"
+    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    if SECURE:
+        response.headers["Strict-Transport-Security"] = "max-age=31536000"
     if not request.url.path.startswith("/static"):
         response.headers["Cache-Control"] = "no-store"
     return response
@@ -68,14 +78,40 @@ class NotAllowed(Exception):
 
 def read_viewer(request: Request):
     """The signed-in user, read from the database on every request, or None."""
-    user_id = request.session.get("user_id")
-    if not user_id:
+    token = request.session.get("token")
+    if not token:
         return None
     with connect() as db:
         return db.execute(
             "SELECT u.id, u.email, u.role, u.bank, u.approved, b.status AS bank_status,"
             "       EXISTS (SELECT 1 FROM runs WHERE run_key = 'SAMPLE') AS sample_loaded"
-            "  FROM users u LEFT JOIN banks b ON b.bank = u.bank WHERE u.id = %s", [user_id]).fetchone()
+            "  FROM sessions s JOIN users u ON u.id = s.user_id LEFT JOIN banks b ON b.bank = u.bank"
+            " WHERE s.token_hash = %s AND s.created_at_real > now() - make_interval(hours => %s)",
+            [token_hash(token), SESSION_HOURS]).fetchone()
+
+
+def token_hash(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def start_session(db, request: Request, user_id: int) -> None:
+    request.session.clear()
+    request.session["token"] = secrets.token_urlsafe(32)
+    db.execute("DELETE FROM sessions WHERE created_at_real < now() - make_interval(hours => %s)", [SESSION_HOURS])
+    db.execute("INSERT INTO sessions (token_hash, user_id) VALUES (%s, %s)",
+               [token_hash(request.session["token"]), user_id])
+
+
+def caller_ip(request: Request) -> str:
+    """nginx sends the real address, and uvicorn trusts only nginx on this server for it."""
+    return request.client.host if request.client else "unknown"
+
+
+def too_many_tries(db, ip: str, what: str, limit: int) -> bool:
+    db.execute("DELETE FROM door_tries WHERE at_real < now() - %s::interval", [WINDOW])
+    tries = db.execute("SELECT count(*) AS from_ip, count(*) FILTER (WHERE what = %s) AS same FROM door_tries"
+                       " WHERE ip = %s", [what, ip]).fetchone()
+    return tries["same"] >= limit or tries["from_ip"] >= TRIES_PER_IP
 
 
 def signed_in(request: Request):
@@ -185,6 +221,12 @@ async def show_error(request, error):
     return page(request, "error.html", error.status_code, title=title, text=text)
 
 
+@app.exception_handler(psycopg.DataError)
+def show_bad_input(request, error):
+    """Text that PostgreSQL cannot store, such as a zero byte, or a number that is far too big."""
+    return page(request, "error.html", 422, title="That did not work", text="The form or the address has text we cannot use.")
+
+
 @app.exception_handler(psycopg.OperationalError)
 def show_database_down(request, error):
     if request.url.path in MACHINE_PATHS:
@@ -208,18 +250,29 @@ def login_form(request: Request):
 @app.post("/login", dependencies=CSRF)
 def login(request: Request, email: Annotated[str, Form()] = "", password: Annotated[str, Form()] = ""):
     email = email.strip().lower()
+    ip = caller_ip(request)
     with connect() as db:
+        if too_many_tries(db, ip, email[:200], TRIES):
+            log.warning("sign-in blocked, too many tries: ip=%s", ip)
+            return page(request, "login.html", 429, email=email,
+                        errors={"password": "Too many wrong tries. Wait 15 minutes, then try again."})
         user = db.execute("SELECT id, password_hash FROM users WHERE email = %s", [email]).fetchone()
-    if not check_password(password, user["password_hash"] if user else NO_USER_HASH) or not user:
-        return page(request, "login.html", 422, email=email,
-                    errors={"password": "The email or the password is wrong."})
-    request.session.clear()
-    request.session["user_id"] = user["id"]
+        if not check_password(password[:201], user["password_hash"] if user else NO_USER_HASH) or not user:
+            db.execute("INSERT INTO door_tries (ip, what) VALUES (%s, %s)", [ip, email[:200]])
+            log.warning("sign-in failed: ip=%s", ip)
+            return page(request, "login.html", 422, email=email,
+                        errors={"password": "The email or the password is wrong."})
+        db.execute("DELETE FROM door_tries WHERE ip = %s AND what = %s", [ip, email[:200]])
+        start_session(db, request, user["id"])
+    log.warning("signed in: user=%s ip=%s", user["id"], ip)
     return go("/")
 
 
 @app.post("/logout", dependencies=CSRF)
 def logout(request: Request):
+    """Ends the session on the server too, so a copied cookie is worth nothing."""
+    with connect() as db:
+        db.execute("DELETE FROM sessions WHERE token_hash = %s", [token_hash(request.session.get("token", ""))])
     request.session.clear()
     return go("/login")
 
@@ -248,18 +301,21 @@ def signup(request: Request, email: Annotated[str, Form()] = "", password: Annot
         errors["bank"] = "Choose your bank."
     if not errors:
         with connect() as db:
+            if too_many_tries(db, caller_ip(request), "sign-up", SIGN_UPS):
+                return page(request, "signup.html", 429, email=email, bank=bank, banks=banks,
+                            errors={"email": "Too many sign-ups from here. Wait 15 minutes, then try again."})
+            db.execute("INSERT INTO door_tries (ip, what) VALUES (%s, 'sign-up')", [caller_ip(request)])
             user = db.execute(
                 "INSERT INTO users (email, password_hash, role, bank) VALUES (%s, %s, 'OFFICER', %s)"
                 " ON CONFLICT (email) DO NOTHING RETURNING id", [email, hash_password(password), bank]).fetchone()
             if user:
                 # Only a bank that never asked becomes PENDING. A suspended bank stays suspended.
                 db.execute("UPDATE banks SET status = 'PENDING' WHERE bank = %s AND status = 'NONE'", [bank])
+                start_session(db, request, user["id"])
             else:
                 errors["email"] = "This email already has an account. Sign in instead."
     if errors or not user:
         return page(request, "signup.html", 422, errors=errors, email=email, bank=bank, banks=banks)
-    request.session.clear()
-    request.session["user_id"] = user["id"]
     return go("/cases")
 
 
@@ -285,6 +341,7 @@ def approve_bank(bank: str, viewer: Admin):
         if before["status"] == "PENDING":
             db.execute("UPDATE users SET approved = true WHERE id ="
                        " (SELECT min(id) FROM users WHERE bank = %s AND role = 'OFFICER')", [bank])
+    log.warning("bank approved: bank=%s by user=%s", bank, viewer["id"])
     return go("/admin")
 
 
@@ -293,6 +350,7 @@ def suspend_bank(bank: str, viewer: Admin):
     with connect() as db:
         if db.execute("UPDATE banks SET status = 'SUSPENDED' WHERE bank = %s", [bank]).rowcount == 0:
             raise HTTPException(404)
+    log.warning("bank suspended: bank=%s by user=%s", bank, viewer["id"])
     return go("/admin")
 
 
@@ -302,6 +360,7 @@ def approve_user(user_id: int, viewer: Admin):
         if db.execute("UPDATE users SET approved = true WHERE id = %s AND role = 'OFFICER'",
                       [user_id]).rowcount == 0:
             raise HTTPException(404)
+    log.warning("officer approved: user=%s by user=%s", user_id, viewer["id"])
     return go("/admin")
 
 

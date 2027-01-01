@@ -21,6 +21,7 @@ PRIVATE = ["PRIVATE-MESSAGE", "PRIVATE-REPLY", "PRIVATE-REPORT", "PRIVATE-UNSURE
 
 def clean(db):
     db.execute("DELETE FROM runs WHERE run_key = %s", [RUN])
+    db.execute("DELETE FROM door_tries WHERE ip = 'testclient'")
     for table in ("notices", "users", "banks"):
         db.execute(f"DELETE FROM {table} WHERE bank LIKE 'TEST-%%'")
 
@@ -151,3 +152,29 @@ def test_only_the_own_bank_changes_a_notice():
     assert post(own, path, "Second") == 303
     assert page_data.list_notices(viewer("TEST-A"))[0]["title"] == "Second"
     assert post(own, path + "/delete") == 303 and page_data.list_notices(viewer("TEST-A")) == []
+
+
+def try_password(client, password, email="a@test.invalid"):
+    return client.post("/login", data={"email": email, "password": password, "csrf": form_token(client)},
+                       follow_redirects=False).status_code
+
+
+def test_guessing_a_password_is_stopped_and_another_account_still_works():
+    client = TestClient(app)
+    assert [try_password(client, f"wrong {n}") for n in range(5)] == [422] * 5
+    assert try_password(client, PASSWORD) == 429  # even the right one, until the 15 minutes are over
+    assert try_password(client, PASSWORD, "b@test.invalid") == 303
+
+
+def test_a_copied_cookie_is_worth_nothing_after_sign_out():
+    client, thief = sign_in("A"), TestClient(app)
+    thief.cookies.update(client.cookies)
+    assert thief.get("/cases").status_code == 200
+    found = re.search(r'name="csrf" value="([^"]+)"', client.get("/cases").text)
+    assert found and client.post("/logout", data={"csrf": found[1]}, follow_redirects=False).status_code == 303
+    assert thief.get("/cases", follow_redirects=False).headers["location"] == "/login"
+
+
+def test_text_the_database_cannot_store_is_refused_politely():
+    client = TestClient(app, raise_server_exceptions=False)
+    assert try_password(client, "x", "a\x00@test.invalid") == 422

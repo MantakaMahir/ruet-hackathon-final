@@ -249,6 +249,21 @@ CREATE TABLE IF NOT EXISTS users (
     CHECK (role = 'ADMIN' OR bank IS NOT NULL)
 );
 
+-- One row per sign-in. Signing out deletes it, so a copied cookie stops working at once.
+CREATE TABLE IF NOT EXISTS sessions (
+    token_hash      text PRIMARY KEY,  -- never the token itself
+    user_id         bigint NOT NULL REFERENCES users ON DELETE CASCADE,
+    created_at_real timestamptz NOT NULL DEFAULT now()
+);
+
+-- Wrong passwords and new sign-ups of the last minutes, to slow down guessing.
+CREATE TABLE IF NOT EXISTS door_tries (
+    ip      text NOT NULL,
+    what    text NOT NULL,             -- the email, or 'sign-up'
+    at_real timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS door_tries_by_ip ON door_tries (ip, at_real);
+
 CREATE TABLE IF NOT EXISTS notices (
     id              bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     bank            text NOT NULL REFERENCES banks,
