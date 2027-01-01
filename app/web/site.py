@@ -1,4 +1,5 @@
-"""Serves the new front end, if it was built into app/web/site/ (see frontend/). Without that folder, the Jinja pages are served.
+"""Serves the new front end, if it was built into app/web/site/ (see frontend/). Without that folder, or with OLD_PAGES=1,
+the Jinja pages are served.
 
 Every page route of main.py runs as before, with all its checks. Only the last step differs: page() sends the built
 HTML file, which holds no data, and the browser then asks app/web/api.py for the data.
@@ -6,6 +7,7 @@ HTML file, which holds no data, and the browser then asks app/web/api.py for the
 import base64
 import hashlib
 import html
+import os
 import re
 from pathlib import Path
 
@@ -14,11 +16,14 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
+from app.db.connection import load_env
+
 FOLDER = Path(__file__).parent / "site"
 INLINE = re.compile(r"<script(?![^>]*\ssrc=)[^>]*>(.*?)</script>", re.S)
 NAMES = {"case": "cases"}  # one built page shows the list and one case: it reads the ids from the address
 POLICY = "default-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'"
 
+load_env()
 router = APIRouter()
 
 
@@ -34,12 +39,12 @@ def read_pages(folder: Path) -> dict[str, tuple[str, str]]:
     return {name: (text, policy(text)) for name, text in texts.items()}
 
 
-pages = read_pages(FOLDER)
+pages = {} if os.environ.get("OLD_PAGES") else read_pages(FOLDER)
 # What the router of Next.js loads when a visitor clicks a link. They hold no data either.
 payloads = {file.relative_to(FOLDER).as_posix(): file for file in FOLDER.rglob("*.txt")}
 
 
-def page(template: str, status_code: int, data: dict) -> HTMLResponse | None:
+def page(request, template: str, status_code: int, data: dict) -> HTMLResponse | None:
     """The built page instead of this template, or None if there is none."""
     name = template.removesuffix(".html")
     text, its_policy = pages.get(NAMES.get(name, name), (None, None))
@@ -48,6 +53,9 @@ def page(template: str, status_code: int, data: dict) -> HTMLResponse | None:
     if name == "error":  # the words are only known here
         words = "".join(f'<meta name="error-{part}" content="{html.escape(str(data[part]))}">' for part in ("title", "text"))
         text = text.replace("</head>", words + "</head>", 1)
+    if request.headers.get("sec-fetch-dest") == "empty":
+        # A script asks for this page: static/live.js, in a tab from before the new front end. Another title makes it load anew.
+        text = text.replace("<title>", "<title>New version: ", 1)
     response = HTMLResponse(text, status_code, headers={"Content-Security-Policy": its_policy})
     response.context = data  # like a template's answer, for app/web/api.py
     return response

@@ -247,7 +247,7 @@ templates.env.filters["sureness"] = sureness
 def page(request, name, status_code=200, **data):
     data["viewer"] = getattr(request.state, "viewer", None)
     data["csrf"] = csrf_token(request)
-    built = site.page(name, status_code, data)  # the new front end, if it was built
+    built = site.page(request, name, status_code, data)  # the new front end, if it was built
     if built:
         return built
     return templates.TemplateResponse(request, name, data, status_code=status_code)

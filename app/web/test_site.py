@@ -1,6 +1,9 @@
 """The built front end behind the same checks as the Jinja pages. Uses a tiny built site, so no build is needed."""
 import base64
 import hashlib
+import os
+import subprocess
+import sys
 
 import pytest
 from fastapi.testclient import TestClient
@@ -55,3 +58,17 @@ def test_only_files_of_the_build_are_served(built, monkeypatch, tmp_path):
 
 def test_health_still_answers_json(built):
     assert set(built["A"].get("/health").json()) == {"ok", "database", "worker_seen_seconds_ago"}
+
+
+def test_a_tab_from_before_the_new_pages_loads_itself_anew(built):
+    """static/live.js reloads its tab when the title is another one. The browser marks the requests of a script."""
+    assert "<title>New version: cases" in built["A"].get("/cases", headers={"Sec-Fetch-Dest": "empty"}).text
+    assert "<title>cases" in built["A"].get("/cases", headers={"Sec-Fetch-Dest": "document"}).text
+
+
+def test_one_setting_leads_back_to_the_old_pages():
+    (site.FOLDER / "login.html").is_file() or pytest.skip("the front end is not built")
+    count = "from app.web import site; print(len(site.pages))"
+    counts = [subprocess.run([sys.executable, "-c", count], env={**os.environ, "OLD_PAGES": value}, capture_output=True, text=True, check=True).stdout.strip()
+              for value in ("", "1")]
+    assert counts[0] != "0" and counts[1] == "0"
