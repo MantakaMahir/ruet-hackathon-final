@@ -33,7 +33,7 @@ def records():
     """TEST-A's customer lost money. It went to TEST-B, then on to TEST-C. TEST-D has nothing to do with it."""
     rows = [
         ("runs", dict(run_key=RUN, status="ENDED", created_at_real="2000-01-01")),
-        ("cases", dict(case_id="K-1", victim_bank="TEST-A", stolen_amount=50000, unsure=True,
+        ("cases", dict(case_id="K-1", victim_bank="TEST-A", stolen_amount=50000, unsure=True, status="CLOSED",
                        unsure_reason="PRIVATE-UNSURE", message_to_caller="PRIVATE-REPLY",
                        report_to_bank="PRIVATE-REPORT")),
         ("case_banks", dict(case_id="K-1", bank="TEST-A", role="VICTIM")),
@@ -239,6 +239,22 @@ def test_a_bank_on_the_path_is_not_told_about_an_account_it_cannot_see():
     assert links(ADMIN) == [("K-2", "TC-444444")]
     assert links(viewer("TEST-B")) == []
     assert page_data.get_case(viewer("TEST-B"), RUN, "K-2")
+
+
+def test_a_prepared_result_is_not_shown_before_the_case_closes():
+    def open_cases():
+        return next(bank["open_cases"] for bank in page_data.admin_overview()["banks"] if bank["bank"] == "TEST-A")
+
+    with connect() as db:
+        db.execute("UPDATE cases SET outcome = 'LOST', status = 'OPEN' WHERE run_key = %s", [RUN])
+    page = sign_in("A").get(f"/cases/{RUN}/K-1").text
+    assert "we are still working on it" in page and "could not be saved" not in page
+    assert "PRIVATE-REPLY" not in page and "PRIVATE-REPORT" not in page
+    assert page_data.list_cases(viewer("TEST-A"))[0]["outcome"] is None and open_cases() == 1
+    with connect() as db:
+        db.execute("UPDATE cases SET status = 'CLOSED' WHERE run_key = %s", [RUN])
+    page = sign_in("A").get(f"/cases/{RUN}/K-1").text
+    assert "could not be saved" in page and "PRIVATE-REPLY" in page and open_cases() == 0
 
 
 def test_unrelated_bank_gets_404():

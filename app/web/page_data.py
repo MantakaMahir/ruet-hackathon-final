@@ -156,6 +156,11 @@ def cases_for(viewer):
     return CASES_ADMIN if is_admin(viewer) else CASES_BANK
 
 
+def closed(row, field):
+    """The worker saves the result and the texts a minute before it closes the case. Until then, they are not final."""
+    return row[field] if row["status"] == "CLOSED" else None
+
+
 def case_summary(row):
     on_path = row["role"] == "ON_PATH"
     return {
@@ -164,7 +169,7 @@ def case_summary(row):
         "case_id": row["case_id"],
         "opened_at": clock(row["opened_at"]),
         "status": row["status"],
-        "outcome": row["outcome"],
+        "outcome": closed(row, "outcome"),
         "victim_bank": row["victim_bank"],
         "stolen_amount": row["stolen_amount"],
         "frozen_amount": row["frozen_amount"],
@@ -182,7 +187,7 @@ def list_cases(viewer):
     with connect() as db:
         rows = db.execute(
             cases_for(viewer) + """
-             ORDER BY c.outcome IS NOT NULL, c.urgent DESC, c.unsure DESC, c.opened_at DESC NULLS LAST""",
+             ORDER BY c.status = 'CLOSED', c.urgent DESC, c.unsure DESC, c.opened_at DESC NULLS LAST""",
             {"bank": viewer["bank"]},
         ).fetchall()
         linked = {(row["run_key"], row["case_id"]) for row in db.execute(
@@ -212,8 +217,8 @@ def get_case(viewer, run_key, case_id):
             hidden_note=hidden_note(row["victim_bank"]) if role == "ON_PATH" else None,
             confidence=row["confidence"],
             messages=[] if role == "ON_PATH" else case_messages(db, viewer, ids),
-            message_to_caller=None if role == "ON_PATH" else row["message_to_caller"],
-            report_to_bank=None if role == "ON_PATH" else plain(row["report_to_bank"]),
+            message_to_caller=None if role == "ON_PATH" else closed(row, "message_to_caller"),
+            report_to_bank=None if role == "ON_PATH" else plain(closed(row, "report_to_bank")),
             steps=case_steps(db, viewer, role, ids),
             hops=[show_hop(viewer, hop) for hop in hops],
             freezes=[show_freeze(viewer, freeze) for freeze in freezes],
@@ -472,7 +477,7 @@ def admin_overview():
         banks = db.execute(
             """SELECT b.bank, b.status,
                       (SELECT count(*) FROM case_banks cb JOIN cases c USING (run_key, case_id)
-                        WHERE cb.bank = b.bank AND c.outcome IS NULL) AS open_cases
+                        WHERE cb.bank = b.bank AND c.status <> 'CLOSED') AS open_cases
                  FROM banks b ORDER BY b.bank"""
         ).fetchall()
         users = db.execute(
