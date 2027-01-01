@@ -40,7 +40,8 @@ export function Steps({ found, drafts, path, reload }: { found: Case; drafts: Dr
 }
 
 function StepItem({ step, number, last, children }: { step: Step; number: number; last: boolean; children: React.ReactNode }) {
-  const failed = step.ok === false;
+  const answer = step.title.startsWith("Caller's answer");  // "I will look for it" is an answer, not a failure
+  const failed = step.ok === false && !answer;
   const still = useReducedMotion();
   return (
     <motion.li id={`step-${number}`} initial={still ? false : { height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }}
@@ -55,8 +56,8 @@ function StepItem({ step, number, last, children }: { step: Step; number: number
       </span>
       <div className={cn("grid min-w-0 gap-1", !last && "pb-6")}>
         <h3 className="wrap-anywhere decoration-2 underline-offset-4 group-target/step:underline">{step.title}</h3>
-        {step.result && (
-          <p className="wrap-anywhere"><strong className={cn("font-semibold", failed && "text-risk")}>{failed ? "Refused or failed" : step.ok ? "Result" : "Waiting"}:</strong> {step.result}</p>
+        {step.result && !/^MSG-\d+$/.test(step.result) && (
+          <p className="wrap-anywhere"><strong className={cn("font-semibold", failed && "text-risk")}>{failed ? "Refused or failed" : answer ? "Answer" : step.ok ? "Result" : "Waiting"}:</strong> {step.result}</p>
         )}
         {step.reason && <p dir="auto" className="max-w-[75ch] text-pretty wrap-anywhere text-muted-foreground">{step.reason}</p>}
         {step.unsure_about && <p dir="auto" className="max-w-[75ch] text-pretty wrap-anywhere text-unsure"><strong className="font-semibold">Unsure about:</strong> {step.unsure_about}</p>}
