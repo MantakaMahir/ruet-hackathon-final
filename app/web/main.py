@@ -133,7 +133,9 @@ def start_session(db, request: Request, user_id: int) -> None:
 
 
 def caller_ip(request: Request) -> str:
-    """nginx sends the real address, and uvicorn trusts only nginx on this server for it."""
+    """The visitor's address. uvicorn takes the last one in X-Forwarded-For, and only from nginx on this server.
+    So nginx must add the real one at the end: proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    Without that line, a visitor can send any address here, or all visitors share one."""
     return request.client.host if request.client else "unknown"
 
 
