@@ -28,10 +28,28 @@ async def ask_city(run: RunState, case_id: str, intent: str, body: dict) -> dict
             " VALUES (%s, %s, %s, %s, %s, %s, %s) ON CONFLICT (key) DO NOTHING",
             key, run.key, case_id, body["type"], as_json(body), body.get("account_id"), body.get("amount"))
     action = get_action(key)
+    if action["status"] == "READY" and not from_records(run, case_id, body):
+        log.error("case=%s blocked a freeze: its values are not from the bank's records", case_id)
+        set_status(action, "FAILED", "NOT_FROM_RECORDS")
+        return get_action(key)
     if action["status"] == "READY":
         await send(run, action)
         action = get_action(key)
     return action
+
+
+def from_records(run: RunState, case_id: str, body: dict) -> bool:
+    """The last gate before a freeze: where did each value come from?
+
+    The account and the amount must be in our trace, which is made only of the bank's transfers, and the rule must be
+    in the library. So nothing that only a customer or the AI wrote can freeze money, even if another check has a bug.
+    The idea is from CaMeL (arxiv.org/abs/2503.18813): check the origin of each value before a tool is used."""
+    if body["type"] != "REQUEST_FREEZE":
+        return True
+    known = the_row("SELECT coalesce(sum(stolen_amount), 0) >= %s OR EXISTS (SELECT 1 FROM freezes WHERE run_key = %s"
+                    " AND account_id = %s AND amount = %s) AS ok FROM hops WHERE run_key = %s AND case_id = %s AND to_account = %s",
+                    body["amount"], run.key, body["account_id"], body["amount"], run.key, case_id, body["account_id"])["ok"]
+    return known and any(card["source_id"] == body["basis"] for card in run.cards())
 
 
 def get_action(key: str) -> dict:
