@@ -1,0 +1,336 @@
+"""Tests for the shapes, the checks and the code-only path. They need no key and make no real AI call.
+
+Run from the project folder: python -m pytest app/ai
+All names, ids and amounts here are invented.
+"""
+import asyncio
+
+import pytest
+from pydantic import ValidationError
+
+from app.ai import checks, client, steps
+from app.ai.shapes import Answer, Claims, DocumentRules, FileRead, MessageRead, Review, Rule, Texts
+
+
+def make_read(**changes) -> MessageRead:
+    fields = dict(
+        language="ENGLISH", intent="REPORT_THEFT",
+        claims=Claims(amount=7000, time_text=None, transfer_ids=["TX-EX1"], account_ids=[], receiver_text=None),
+        story_type="UNAUTHORISED", claims_to_be_someone_else=False, contains_orders_to_system=False,
+        missing=[], quotes=["I did not send it"], unsure_about=[],
+    )
+    return MessageRead(**(fields | changes))
+
+
+def make_review(adjust=0, theft=(), innocent=()) -> Review:
+    return Review(
+        adjust=adjust,
+        theft_explanation={"text": "a", "evidence": list(theft)},
+        innocent_explanation={"text": "b", "evidence": list(innocent)},
+        rejected_because="c", needs_person=False, unsure_about=[],
+    )
+
+
+RULE = {
+    "source_id": "EX-M01", "section": "1", "issuer": "EXAMPLE", "doc_kind": "MANUAL",
+    "effective": "2026-12-01", "valid_until": None, "replaces": [], "effect": "ALLOWS",
+    "modifies": {"document": None, "section": None, "field": None},
+    "action": "FREEZE", "basis_to_cite": "EX-M01",
+    "bands": [{"above": 0, "up_to": None, "evidence": ["TRACE"], "approval": False}],
+    "max_per_request": 10000, "over_max": "SPLIT", "one_request_per_account": False,
+    "duration_minutes": None, "renewable": None,
+    "channel": {"value": "LATE", "from": "22:00", "to": "06:00"},
+    "conditions": [], "quote": "One request may freeze up to 10,000 Tk.", "language": "en", "confidence": 0.9,
+}
+
+
+# ---------------------------------------------------------------- shapes
+
+def test_rule_json_goes_in_and_out_with_the_same_names():
+    assert Rule.model_validate(RULE).model_dump(by_alias=True) == RULE
+
+
+@pytest.mark.parametrize("change", [{"action": "FREEZE_ALL"}, {"confidence": 2}, {"extra_field": 1}])
+def test_bad_rule_is_refused(change):
+    with pytest.raises(ValidationError):
+        Rule.model_validate(RULE | change)
+
+
+def test_adjust_outside_the_range_is_refused():
+    with pytest.raises(ValidationError):
+        make_review(adjust=11)
+
+
+@pytest.mark.parametrize("shape", [MessageRead, FileRead, Texts, Answer, Review, DocumentRules])
+def test_strict_schema_rules(shape):
+    """Strict JSON output needs every field required and no extra fields."""
+    schema = shape.model_json_schema()
+    for part in [schema, *schema.get("$defs", {}).values()]:
+        if part.get("type") == "object":
+            assert part["additionalProperties"] is False
+            assert set(part["required"]) == set(part["properties"])
+
+
+# ------------------------------------------------------- ids and amounts
+
+@pytest.mark.parametrize("text, amounts", [
+    ("amar 50 hajar taka gese", [50000]),
+    ("৫০ হাজার টাকা নিয়ে গেছে", [50000]),
+    ("৫০,০০০ টাকা", [50000]),
+    ("1,20,000 tk", [120000]),
+    ("1 lakh 20 hajar", [120000]),
+    ("দেড় লাখ টাকা", [150000]),
+    ("পঞ্চাশ হাজার", [50000]),
+    ("ponchash hajar taka", [50000]),
+    ("50k gone", [50000]),
+    ("2 hajar 500 taka", [2500]),
+    ("Tk. 7,500 was taken", [7500]),
+    ("tk500", [500]),
+    ("৳৯০০", [900]),
+    ("500/- paid", [500]),
+    ("rat 11 tar dike 50 hajar 11 tar dike", [50000]),
+    ("2000 was sent", [2000]),
+    ("call 01712345678 at 11:10 pm on 01/01/2027", []),
+    ("TX-44710 and DW-88210", []),
+    ("3000 taka, na 4000 taka", [3000, 4000]),
+    ("no number here", []),
+])
+def test_find_amounts(text, amounts):
+    assert checks.find_amounts(text) == amounts
+
+
+def test_find_ids():
+    text = "tx 4471, TX-৮৮, DW-5521 under DW-C11, phone 01712345678"
+    assert checks.find_transfer_ids(text) == ["TX-4471", "TX-88"]
+    assert checks.find_account_ids(text) == ["DW-5521"]
+
+
+def test_an_id_must_match_completely():
+    assert checks.id_in_text("TX-1", "sent by TX-1.")
+    assert not checks.id_in_text("TX-1", "sent by TX-12")
+    assert not checks.id_in_text("TX-1", "sent by TX-1-9")
+    assert not checks.id_in_text("", "anything")
+
+
+# ---------------------------------------------------- checks on a message
+
+def test_good_message_read_passes():
+    read = make_read()
+    assert checks.fix_message_read(read, "I did not send it. 7000 tk, tx ex1") == []
+
+
+def test_invented_ids_and_quotes_are_removed():
+    read = make_read(quotes=["He stole it"])
+    problems = checks.fix_message_read(read, "7000 tk is gone")
+    assert read.claims.transfer_ids == [] and read.quotes == []
+    assert len(problems) == 3
+
+
+def test_the_picked_transfer_is_always_kept():
+    read = make_read(claims=Claims(amount=None, time_text=None, transfer_ids=[], account_ids=[], receiver_text=None))
+    checks.fix_message_read(read, "I did not send it", "TX-EX9")
+    assert read.claims.transfer_ids == ["TX-EX9"]
+
+
+def test_amount_that_was_never_written_is_reported():
+    assert checks.fix_message_read(make_read(), "I did not send it, TX-EX1, 9000 tk") == [
+        "The amount could not be confirmed in the message"]
+
+
+def test_claim_may_be_ten_percent_off():
+    claims = make_read().claims
+    assert checks.claim_problems(claims, ["TX-EX1"], 6500) == []
+    assert len(checks.claim_problems(claims, ["TX-OTHER1"], 5000)) == 2
+
+
+def test_file_must_match_the_records_exactly():
+    fields = dict(file_kind="POLICE_REPORT", amount=7000, date_text=None, transfer_ids=["TX-EX1"],
+                  account_ids=[], names=[], readable=True, unsure_about=[])
+    assert checks.file_problems(FileRead(**fields), ["TX-EX1"], 7000) == []
+    assert checks.file_problems(FileRead(**fields), ["TX-EX1"], 7100)
+    assert checks.file_problems(FileRead(**fields), ["TX-EX2"], 7000)
+    assert checks.file_problems(FileRead(**fields | {"transfer_ids": []}), ["TX-EX1"], 7000)
+    assert checks.file_problems(FileRead(**fields | {"readable": False}), ["TX-EX1"], 7000)
+
+
+# --------------------------------------------------------------- review
+
+def test_review_needs_real_evidence():
+    facts = {"records": [{"id": "TX-EX1"}, {"id": "DW-5521"}]}
+    assert checks.review_problems(make_review(5, theft=["TX-EX1"]), facts) == []
+    assert checks.review_problems(make_review(0), facts) == []
+    assert checks.review_problems(make_review(5, theft=["TX-EX2"]), facts)
+    assert checks.review_problems(make_review(5), facts)
+    assert checks.review_problems(make_review(-5), facts)
+
+
+@pytest.mark.parametrize("score, adjust, result", [
+    (60, 10, 64), (64, 1, 64), (50, 10, 60), (70, 5, 75), (70, -10, 60), (40, -10, 30), (60, 50, 64), (3, -10, 0),
+])
+def test_review_never_lifts_to_65(score, adjust, result):
+    assert checks.apply_review(score, adjust) == result
+
+
+# ------------------------------------------------------- bank documents
+
+SOURCE = "## 1. Freeze\nOne request may freeze up to **10,000\nTk**. Cite EX-M01."
+
+
+def test_quote_must_be_in_the_document():
+    assert checks.quote_in_text("One request may freeze up to 10,000 Tk.", SOURCE)
+    assert checks.quote_in_text("৫০,০০০ টাকা পর্যন্ত", "একবারে 50,000 টাকা পর্যন্ত ফ্রিজ করা যায়")
+    assert not checks.quote_in_text("One request may freeze up to 90,000 Tk.", SOURCE)
+    assert not checks.quote_in_text("", SOURCE)
+
+
+def test_rule_checks():
+    def problems(source=SOURCE, **changes):
+        return checks.rule_problems(Rule.model_validate(RULE | changes), source, ["EX-M01"])
+    assert problems() == []
+    assert problems(quote="Anyone may freeze anything they like.")
+    assert problems(quote="request")          # too short to prove anything
+    assert problems(source="")                # a scan: a person must check it
+    assert problems(basis_to_cite="EX-M99")   # not in the library
+    assert problems(bands=[])
+    assert problems(bands=[{"above": 10, "up_to": 5, "evidence": ["TRACE"], "approval": False}])
+    assert problems(bands=[{"above": 0, "up_to": None, "evidence": ["TRACE"], "approval": True}])
+
+
+# -------------------------------------------------------------- replies
+
+FACTS = {"frozen_amount": 6000, "stolen_amount": 9000, "transfer": "TX-EX1"}
+
+
+@pytest.mark.parametrize("text, language, passes", [
+    ("We froze 6,000 Tk of your 9,000 Tk.", "ENGLISH", True),
+    ("আমরা ৬,০০০ টাকা ফ্রিজ করেছি।", "BANGLA", True),
+    ("Amra apnar 6 hajar taka freeze korechi.", "BANGLISH", True),
+    ("আমরা ৬,০০০ টাকা ফ্রিজ করেছি।", "BANGLISH", False),      # wrong script
+    ("Amra apnar 6 hajar taka freeze korechi.", "BANGLA", False),
+    ("We froze 6,000 Tk.", "BANGLISH", False),
+    ("We froze 8,000 Tk.", "ENGLISH", False),                 # invented amount
+    ("See TX-EX7.", "ENGLISH", False),                        # invented id
+    ("Please send your PIN to us.", "ENGLISH", False),
+    ("Don't worry, send your password.", "ENGLISH", False),
+    ("Never share your PIN.", "ENGLISH", True),
+    ("আপনার পিন দিন।", "BANGLA", False),
+    ("Please phone our hotline now.", "ENGLISH", False),
+    ("word " * 40, "ENGLISH", False),
+    ("", "ENGLISH", False),
+])
+def test_reply_checks(text, language, passes):
+    assert (checks.reply_problems(text, language, FACTS) == []) is passes
+
+
+def test_answer_needs_a_real_quote_and_document():
+    documents = [{"document_id": "EX-N01", "title": "Hours", "issuer": "EXAMPLE", "text": "A new card costs 150 Tk."}]
+    good = dict(answer="A new card costs 150 Tk.", answered=True, document_ids=["EX-N01"],
+                quotes=["A new card costs 150 Tk."], unsure_about=[])
+    def problems(**changes):
+        return checks.answer_problems(Answer(**(good | changes)), "Card price?", "ENGLISH", documents)
+    assert problems() == []
+    assert problems(quotes=[])
+    assert problems(quotes=["A new card is free."])
+    assert problems(document_ids=["EX-N02"])
+    assert problems(answer="A new card costs 250 Tk.")
+
+
+@pytest.mark.parametrize("language", ["ENGLISH", "BANGLISH", "BANGLA"])
+@pytest.mark.parametrize("facts", [
+    {}, {"missing": ["TRANSACTION_ID"]}, {"frozen_amount": 6000, "outcome": "PARTIAL"},
+    {"outcome": "LOST"}, {"outcome": "REJECTED"}, {"outcome": "DUPLICATE"}, {"outcome": "RELEASED"}, {"outcome": "RELEASE_REFUSED"},
+])
+def test_fixed_replies_pass_our_own_checks(language, facts):
+    for owner in (True, False):
+        text = checks.fixed_reply(language, facts, owner)
+        assert checks.reply_problems(text, language, facts) == []
+        assert owner or not checks.find_amounts(text)
+
+
+# ------------------------------------------------------- without the AI
+
+def test_reading_by_pattern():
+    read = checks.read_by_pattern("amar 50 hajar taka chole gese, tx 4471")
+    assert (read.language, read.intent, read.story_type) == ("BANGLISH", "UNCLEAR", "UNKNOWN")
+    assert read.claims.amount == 50000 and read.claims.transfer_ids == ["TX-4471"]
+    assert read.unsure_about == [checks.NO_AI]
+
+
+def test_two_amounts_are_not_guessed():
+    read = checks.read_by_pattern("3000 taka na 4000 taka")
+    assert read.claims.amount is None and "AMOUNT_AND_TIME" in read.missing
+
+
+def fake_ai(monkeypatch, *replies):
+    """Replace the AI with fixed replies. None means the call failed."""
+    left, seen = list(replies), []
+
+    async def call_model(purpose, fields, shape, model, **options):
+        seen.append(dict(fields))
+        data = left.pop(0)
+        return client.CallResult(data, {"purpose": purpose, "ok": data is not None}, "" if data else "down")
+
+    monkeypatch.setattr(client, "call_model", call_model)
+    return seen
+
+
+def test_no_settings_means_code_only(monkeypatch):
+    """The real client.py, but with no address and no key. Nothing is sent."""
+    monkeypatch.setattr(client, "_client", None)
+    monkeypatch.delenv("LLM_BASE_URL", raising=False)
+    monkeypatch.delenv("LLM_API_KEY", raising=False)
+    result = asyncio.run(steps.read_message("amar 50 hajar taka chole gese, tx 4471"))
+    assert result.used_fallback and result.data.claims.amount == 50000
+    assert result.usage[0]["ok"] is False and result.usage[0]["cost_usd"] is None
+
+
+def test_wrong_script_gets_one_retry(monkeypatch):
+    bad = Texts(message_to_caller="আমরা দেখছি।", report_to_bank="Checking.")
+    good = Texts(message_to_caller="Amra apnar report dekhchi.", report_to_bank="Checking.")
+    seen = fake_ai(monkeypatch, bad, good)
+    result = asyncio.run(steps.write_texts("BANGLISH", {}, {}, True))
+    assert result.data == good and result.problems == [] and len(result.usage) == 2
+    assert "BANGLISH" in seen[1]["last_try_was_rejected_because"][0]
+
+
+def test_fixed_reply_after_two_bad_tries(monkeypatch):
+    bad = Texts(message_to_caller="আমরা দেখছি।", report_to_bank="Checking.")
+    fake_ai(monkeypatch, bad, bad.model_copy())
+    result = asyncio.run(steps.write_texts("BANGLISH", {}, {}, True))
+    assert result.used_fallback and result.problems
+    assert checks.detect_language(result.data.message_to_caller) == "BANGLISH"
+
+
+def test_non_owner_never_gets_facts(monkeypatch):
+    leak = Texts(message_to_caller="6,000 Tk is frozen in DW-5521.", report_to_bank="Froze 6,000 Tk.")
+    seen = fake_ai(monkeypatch, leak)
+    result = asyncio.run(steps.write_texts("ENGLISH", FACTS, FACTS, False))
+    assert seen[0]["facts_for_caller"] == {}
+    assert result.data.message_to_caller == checks.fixed_reply("ENGLISH", {}, False)
+    assert result.data.report_to_bank == "Froze 6,000 Tk."
+
+
+def test_bad_review_is_ignored(monkeypatch):
+    fake_ai(monkeypatch, make_review(9, theft=["TX-MADEUP1"]))
+    result = asyncio.run(steps.review_case({"records": ["TX-EX1"]}))
+    assert result.data is None and result.problems
+
+
+def test_only_checked_rules_are_kept(monkeypatch):
+    bad = RULE | {"section": "2", "quote": "Everybody may freeze everything at any time."}
+    fake_ai(monkeypatch, DocumentRules(rules=[RULE, bad]))
+    document = {"id": "EX-M01", "issuer": "EXAMPLE", "title": "t", "effective": "2026-12-01", "replaces": None, "body": SOURCE}
+    result = asyncio.run(steps.read_document(document, ["EX-M01"]))
+    assert [rule.section for rule in result.data.rules] == ["1"] and len(result.problems) == 1
+
+
+def test_broken_pdf_does_not_stop_us():
+    result = asyncio.run(steps.read_file("F-EX1", b"not a pdf"))
+    assert result.used_fallback and result.data.readable is False
+
+
+def test_cost_is_unknown_without_a_price(monkeypatch):
+    monkeypatch.setattr(client, "PRICES", {"example-model": (1.0, 2.0), "no-price": (None, None)})
+    assert client.cost_usd("example-model", 1_000_000, 500_000) == 2.0
+    assert client.cost_usd("no-price", 10, 10) is None
+    assert client.cost_usd("other-model", 10, 10) is None
