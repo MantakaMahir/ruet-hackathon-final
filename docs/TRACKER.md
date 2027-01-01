@@ -68,7 +68,7 @@ Status: TODO, DOING, DONE, BLOCKED. Ids in brackets point to `docs/question.md`.
 | Run D1 to D12 and report problems in `docs/FEEDBACK.md` | 10:30 | DONE: Mantaka played them, Mobin read the results |
 | Use every screen as an officer, then try to open another bank's case | 10:30 | DONE |
 | One full run at 9 seconds per city minute [B14] | 12:15 | DONE by Mantaka: test-1 and test-8, 10:25 to 10:37 |
-| Final full runs, test-7 and test-8 | 2:45 | TODO |
+| Final full runs, test-7 and test-8 | 2:45 | DONE at 12:39: all 14 cases right, see `docs/scores.md` |
 
 ## Optional, only after one real case works
 
