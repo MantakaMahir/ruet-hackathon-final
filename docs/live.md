@@ -162,6 +162,6 @@ Do this once, when the organisers email the address and key, and only when no te
 | Both services stopped for 2 minutes during a run | Done at 11:02, while R-36 and R-37 were playing. After the start, 8 missed events were fetched within 5 seconds. Both runs ended with every event handled and no account frozen twice |
 | Open browser tabs during a deployment | Tried on our own computer: old pages to new ones, new ones to a next version, and back. Each tab went on, and a half-written form kept its text |
 | Automatic rollback | Done at 10:39 with a version that crashes on purpose. The old version was back after 25 seconds |
-| Backup and restore | The same two commands worked on a local copy, also over existing data. Not tried on the server |
+| Backup and restore | Done at 12:07 on the server, into a spare database: 5 seconds, 7 tables equal. Also on a local copy, over existing data. Not tried on a new server |
 | Setup of a new server | Written down from the running server. Not tried on an empty one |
 | Switch to the Evaluator | Not tested, no key yet |
