@@ -9,7 +9,7 @@ from datetime import datetime, timedelta
 
 from app.fraud import score
 from app.fraud.corrections import correction_sentence
-from app.fraud.decide import cap_to_case_total, decide, freeze_amount
+from app.fraud.decide import cap_to_case_total, decide, freeze_amount, review_can_change
 from app.fraud.facts import account_facts, theft_facts
 from app.fraud.rules import RuleChoice, choose_rule
 from app.fraud.trace import TraceResult
@@ -100,7 +100,8 @@ async def advance(run: RunState, case: dict) -> float | None:
         elif small:
             title = "Too little left to freeze:"
         else:
-            title = f"{choice['action'].replace('_', ' ').capitalize()}:"
+            title = {"TEMPORARY_OR_WATCH": "Freeze for now, or watch:", "REFUSE": "Do not freeze:"}.get(
+                choice["action"], f"{choice['action'].replace('_', ' ').capitalize()}:")
         record_step(run.key, case_id, "ACCOUNT_SCORE", f"{title} {account_id}",
                     bank=account["bank"], confidence=choice["confidence"], points=account_score.points,
                     reason=f"{choice['reason']} {score.signs_in_words(facts)} Stolen money here now: {here:,} Tk."
@@ -110,12 +111,12 @@ async def advance(run: RunState, case: dict) -> float | None:
                     unsure_about=account_score.unsure_about + weak_sign(choice, facts), about=about_decision(account_id, facts))
         if choice["action"] == "FREEZE":
             certain.add(account_id)
-        if not small and score.ASK_BAR <= choice["confidence"] < score.FREEZE_BAR:
+        if not small and score.ASK_BAR <= choice["confidence"] < score.FREEZE_BAR and review_can_change(theft, account_score):
             unclear.append((account, rows, account_score, facts, here, arrived))
         else:
             best = max(best, choice["confidence"])
-        if choice["action"] == "FREEZE" and not small:
-            await freeze(run, case, choice, account, here, arrived[-1]["transfer_ref"])
+            if choice["action"] in ("FREEZE", "TEMPORARY_OR_WATCH") and not small:
+                await freeze(run, case, choice, account, here, arrived[-1]["transfer_ref"])
         if choice["action"] != "REFUSE" and not small and here > frozen_total(run.key, case_id, account_id):
             await watch(run, case_id, account)
 
@@ -374,6 +375,9 @@ async def close_when_ready(run: RunState, case_id: str, best: int, story: str, t
     stolen = the_row("SELECT stolen_amount FROM cases WHERE run_key = %s AND case_id = %s", run.key, case_id)["stolen_amount"]
     still_there = the_row("SELECT coalesce(sum(amount), 0)::bigint AS total FROM stolen_parts WHERE run_key = %s"
                       " AND case_id = %s", run.key, case_id)["total"]
+    # Urgent: stolen money lies in an account and is not frozen yet, so it can still leave.
+    run_sql("UPDATE cases SET urgent = %s WHERE run_key = %s AND case_id = %s",
+            best >= score.ASK_BAR and still_there - frozen > SMALL_PART * stolen, run.key, case_id)
     busy = any(action["status"] in OPEN_STATUSES for action in case_actions(run.key, case_id))
     confirming = any(action["status"] in OPEN_STATUSES for action in case_actions(run.key, case_id, "CONFIRM_FREEZE"))
 
