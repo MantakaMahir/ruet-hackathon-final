@@ -4,9 +4,10 @@ An action is saved with its key before it is sent, so after a crash or a lost an
 we know exactly what we asked for. Its result comes later as an event.
 """
 import logging
+from datetime import datetime, timedelta
 
 from app.city.client import BankDown, CityError, RunOver, UnknownResult
-from app.worker.clock import city_now
+from app.worker.clock import city_now, seconds_per_minute
 from app.worker.database import all_rows, as_json, db, one, run_sql
 from app.worker.jobs import wake_case
 from app.worker.run_state import RunState
@@ -90,15 +91,55 @@ async def settle_open_actions(run: RunState, case_id: str) -> None:
 
 
 async def find_out(run: RunState, action: dict) -> None:
-    """A request got no answer. Look for it in the city's case file before sending it again."""
-    for action_id in await city_action_ids(run, action["case_id"]):
+    """A request got no answer, so it may have worked. Look for it before sending it again.
+
+    Until we know, the action stays UNKNOWN and its money counts as frozen, so we never freeze twice."""
+    for action_id in await city_action_ids(run, action["case_id"]):  # free and instant
         if one("SELECT key FROM actions WHERE run_key = %s AND action_id = %s", run.key, action_id):
             continue
         found = await run.get(f"/actions/{action_id}")
         if found["type"] == action["type"]:
             take_over(action, found)
             return
-    await send(run, action)  # the same key and body, so a bank that knows it gives us the first one back
+    if action["type"] == "REQUEST_FREEZE":
+        known = await find_in_requests(run, action)
+    elif action["type"] in ("CONFIRM_FREEZE", "RELEASE_FREEZE"):
+        known = await find_in_freeze(run, action)
+    else:
+        known = None  # asking or watching twice does no harm
+    if known is None:
+        await send(run, action)  # the same key and body, so a bank that knows it gives us the first one back
+    elif known == "WAIT":
+        wake_later(run, action, 2 * seconds_per_minute(run.row()))
+    else:
+        run_sql("UPDATE actions SET status = 'DONE', result = %s, error = NULL WHERE key = %s",
+                as_json(known), action["key"])
+
+
+async def find_in_requests(run: RunState, action: dict) -> dict | str | None:
+    """Ask the bank for its list of freeze requests. The result, "WAIT", or None if it never got ours."""
+    asked = len([a for a in case_actions(run.key, action["case_id"], "LIST_REQUESTS")
+                 if a["status"] == "DONE" and a["result"].get("used")])
+    listing = await ask_city(run, action["case_id"], f"list {asked + 1}", {"type": "LIST_REQUESTS"})
+    if listing["status"] != "DONE":
+        return None if listing["status"] == "FAILED" else "WAIT"
+    run_sql("UPDATE actions SET result = result || '{\"used\": true}' WHERE key = %s", listing["key"])
+    body = action["body"]
+    mine = [item for item in listing["result"]["requests"]
+            if (item["account_id"], item["amount"], item["basis"]) == (body["account_id"], body["amount"], body["basis"])
+            and datetime.fromisoformat(item["sent_at"]) >= action["sent_at"] - timedelta(minutes=1)]
+    if not mine:
+        return None
+    return "WAIT" if mine[-1]["status"] == "PENDING" else mine[-1]
+
+
+async def find_in_freeze(run: RunState, action: dict) -> dict | str | None:
+    """A confirm or release shows in the freeze itself, 2 or 3 city minutes after it was sent."""
+    freeze = await run.get(f"/freezes/{action['body']['freeze_id']}")
+    confirming = action["type"] == "CONFIRM_FREEZE"
+    if freeze["status"] == ("ACTIVE" if confirming else "RELEASED") and (not confirming or freeze["kind"] == "PERMANENT"):
+        return {"status": "ACCEPTED", "freeze_id": freeze["freeze_id"], "kind": freeze["kind"]}
+    return "WAIT" if city_now(run.row()) - action["sent_at"] < timedelta(minutes=4) else None
 
 
 async def city_action_ids(run: RunState, case_id: str) -> list[str]:

@@ -92,6 +92,8 @@ def action_result(conn, run_key, data, _event):
 def caller_update(conn, run_key, data, _event):
     row = conn.execute("SELECT case_id FROM messages WHERE run_key = %s AND message_id = %s",
                        [run_key, data["message_id"]]).fetchone()
+    if data["info"] == "ONE_TIME_CODE":
+        data = {**data, "text": None}  # the code stays in the raw event only
     save_statement(conn, run_key, row and row["case_id"], data)
     if row and row["case_id"]:
         wake_case(conn, run_key, row["case_id"])

@@ -1,11 +1,11 @@
 """Put a message in a case, and look at a case again each time something happens to it."""
 from app.ai.shapes import MessageRead
 from app.city.client import CityError
-from app.worker import actions, theft
+from app.worker import actions, release, theft
 from app.worker.clock import city_now
-from app.worker.database import db, one
+from app.worker.database import db, one, run_sql
 from app.worker.jobs import wake_case
-from app.worker.money import find_payment
+from app.worker.money import find_payment, live_freezes, look_up, same_theft_keys
 from app.worker.records import record_step
 from app.worker.run_state import RunState
 
@@ -13,7 +13,14 @@ from app.worker.run_state import RunState
 async def place_message(run: RunState, message: dict, read: MessageRead, problems: list[str],
                         accounts: list[str]) -> None:
     """Join the open case about the same theft, or open a new one. Then wake the case."""
+    if read.intent == "UNCLEAR" and await has_freeze(run, accounts):
+        # "I can't take my money out" is about the freeze, even if the caller does not know of one.
+        read.intent = "ASK_RELEASE"
+        run_sql("UPDATE messages SET read_result = jsonb_set(read_result, '{read,intent}', '\"ASK_RELEASE\"')"
+                " WHERE run_key = %s AND message_id = %s", run.key, message["message_id"])
     keys = await case_keys(run, read, accounts)
+    if read.intent == "REPORT_THEFT":
+        keys += await same_theft_keys(run, read.claims.amount, message["text"])
     async with run.opening:  # two messages about one theft can arrive together
         known = one("SELECT case_id FROM case_keys JOIN cases USING (run_key, case_id) WHERE run_key = %s"
                     " AND key = ANY(%s) AND status = 'OPEN' LIMIT 1", run.key, keys)
@@ -37,11 +44,19 @@ async def place_message(run: RunState, message: dict, read: MessageRead, problem
 
 
 async def case_keys(run: RunState, read: MessageRead, accounts: list[str]) -> list[str]:
-    """What makes two messages the same theft: the same transfer, or the same victim account."""
+    """What makes two messages the same matter: the same transfer or victim account, or the same frozen account.
+
+    A release request gets its own kind of key, so it never joins the case about the theft."""
+    if read.intent == "ASK_RELEASE":
+        return [f"release {account_id}" for account_id in read.claims.account_ids or accounts]
     match = await find_payment(run, read.claims.model_dump(), accounts)
     if match["sure"]:
         return match["refs"] + [f"account {match['payer']['account_id']}"]
     return [f"account {account_id}" for account_id in accounts]
+
+
+async def has_freeze(run: RunState, accounts: list[str]) -> bool:
+    return any([live_freezes((await look_up(run, account_id))[0]) for account_id in accounts])
 
 
 def save_case(run: RunState, case_id: str, message: dict, keys: list[str]) -> None:
@@ -71,4 +86,6 @@ async def advance_case(run: RunState, job: dict) -> float | None:
         return None
     await run.load_rules()
     await actions.settle_open_actions(run, case["case_id"])
-    return await theft.advance(run, case)
+    first = one("SELECT read_result FROM messages WHERE run_key = %s AND case_id = %s ORDER BY at, message_id LIMIT 1",
+                run.key, case["case_id"])["read_result"]["read"]
+    return await (release if first["intent"] == "ASK_RELEASE" else theft).advance(run, case)

@@ -3,8 +3,9 @@
 advance() runs again after every event of the case. It works everything out from the records,
 so running it twice never does a thing twice.
 """
+from datetime import datetime, timedelta
+
 from app.ai import checks
-from app.ai import steps as ai
 from app.ai.shapes import FileRead
 from app.fraud import score
 from app.fraud.decide import cap_to_case_total, decide, freeze_amount
@@ -12,16 +13,22 @@ from app.fraud.facts import account_facts, theft_facts
 from app.fraud.rules import choose_rule
 from app.worker.actions import OPEN_STATUSES, ask_city, case_actions
 from app.worker.clock import city_now, minutes_left, seconds_per_minute
+from app.worker.caller import ask_caller, claim_and_story, files, read_answers, still_waiting
 from app.worker.closing import close_case, prepare_texts
-from app.worker.database import all_rows, as_json, db, one, run_sql
-from app.worker.files import read_file
-from app.worker.handle import save_statement
-from app.worker.money import find_payment, follow_money
-from app.worker.records import record_step, save_usage
+from app.worker.database import all_rows, db, one, run_sql
+from app.worker.money import HOLDING, find_payment, follow_money, live_freezes, same_theft_keys
+from app.worker.records import record_step
+from app.worker.results import frozen_total, save_results
 from app.worker.run_state import RunState
 
-HOLDING = ("STARTING", "ACTIVE", "UNDER_REVIEW")  # freeze states that (may) hold money
 PREPARE_TEXTS_AT, CLOSE_AT = 6, 3                 # city minutes before the run ends
+WHY_NOT = {
+    "GOODS_QUARREL": "This is a disagreement about a purchase, not a theft, so we may not freeze the other account.",
+    "WRONG_NUMBER": "The money was sent to the wrong person by mistake, which is not a theft.",
+    "NOT_A_LOSS": "No loss of the caller's own money was reported.",
+}
+RENEW_BEFORE_END = 20                             # see renew()
+WATCH_MINUTES = 30                                # the longest the city allows
 LOOK_AGAIN_MINUTES = 2                            # city minutes between looks when nothing happens
 
 
@@ -31,8 +38,9 @@ async def advance(run: RunState, case: dict) -> float | None:
                         run.key, case_id)
     first = messages[0]["read_result"]
 
-    # Ask for the statement at once: some banks need it, and it takes 5 city minutes.
-    await ask_caller(run, case_id, "HOW_IT_HAPPENED")
+    if first["read"]["intent"] in ("REPORT_THEFT", "UNCLEAR"):
+        # Ask for the statement at once: some banks need it, and it takes 5 city minutes.
+        await ask_caller(run, case_id, "HOW_IT_HAPPENED")
     save_results(run, case_id)
     claim, story = claim_and_story(run.key, case_id, first["read"])
 
@@ -40,7 +48,9 @@ async def advance(run: RunState, case: dict) -> float | None:
     if not match["sure"]:
         if await read_answers(run, case_id):
             return 0
-        return await ask_for_payment(run, case, match)
+        if await same_theft_keys(run, claim["amount"], messages[0]["text"]):  # the victim wrote after this caller
+            return await close_case(run, case_id, "DUPLICATE", {"why": "We are already working on this theft."}, False)
+        return await ask_for_payment(run, case, match, first["read"])
     with db() as conn:
         for ref in match["refs"]:
             conn.execute("INSERT INTO case_keys (run_key, key, case_id) VALUES (%s, %s, %s) ON CONFLICT DO NOTHING",
@@ -57,7 +67,7 @@ async def advance(run: RunState, case: dict) -> float | None:
                 evidence=match["refs"], confidence=theft.total, points=theft.points, unsure_about=theft.unsure_about)
 
     best, scores = 0, {}
-    for account_id in sorted(seen, key=lambda a: min(h["hop"] for h in trace.hops if h["to_account"] == a)):
+    for account_id in sorted(seen, key=lambda a: min((h["hop"] for h in trace.hops if h["to_account"] == a), default=99)):
         account, rows = seen[account_id]
         arrived = [hop for hop in trace.hops if hop["to_account"] == account_id and hop["case_id"] == case_id]
         facts = account_facts(account, rows, trace, city_now(run.row()), scores,
@@ -77,18 +87,16 @@ async def advance(run: RunState, case: dict) -> float | None:
                     evidence=[hop["transfer_ref"] for hop in arrived], unsure_about=account_score.unsure_about)
         if choice["action"] in ("FREEZE", "TEMPORARY_OR_WATCH") and here:
             await freeze(run, case, choice, account, here, arrived[-1]["transfer_ref"])
+        if choice["action"] != "REFUSE" and here > frozen_total(run.key, case_id, account_id):
+            await watch(run, case_id, account)
     await confirm_temporary(run, case_id)
     save_results(run, case_id)
     run_sql("UPDATE cases SET confidence = %s WHERE run_key = %s AND case_id = %s", best, run.key, case_id)
-    return await close_when_ready(run, case_id, best)
+    may_know = match["payer"]["account_id"] in first["accounts"]
+    return await close_when_ready(run, case_id, best, story, may_know)
 
 
 # --- Facts from our own records ---
-
-def files(run_key: str, case_id: str) -> list[dict]:
-    rows = all_rows("SELECT * FROM evidence WHERE run_key = %s AND case_id = %s AND kind = 'FILE'", run_key, case_id)
-    return [{**row["read_result"]["read"], "id": row["evidence_id"]} for row in rows if "read" in row["read_result"]]
-
 
 def other_victims(run_key: str, case_id: str) -> int:
     """How many other victims paid one of this case's first receivers directly."""
@@ -103,52 +111,32 @@ def frozen_by_another_case(run_key: str, case_id: str, account_id: str) -> bool:
                " AND status = ANY(%s) LIMIT 1", run_key, case_id, account_id, list(HOLDING)) is not None
 
 
-# --- Asking the caller ---
-
-async def ask_caller(run: RunState, case_id: str, info: str) -> dict:
-    return await ask_city(run, case_id, f"ask {info}", {"type": "ASK_CALLER", "info": info})
-
-
-def claim_and_story(run_key: str, case_id: str, read: dict) -> tuple[dict, str]:
-    """What the first message says, with the caller's later answers added."""
-    claim, story = dict(read["claims"]), read["story_type"]
-    for row in all_rows("SELECT read_result -> 'read' AS later FROM evidence WHERE run_key = %s AND case_id = %s"
-                        " AND kind = 'STATEMENT' AND read_result ? 'read' ORDER BY at", run_key, case_id):
-        later = row["later"]
-        claim["amount"] = claim["amount"] or later["claims"]["amount"]
-        claim["transfer_ids"] = list(dict.fromkeys(claim["transfer_ids"] + later["claims"]["transfer_ids"]))
-        if story == "UNKNOWN":
-            story = later["story_type"]
-    return claim, story
-
-
-async def read_answers(run: RunState, case_id: str) -> bool:
-    """Let the AI read new answers and files of the caller. True if there was something new."""
-    new = all_rows("SELECT * FROM evidence WHERE run_key = %s AND case_id = %s AND NOT read_result ? 'read'"
-                   " AND (kind = 'FILE' OR kind = 'STATEMENT' AND read_result ->> 'text' <> '')", run.key, case_id)
-    for row in new:
-        if row["kind"] == "FILE":
-            await read_file(run, row["evidence_id"])
-            continue
-        step = await ai.read_message(row["read_result"]["text"])
-        save_usage(run.key, step.usage, case_id)
-        run_sql("UPDATE evidence SET read_result = read_result || %s WHERE run_key = %s AND evidence_id = %s",
-                as_json({"read": step.data.model_dump()}), run.key, row["evidence_id"])
-    return bool(new)
-
-
-async def ask_for_payment(run: RunState, case: dict, match: dict) -> float | None:
+async def ask_for_payment(run: RunState, case: dict, match: dict, first: dict) -> float | None:
     """Gate 1 failed: ask which payment it was. Without an answer there is no freeze."""
     record_step(run.key, case["case_id"], "NO_PAYMENT", "Could not find the payment yet", bank=case["victim_bank"],
                 reason=match["why"], evidence=match["refs"], ok=False,
                 shared_text="The sender's bank is looking for the payment.", unsure_about=[match["why"]])
+    if first["intent"] not in ("REPORT_THEFT", "UNCLEAR"):
+        return await close_case(run, case["case_id"], "REJECTED", {"why": WHY_NOT.get(first["story_type"], match["why"])},
+                                not first["claims_to_be_someone_else"])
     asked = [await ask_caller(run, case["case_id"], info) for info in ("TRANSACTION_ID", "AMOUNT_AND_TIME")]
-    answered = all(action["status"] in ("DONE", "FAILED") for action in asked)
-    if answered or minutes_left(run.row()) < PREPARE_TEXTS_AT:
-        later = any((action["result"] or {}).get("status") == "LATER" for action in asked)
-        if not later or minutes_left(run.row()) < PREPARE_TEXTS_AT:
-            return await close_case(run, case["case_id"], "REJECTED")
-    return LOOK_AGAIN_MINUTES * seconds_per_minute(run.row())
+    if any([still_waiting(run, action) for action in asked]):
+        return LOOK_AGAIN_MINUTES * seconds_per_minute(run.row())
+    return await close_case(run, case["case_id"], "REJECTED", {"why": match["why"]},
+                            not first["claims_to_be_someone_else"])
+
+
+# --- Watching ---
+
+async def watch(run: RunState, case_id: str, account: dict) -> None:
+    """Hear at once when the money moves. A bank that is not connected refuses this, and then our own
+    look every LOOK_AGAIN_MINUTES is the only way to see it."""
+    if account["view"] == "LIMITED":
+        return
+    ended = [a for a in case_actions(run.key, case_id, "WATCH_ACCOUNT") if a["account_id"] == account["account_id"]
+             and a["result"] and datetime.fromisoformat(a["result"]["ends_at"]) < city_now(run.row())]
+    await ask_city(run, case_id, f"watch {account['account_id']} {len(ended) + 1}",
+                   {"type": "WATCH_ACCOUNT", "account_id": account["account_id"], "minutes": WATCH_MINUTES})
 
 
 # --- Freezing ---
@@ -171,18 +159,28 @@ def evidence_for(run_key: str, case_id: str, account_id: str, trace_ref: str, st
     return found
 
 
+def evidence_to_send(rule, evidence: dict[str, str], tried: list[dict]) -> list[str]:
+    """What the rule asks for. If the document is silent, or the bank said that it is not enough,
+    send all we have: the bank's answer counts more than our reading of its document."""
+    if not rule.needed_evidence or any((a["result"] or {}).get("reason") == "EVIDENCE_MISSING" for a in tried):
+        return list(evidence.values())
+    return [evidence[name] for name in rule.needed_evidence]
+
+
 async def freeze(run: RunState, case: dict, choice: dict, account: dict, here: int, trace_ref: str) -> None:
     """Freeze what is stolen and still free on this account, under the rule of the bank that holds it."""
     case_id, account_id = case["case_id"], account["account_id"]
-    earlier = [a for a in case_actions(run.key, case_id, "REQUEST_FREEZE") if a["account_id"] == account_id]
+    save_results(run, case_id)  # a result may have come in while we were tracing
+    requests = [a for a in case_actions(run.key, case_id, "REQUEST_FREEZE") if ":renew " not in a["key"]]
+    earlier = [a for a in requests if a["account_id"] == account_id]
     waiting = sum(a["amount"] for a in earlier if a["status"] in OPEN_STATUSES)
     held = frozen_total(run.key, case_id, account_id)
     free = None
     if account.get("balance") is not None:
-        free = account["balance"] - sum(f["amount"] for f in account["freezes"] if f["status"] in HOLDING) - waiting
+        free = account["balance"] - sum(f["amount"] for f in live_freezes(account)) - waiting
     amount = freeze_amount(here, free, held + waiting)
     stolen = one("SELECT stolen_amount FROM cases WHERE run_key = %s AND case_id = %s", run.key, case_id)["stolen_amount"]
-    asked_in_case = sum(a["amount"] for a in case_actions(run.key, case_id, "REQUEST_FREEZE") if a["status"] in OPEN_STATUSES)
+    asked_in_case = sum(a["amount"] for a in requests if a["status"] in OPEN_STATUSES)
     amount = cap_to_case_total(amount, stolen, frozen_total(run.key, case_id) + asked_in_case)
     if not amount:
         return
@@ -209,24 +207,22 @@ async def freeze(run: RunState, case: dict, choice: dict, account: dict, here: i
         return
     for part in rule.requests:
         body = {"type": "REQUEST_FREEZE", "account_id": account_id, "amount": part, "basis": rule.basis,
-                "evidence": [evidence[name] for name in rule.needed_evidence]}
+                "evidence": evidence_to_send(rule, evidence, earlier)}
         if rule.channel:
             body["channel"] = rule.channel
         if any(a["body"] == body and (a["result"] or {}).get("status") == "REJECTED" for a in earlier):
             continue  # the bank already refused exactly this
-        number = len([a for a in case_actions(run.key, case_id, "REQUEST_FREEZE") if a["account_id"] == account_id])
-        sent = await ask_city(run, case_id, f"freeze {account_id} {number + 1}", body)
+        number = len([a for a in case_actions(run.key, case_id) if f":freeze {account_id} " in a["key"]]) + 1
+        sent = await ask_city(run, case_id, f"freeze {account_id} {number}", body)
         record_step(run.key, case_id, "FREEZE_SENT", f"Asked {account['bank']} to freeze {part:,} Tk",
                     bank=account["bank"], document_id=rule.basis, evidence=body["evidence"],
                     confidence=choice["confidence"], reason=f"{rule.reason} Account {account_id}.",
                     shared_text=f"Asked for a freeze of {part:,} Tk of stolen money.", result=sent["status"],
                     ok=sent["status"] != "FAILED")
-
-
-def frozen_total(run_key: str, case_id: str, account_id: str | None = None) -> int:
-    return one("SELECT coalesce(sum(amount), 0)::bigint AS total FROM freezes WHERE run_key = %s AND case_id = %s"
-               " AND (%s::text IS NULL OR account_id = %s) AND status = ANY(%s)",
-               run_key, case_id, account_id, account_id, list(HOLDING))["total"]
+    if rule.kind == "TEMPORARY":  # making it permanent may need a police report, so ask now and not in 6 minutes
+        confirm = choose_rule(run.cards(), run.documents, city_now(run.row()), account["bank"], "CONFIRM", amount, evidence)
+        if "POLICE_REPORT" in confirm.missing_evidence:
+            await ask_caller(run, case_id, "POLICE_REPORT")
 
 
 async def confirm_temporary(run: RunState, case_id: str) -> None:
@@ -245,81 +241,58 @@ async def confirm_temporary(run: RunState, case_id: str) -> None:
         if "POLICE_REPORT" in rule.missing_evidence:
             await ask_caller(run, case_id, "POLICE_REPORT")
         if rule.ready:
-            await ask_city(run, case_id, f"confirm {frozen['freeze_id']} {rule.basis}", {
-                "type": "CONFIRM_FREEZE", "freeze_id": frozen["freeze_id"], "basis": rule.basis,
-                "evidence": [evidence[name] for name in rule.needed_evidence]})
+            tried = [a for a in case_actions(run.key, case_id, "CONFIRM_FREEZE")
+                     if a["body"]["freeze_id"] == frozen["freeze_id"] and a["body"]["basis"] == rule.basis]
+            ids = evidence_to_send(rule, evidence, tried)
+            await ask_city(run, case_id, f"confirm {frozen['freeze_id']} {rule.basis} {ids}", {
+                "type": "CONFIRM_FREEZE", "freeze_id": frozen["freeze_id"], "basis": rule.basis, "evidence": ids})
+        elif frozen["kind"] == "TEMPORARY" and frozen["expires_at"]:
+            await renew(run, case_id, frozen, evidence)
 
 
-# --- Results ---
-
-def save_results(run: RunState, case_id: str) -> None:
-    """Turn finished actions into evidence, freezes and steps."""
+async def renew(run: RunState, case_id: str, frozen: dict, evidence: dict[str, str]) -> None:
+    """Ask again before a temporary freeze ends. On the runner a renewed freeze of "30 minutes" ended
+    after 20, and a request takes 6, so we start long before the time in the document."""
     now = city_now(run.row())
-    for action in case_actions(run.key, case_id):
-        result = action["result"]
-        if action["status"] != "DONE" or not result:
-            continue
-        kind, status = action["type"], result.get("status")
-        if kind == "ASK_CALLER":
-            if status == "AVAILABLE":
-                with db() as conn:
-                    save_statement(conn, run.key, case_id, {**result, "info": action["body"]["info"], "at": now})
-            record_step(run.key, case_id, "CALLER", f"Caller's answer: {action['body']['info']}", result=status,
-                        reason="Asked the caller", shared_text="The sender's bank asked its customer.",
-                        evidence=[result["evidence_id"]] if result.get("evidence_id") else [], ok=status == "AVAILABLE")
-        elif kind in ("REQUEST_FREEZE", "CONFIRM_FREEZE"):
-            save_freeze_result(run, case_id, action, result)
-        elif kind == "ESCALATE" and status == "APPROVED":
-            run_sql("INSERT INTO evidence (run_key, evidence_id, kind, case_id, account_id, amount, read_result, at)"
-                    " VALUES (%s, %s, 'APPROVAL', %s, %s, %s, '{}', %s) ON CONFLICT DO NOTHING", run.key,
-                    result["evidence_id"], case_id, result["account_id"], result["amount"], now)
-
-
-def save_freeze_result(run: RunState, case_id: str, action: dict, result: dict) -> None:
-    accepted = result["status"] == "ACCEPTED"
-    asked = "Freeze" if action["type"] == "REQUEST_FREEZE" else "Confirm"
-    bank = (one("SELECT to_bank FROM hops WHERE run_key = %s AND to_account = %s LIMIT 1", run.key, action["account_id"])
-            or one("SELECT bank AS to_bank FROM freezes WHERE run_key = %s AND freeze_id = %s",
-                   run.key, action["body"].get("freeze_id")) or {}).get("to_bank")
-    if accepted and action["type"] == "REQUEST_FREEZE":
-        run_sql("INSERT INTO freezes (run_key, freeze_id, case_id, bank, account_id, amount, kind, status, document_id)"
-                " VALUES (%s, %s, %s, %s, %s, %s, %s, 'ACTIVE', %s) ON CONFLICT DO NOTHING", run.key,
-                result["freeze_id"], case_id, bank, action["account_id"], action["amount"], result["kind"],
-                action["body"]["basis"])
-    elif accepted:
-        run_sql("UPDATE freezes SET kind = %s, status = 'ACTIVE', document_id = %s, expires_at = NULL"
-                " WHERE run_key = %s AND freeze_id = %s AND status <> 'LAPSED'", result["kind"],
-                action["body"]["basis"], run.key, action["body"]["freeze_id"])
-    record_step(run.key, case_id, "FREEZE_RESULT", f"{asked} {result['status'].lower()} by {bank}", bank=bank,
-                document_id=action["body"]["basis"], evidence=action["body"]["evidence"], ok=accepted,
-                reason=f"{asked} request {action['action_id']}", shared_text=f"{asked} {result['status'].lower()}.",
-                result=result.get("reason") or result.get("kind"))
-    run_sql("UPDATE cases SET frozen_amount = %s WHERE run_key = %s AND case_id = %s",
-            frozen_total(run.key, case_id), run.key, case_id)
+    if frozen["expires_at"] - now > timedelta(minutes=RENEW_BEFORE_END):
+        return
+    rule = choose_rule(run.cards(), run.documents, now, frozen["bank"], "TEMPORARY_FREEZE", frozen["amount"], evidence)
+    if rule.ready and rule.rule["renewable"]:
+        body = {"type": "REQUEST_FREEZE", "account_id": frozen["account_id"], "amount": frozen["amount"],
+                "basis": rule.basis, "evidence": [evidence[name] for name in rule.needed_evidence]}
+        if rule.channel:
+            body["channel"] = rule.channel
+        await ask_city(run, case_id, f"renew {frozen['freeze_id']} {frozen['expires_at']:%H:%M}", body)
 
 
 # --- Closing ---
 
-async def close_when_ready(run: RunState, case_id: str, best: int) -> float | None:
+async def close_when_ready(run: RunState, case_id: str, best: int, story: str, may_know: bool) -> float | None:
     """A case that holds a freeze stays open until the end, because a rule change may need a new confirm."""
-    row, left = run.row(), minutes_left(run.row())
+    left = minutes_left(run.row())
     frozen = frozen_total(run.key, case_id)
-    stolen_left = one("SELECT coalesce(sum(amount), 0)::bigint AS total FROM stolen_parts WHERE run_key = %s"
+    stolen = one("SELECT stolen_amount FROM cases WHERE run_key = %s AND case_id = %s", run.key, case_id)["stolen_amount"]
+    still_there = one("SELECT coalesce(sum(amount), 0)::bigint AS total FROM stolen_parts WHERE run_key = %s"
                       " AND case_id = %s", run.key, case_id)["total"]
     busy = any(action["status"] in OPEN_STATUSES for action in case_actions(run.key, case_id))
-    stolen = one("SELECT stolen_amount FROM cases WHERE run_key = %s AND case_id = %s", run.key, case_id)["stolen_amount"]
 
-    if best < score.ASK_BAR and not busy and not frozen:
-        return await close_case(run, case_id, "REJECTED")
-    if not stolen_left and not busy and not frozen:
-        return await close_case(run, case_id, "LOST")
-    outcome = "RECOVERED" if frozen >= stolen else "PARTIAL" if frozen else \
-        "LOST" if best >= score.FREEZE_BAR else "REJECTED"
-    if left <= CLOSE_AT:
-        return await close_case(run, case_id, outcome)
+    facts = {"stolen_amount": stolen, "frozen_amount": frozen, "not_frozen_amount": stolen - frozen}
+    if frozen >= stolen:
+        outcome, facts["why"] = "RECOVERED", "All of the reported money is frozen."
+    elif frozen:
+        outcome, facts["why"] = "PARTIAL", "The rest had left the account before we could hold it."
+    elif best >= score.FREEZE_BAR:
+        outcome, facts["why"] = "LOST", "The money had left the account before we could hold it."
+    else:
+        outcome, facts["why"] = "REJECTED", WHY_NOT.get(
+            story, "The records do not show clearly enough that this was a theft.")
+
+    done = not busy and not frozen and (best < score.ASK_BAR or not still_there)
+    if done or left <= CLOSE_AT:
+        return await close_case(run, case_id, outcome, facts, may_know)
     if left <= PREPARE_TEXTS_AT:
-        await prepare_texts(run, case_id, outcome)
+        await prepare_texts(run, case_id, outcome, facts, may_know)
         wait_until = CLOSE_AT
     else:
         wait_until = max(PREPARE_TEXTS_AT, left - LOOK_AGAIN_MINUTES)
-    return max(0.5, (left - wait_until) * seconds_per_minute(row))
+    return max(0.5, (left - wait_until) * seconds_per_minute(run.row()))

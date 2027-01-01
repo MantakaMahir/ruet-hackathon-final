@@ -1,0 +1,75 @@
+"""What the caller told us: the questions we ask, and the answers and files that come back."""
+from app.ai import steps as ai
+from app.worker.actions import ask_city, get_action
+from app.worker.clock import city_now, minutes_left
+from app.worker.database import all_rows, as_json, one, run_sql
+from app.worker.files import read_file
+from app.worker.records import save_usage
+from app.worker.run_state import RunState
+
+LATE_ANSWER_MINUTES = 15  # after this we decide without the answer
+
+
+async def ask_caller(run: RunState, case_id: str, info: str) -> dict:
+    return await ask_city(run, case_id, f"ask {info}", {"type": "ASK_CALLER", "info": info})
+
+
+def still_waiting(run: RunState, asked: dict) -> bool:
+    """True while the caller's answer may still come. LATER may never come, so it has a time limit."""
+    asked = get_action(asked["key"])
+    if asked["status"] == "FAILED":
+        return False
+    if asked["status"] == "DONE" and asked["result"]["status"] != "LATER":
+        return False
+    if asked["status"] == "DONE" and answer(run.key, asked):
+        return False
+    waited = (city_now(run.row()) - asked["sent_at"]).total_seconds() / 60 if asked["sent_at"] else 0
+    return waited < LATE_ANSWER_MINUTES and minutes_left(run.row()) > 6
+
+
+def answer(run_key: str, asked: dict) -> dict:
+    """The answer to one question: {"evidence_id", "text"}, or {} if there is none.
+
+    Read from the raw event, because a one-time code is never copied anywhere else."""
+    result = get_action(asked["key"])["result"] or {}
+    if result.get("status") == "AVAILABLE":
+        return result
+    late = one("SELECT payload FROM events JOIN messages USING (run_key) WHERE run_key = %s AND kind = 'CALLER_UPDATE'"
+               " AND payload ->> 'info' = %s AND payload ->> 'message_id' = message_id AND case_id = %s LIMIT 1",
+               run_key, asked["body"]["info"], asked["case_id"])
+    return late["payload"] if late else {}
+
+
+def claim_and_story(run_key: str, case_id: str, read: dict) -> tuple[dict, str]:
+    """What the first message says, with the caller's later answers added."""
+    claim = dict(read["claims"])
+    # A quarrel, or a wish to have someone else frozen, is never a theft by itself.
+    story = {"DISPUTE": "GOODS_QUARREL", "REQUEST_FREEZE_OTHER": "NOT_A_LOSS"}.get(read["intent"], read["story_type"])
+    for row in all_rows("SELECT read_result -> 'read' AS later FROM evidence WHERE run_key = %s AND case_id = %s"
+                        " AND kind = 'STATEMENT' AND read_result ? 'read' ORDER BY at", run_key, case_id):
+        later = row["later"]
+        claim["amount"] = claim["amount"] or later["claims"]["amount"]
+        claim["transfer_ids"] = list(dict.fromkeys(claim["transfer_ids"] + later["claims"]["transfer_ids"]))
+        if story == "UNKNOWN":
+            story = later["story_type"]
+    return claim, story
+
+
+async def read_answers(run: RunState, case_id: str) -> bool:
+    """Let the AI read new answers and files of the caller. True if there was something new."""
+    new = all_rows("SELECT * FROM evidence WHERE run_key = %s AND case_id = %s AND NOT read_result ? 'read'"
+                   " AND (kind = 'FILE' OR kind = 'STATEMENT' AND read_result ->> 'text' <> '')", run.key, case_id)
+    for row in new:
+        if row["kind"] == "FILE":
+            await read_file(run, row["evidence_id"])
+            continue
+        step = await ai.read_message(row["read_result"]["text"])
+        save_usage(run.key, step.usage, case_id)
+        run_sql("UPDATE evidence SET read_result = read_result || %s WHERE run_key = %s AND evidence_id = %s",
+                as_json({"read": step.data.model_dump()}), run.key, row["evidence_id"])
+    return bool(new)
+
+
+def files(run_key: str, case_id: str) -> list[dict]:
+    rows = all_rows("SELECT * FROM evidence WHERE run_key = %s AND case_id = %s AND kind = 'FILE'", run_key, case_id)
+    return [{**row["read_result"]["read"], "id": row["evidence_id"]} for row in rows if "read" in row["read_result"]]

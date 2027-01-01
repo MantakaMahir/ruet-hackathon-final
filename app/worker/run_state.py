@@ -22,9 +22,10 @@ class RunState:
         self.city_id = self.row()["city_run_id"]
         self.documents: list[dict] = []          # this run's documents, with withdrawn_at
         self.transfers: dict[str, dict] = {}     # ref -> transfer, both sides filled in
-        self.accounts: dict[str, dict] = {}      # account id -> the city's last answer
         self.opening = asyncio.Lock()            # one message at a time may open or join a case
         self._loading = asyncio.Lock()
+        self.tracing = asyncio.Lock()
+        self.last_trace = None                   # (when it started, its thefts, the answer of follow_money)
 
     def row(self) -> dict:
         """The run as it is in the database now."""

@@ -1,0 +1,137 @@
+"""One release request: who asks, where the frozen money came from, and what the bank's rule needs.
+
+A release request never starts a freeze. advance() runs again after every event of the case.
+"""
+import asyncio
+from datetime import datetime, timedelta
+
+from app.ai import checks
+from app.fraud.decide import decide_release
+from app.fraud.facts import add_receiver_details
+from app.fraud.rules import choose_rule
+from app.fraud.score import TONIGHT_HOURS, innocent_check
+from app.fraud.trace import CASH
+from app.worker.actions import ask_city
+from app.worker.caller import answer, ask_caller, claim_and_story, read_answers, still_waiting
+from app.worker.clock import city_now, seconds_per_minute
+from app.worker.closing import close_case
+from app.worker.database import one
+from app.worker.money import live_freezes, look_up
+from app.worker.records import record_step
+from app.worker.results import save_results
+from app.worker.run_state import RunState
+
+RECENT_DAYS = 30  # "recent activity" that a caller should be able to describe
+SIM_HOURS = 72    # city notice: after a SIM change, a correct code proves nothing for this long
+
+
+async def advance(run: RunState, case: dict) -> float | None:
+    case_id = case["case_id"]
+    message = one("SELECT * FROM messages WHERE run_key = %s AND case_id = %s ORDER BY at, message_id LIMIT 1",
+                  run.key, case_id)["read_result"]
+    save_results(run, case_id)
+    named = message["read"]["claims"]["account_ids"]
+    found = [await look_up(run, account_id) for account_id in named or message["accounts"]]
+    frozen = [(account, rows, freeze) for account, rows in found for freeze in live_freezes(account)]
+    if not frozen:
+        owner = not set(named) - set(message["accounts"])
+        record_step(run.key, case_id, "NO_FREEZE", "Found no freeze to lift", bank=case["victim_bank"], ok=False,
+                    reason="The records show no active freeze on this account.", shared_text="No active freeze was found.",
+                    evidence=[account["account_id"] for account, _ in found])
+        return await close_case(run, case_id, "REJECTED", {"why": "We found no active freeze on the account."}, owner)
+
+    account, rows, freeze = max(frozen, key=lambda item: item[2]["amount"])
+    owner = account["account_id"] in message["accounts"]
+    # Ask everything at once. An answer takes 5 city minutes, and the owner may be waiting for this money.
+    asked = [await ask_caller(run, case_id, "SOURCE_OF_MONEY")]
+    code = None
+    if not owner:
+        code = await ask_city(run, case_id, "send code", {"type": "SEND_CODE", "account_id": account["account_id"]})
+        asked.append(await ask_caller(run, case_id, "RECENT_ACTIVITY"))
+        if code["status"] == "DONE":  # only now has somebody received the code
+            asked.append(await ask_caller(run, case_id, "ONE_TIME_CODE"))
+    if code and code["status"] not in ("DONE", "FAILED") or any(still_waiting(run, action) for action in asked):
+        return 2 * seconds_per_minute(run.row())
+    if await read_answers(run, case_id):
+        return 0
+
+    identity = (True, "The caller owns this account. The login shows it.") if owner else \
+        check_identity(run, account, rows, code, asked)
+    record_step(run.key, case_id, "IDENTITY", "Identity proven" if identity[0] else "Identity not proven",
+                bank=account["bank"], reason=identity[1], shared_text="The caller's identity was checked.",
+                evidence=[account["account_id"]], ok=identity[0])
+    claim, _ = claim_and_story(run.key, case_id, message["read"])
+    source = await check_source(run, account, rows, freeze, claim)
+    record_step(run.key, case_id, "SOURCE", "The source of the money is proven" if source["proven"] else
+                "The source of the money is not proven", bank=account["bank"], reason=source["why"],
+                shared_text="The source of the frozen money was checked.", evidence=source["evidence"],
+                unsure_about=source["unsure_about"], ok=source["proven"])
+
+    evidence = {"ACCOUNT_CHECK": account["account_id"]}
+    if source["payment"]:
+        evidence["TRACE"] = source["payment"]["ref"]
+    if statement := answer(run.key, asked[0]).get("evidence_id"):
+        evidence["STATEMENT"] = statement
+    rule = choose_rule(run.cards(), run.documents, city_now(run.row()), account["bank"], "RELEASE",
+                       freeze["amount"], evidence)
+    decision = decide_release(identity[0], source["proven"], rule.ready)
+    record_step(run.key, case_id, "RELEASE_DECISION", decision["action"].capitalize(), bank=account["bank"],
+                document_id=rule.basis, reason=f"{decision['reason']} {rule.reason}", shared_text=decision["reason"],
+                evidence=list(evidence.values()), unsure_about=rule.unsure_about, ok=decision["action"] == "RELEASE")
+    if decision["action"] == "REFUSE":
+        return await close_case(run, case_id, "RELEASE_REFUSED",
+                                {"frozen_amount": freeze["amount"], "why": decision["reason"]}, identity[0])
+
+    sent = await ask_city(run, case_id, f"release {freeze['freeze_id']}", {
+        "type": "RELEASE_FREEZE", "freeze_id": freeze["freeze_id"],
+        "reason": f"{source['why']} Allowed by {rule.basis}.",
+        "evidence": [evidence[name] for name in rule.needed_evidence]})
+    if sent["status"] not in ("DONE", "FAILED"):
+        return 2 * seconds_per_minute(run.row())
+    if (sent["result"] or {}).get("status") == "ACCEPTED":
+        return await close_case(run, case_id, "RELEASED", {"released_amount": freeze["amount"], "why": source["why"]})
+    return await close_case(run, case_id, "RELEASE_REFUSED",
+                            {"frozen_amount": freeze["amount"], "why": "The bank did not accept the release."})
+
+
+def check_identity(run: RunState, account: dict, rows: list[dict], code: dict, asked: list[dict]) -> tuple[bool, str]:
+    """The full check for a caller who does not own the account: the right code and the recent activity."""
+    now = city_now(run.row())
+    changed = account.get("sim_changed")
+    if changed and now - datetime.fromisoformat(changed) < timedelta(hours=SIM_HOURS):
+        return False, "The SIM of this account changed in the last 72 hours, so a code proves nothing."
+    sent = (code["result"] or {}).get("code")
+    given = next((answer(run.key, a).get("text") or "" for a in asked if a["body"]["info"] == "ONE_TIME_CODE"), "")
+    if not sent or str(sent) not in checks.clean(given):
+        return False, "The caller did not give the code sent to the phone of this account."
+    activity = next((answer(run.key, a).get("text") or "" for a in asked if a["body"]["info"] == "RECENT_ACTIVITY"), "")
+    recent = {row["amount"] for row in rows if (now - row["at"]).days < RECENT_DAYS}
+    said = set(checks.all_amounts(activity))
+    if not said or not said <= recent:
+        return False, "The caller did not describe the recent activity of this account correctly."
+    return True, "The caller gave the right code and described the recent activity correctly."
+
+
+async def check_source(run: RunState, account: dict, rows: list[dict], freeze: dict, claim: dict) -> dict:
+    """Do the bank's records prove that the frozen money is honest? The caller's words alone never do."""
+    mine = account["account_id"]
+    paid_in = sorted((row for row in rows if row["to_account"] == mine), key=lambda row: row["at"], reverse=True)
+    payment = next((row for row in paid_in if row["amount"] == freeze["amount"]), None) \
+        or next((row for row in paid_in if row["amount"] > freeze["amount"]), None)
+    result = {"proven": False, "payment": payment, "evidence": [mine], "unsure_about": []}
+    if not payment:
+        return {**result, "why": "We could not find the payment that was frozen.",
+                "unsure_about": ["Which payment the freeze is about"]}
+    result["evidence"] = [mine, payment["ref"]]
+    if one("SELECT 1 AS yes FROM stolen_parts WHERE run_key = %s AND account_id = %s LIMIT 1", run.key, mine):
+        return {**result, "why": "Money from a theft report of tonight is in this account."}
+    if claim["amount"] and claim["amount"] not in (payment["amount"], freeze["amount"]):
+        return {**result, "why": "The amount in the caller's statement does not match the records."}
+    # Judge the account as it was around that payment, which may have come before tonight.
+    near = [row for row in rows if row["at"] <= payment["at"] + timedelta(hours=TONIGHT_HOURS)]
+    paid = {row["to_account"] for row in near if row["at"] >= payment["at"]} - {mine, CASH, None}
+    receivers = dict(zip(paid, await asyncio.gather(*[run.get(f"/accounts/{account_id}") for account_id in paid])))
+    innocent = innocent_check(account, add_receiver_details(near, receivers))
+    return {**result, "proven": innocent["proven"], "why": innocent["explanation"] + ".",
+            "evidence": list(dict.fromkeys(result["evidence"] + innocent["evidence"])),
+            "unsure_about": innocent["unsure_about"]}
