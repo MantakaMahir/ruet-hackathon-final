@@ -1,7 +1,7 @@
 """A bank changed a rule during the run. The change counts for this run only."""
 from app.fraud.rules import apply_rule_change
 from app.worker.database import db, one
-from app.worker.jobs import wake_case
+from app.worker.handle import change_freeze
 from app.worker.run_state import RunState, save_card
 
 
@@ -17,9 +17,13 @@ async def change_rule(run: RunState, job: dict) -> None:
     with db() as conn:
         conn.execute("UPDATE rule_cards SET withdrawn_at = %s WHERE run_key = %s AND document_id = %s",
                      [event["at"], run.key, event["withdrawn"]])
-        for freeze in conn.execute("UPDATE freezes SET status = 'UNDER_REVIEW' WHERE run_key = %s AND freeze_id = ANY(%s)"
-                                   " RETURNING case_id", [run.key, event["freezes_under_review"]]).fetchall():
-            wake_case(conn, run.key, freeze["case_id"])  # confirm_temporary() confirms it under the new rule
+        for freeze_id in event["freezes_under_review"]:  # confirm_temporary() confirms it under the new rule
+            change_freeze(conn, run.key, freeze_id, "UNDER_REVIEW", event["n"])
+
+
+async def change_freeze_later(run: RunState, job: dict) -> None:
+    with db() as conn:
+        change_freeze(conn, run.key, **job["payload"])
 
 
 def keep_old_rules(run: RunState, document: dict, withdrawn: str) -> None:

@@ -13,6 +13,7 @@ from app.worker.inbox import save_event
 
 log = logging.getLogger("events")
 router = APIRouter()
+WORKER_DEAD_AFTER_S = 60
 
 
 class Event(BaseModel):
@@ -43,7 +44,7 @@ def receive_event(event: Event, authorization: Annotated[str, Header()] = "") ->
 
 @router.get("/health")
 def health() -> JSONResponse:
-    """Is the database up, and when did the worker last use it?"""
+    """Is the database up, and is the worker alive? It uses the database several times a second."""
     try:
         with connect() as db:
             row = db.execute(
@@ -53,4 +54,5 @@ def health() -> JSONResponse:
     except Exception:
         return JSONResponse({"ok": False, "database": False, "worker_seen_seconds_ago": None}, 503)
     seen = None if not row or row["seconds"] is None else max(0, int(row["seconds"]))
-    return JSONResponse({"ok": True, "database": True, "worker_seen_seconds_ago": seen})
+    alive = seen is not None and seen < WORKER_DEAD_AFTER_S
+    return JSONResponse({"ok": alive, "database": True, "worker_seen_seconds_ago": seen})

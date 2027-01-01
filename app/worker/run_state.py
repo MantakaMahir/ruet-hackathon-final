@@ -31,6 +31,7 @@ class RunState:
         self.tracing = asyncio.Lock()
         self.last_trace: tuple[datetime, list[dict], tuple[TraceResult, dict[str, tuple[dict, list[dict]]]]] | None = None
         # last_trace: when it started, its thefts, the answer of follow_money
+        self.ready: dict[str, tuple[str, dict, list[str]]] = {}  # case -> what close_case() needs, once its texts are written
 
     def row(self) -> dict:
         """The run as it is in the database now."""

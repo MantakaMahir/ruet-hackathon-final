@@ -15,7 +15,8 @@ async def read_file(run: RunState, file_id: str) -> bool:
 
     False if there is nothing new. A failed download never stops the case: its next look tries again."""
     row = the_row("SELECT * FROM evidence WHERE run_key = %s AND evidence_id = %s", run.key, file_id)
-    if "read" in row["read_result"]:
+    before = row["read_result"]
+    if "read" in before and not before.get("without_ai"):
         return False
     try:
         pdf = await run.city.file(run.city_id, row["read_result"]["url"])
@@ -26,6 +27,8 @@ async def read_file(run: RunState, file_id: str) -> bool:
         return False
     step = await ai.read_file(file_id, pdf)
     save_usage(run.key, step.usage, row["case_id"], row["message_id"])
+    if "read" in before and step.used_fallback:
+        return False  # the AI is still down
     run_sql("UPDATE evidence SET read_result = read_result || %s WHERE run_key = %s AND evidence_id = %s",
-            as_json({"read": step.data.model_dump()}), run.key, file_id)
+            as_json({"read": step.data.model_dump(), "without_ai": step.used_fallback}), run.key, file_id)
     return True

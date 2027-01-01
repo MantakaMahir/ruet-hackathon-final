@@ -2,8 +2,8 @@
 from app.ai.shapes import MessageRead
 from app.city.client import CityError
 from app.worker import actions, release, theft
-from app.worker.clock import city_now
-from app.worker.database import db, one, run_sql, the_row
+from app.worker.clock import city_now, minutes_left
+from app.worker.database import all_rows, db, one, run_sql, the_row
 from app.worker.jobs import wake_case
 from app.worker.money import find_payment, live_freezes, look_up, same_theft_keys
 from app.worker.records import record_step
@@ -95,6 +95,11 @@ async def advance_case(run: RunState, job: dict) -> float | None:
         return None
     await run.load_rules()
     await actions.settle_open_actions(run, case["case_id"])
+    if minutes_left(run.row()) > 10:  # the AI was down when these came: try again, but never so late that it delays closing
+        from app.worker.messages import read_text  # here, because messages.py needs this file first
+        for message in all_rows("SELECT * FROM messages WHERE run_key = %s AND case_id = %s"
+                                " AND (read_result->>'without_ai')::boolean", run.key, case["case_id"]):
+            await read_text(run, message, message["read_result"]["accounts"])
     first = the_row("SELECT read_result FROM messages WHERE run_key = %s AND case_id = %s ORDER BY at, message_id LIMIT 1",
                 run.key, case["case_id"])["read_result"]["read"]
     return await (release if first["intent"] == "ASK_RELEASE" else theft).advance(run, case)

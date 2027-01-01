@@ -6,8 +6,11 @@ but never two jobs at once for the same case. All its state is in the database.
 import asyncio
 import logging
 import os
-from collections.abc import Coroutine
+from collections.abc import Callable, Coroutine
+from functools import partial
 from typing import Any
+
+from psycopg import OperationalError
 
 from app.db.connection import load_env
 
@@ -23,6 +26,7 @@ log = logging.getLogger("worker")
 
 LOOK_EVERY_S = 0.2
 CATCH_UP_EVERY_S = 20
+DATABASE_AGAIN_S = 2
 
 JOBS = {
     "CONNECT_BANK": runs.connect_bank,
@@ -32,6 +36,7 @@ JOBS = {
     "ADVANCE_CASE": cases.advance_case,
     "ADOPT_ACTION": actions.adopt_action,
     "CHANGE_RULE": rule_change.change_rule,
+    "CHANGE_FREEZE": rule_change.change_freeze_later,
 }
 
 
@@ -53,7 +58,6 @@ class Worker:
             if place in self.busy:
                 continue
             self.busy.add(place)
-            jobs.start_job(job)
             self.keep(self.do_job(job, place))
 
     def keep(self, work: Coroutine[Any, Any, None]) -> None:
@@ -65,26 +69,38 @@ class Worker:
     async def do_job(self, job: dict, place: str) -> None:
         """A job returns None when done, or the number of seconds until it wants to look again."""
         try:
+            jobs.start_job(job)
             again_in = await JOBS[job["kind"]](self.run_state(job["run_key"]), job)
-            jobs.finish_job(job, again_in)
+            save = partial(jobs.finish_job, job, again_in)
         except RunOver:
-            jobs.finish_job(job, None)
+            save = partial(jobs.finish_job, job, None)
         except BankDown as problem:
-            jobs.fail_job(job, str(problem))
+            save = partial(jobs.wait_for_city, job, str(problem))
         except Exception as problem:
             log.exception("job %s failed", job["kind"])
-            jobs.fail_job(job, f"{type(problem).__name__}: {problem}")
+            save = partial(jobs.fail_job, job, f"{type(problem).__name__}: {problem}")
+        try:
+            await self.save_when_possible(save)
         finally:
             self.busy.discard(place)
+
+    async def save_when_possible(self, save: Callable[[], None]) -> None:
+        """Without this, a job that ends while the database is away would stay RUNNING for good."""
+        while True:
+            try:
+                return save()
+            except OperationalError:
+                log.warning("the database is away, trying again")
+                await asyncio.sleep(DATABASE_AGAIN_S)
 
     async def catch_up_forever(self) -> None:
         """Every 20 seconds, ask the city for events we missed and for its clock."""
         while True:
-            runs.add_catch_up_jobs()
+            await self.save_when_possible(runs.add_catch_up_jobs)
             await asyncio.sleep(CATCH_UP_EVERY_S)
 
     async def work(self) -> None:
-        jobs.release_running_jobs()
+        jobs.restart_jobs()
         actions.mark_cut_off_actions()
         self.keep(self.catch_up_forever())
         log.info("worker started")
@@ -94,7 +110,7 @@ class Worker:
                 self.start_due_jobs()
             except Exception:  # for example the database restarted: wait and go on
                 log.exception("the main loop had a problem")
-                await asyncio.sleep(2)
+                await asyncio.sleep(DATABASE_AGAIN_S)
             await asyncio.sleep(LOOK_EVERY_S)
 
 

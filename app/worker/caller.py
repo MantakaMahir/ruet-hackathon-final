@@ -82,14 +82,14 @@ def claim_and_story(run_key: str, case_id: str, read: dict) -> tuple[dict, str]:
 
 async def read_answers(run: RunState, case_id: str) -> bool:
     """Let the AI read new answers and files of the caller. True if there was something new."""
-    new = all_rows("SELECT * FROM evidence WHERE run_key = %s AND case_id = %s AND NOT read_result ? 'read'"
+    new = all_rows("SELECT * FROM evidence WHERE run_key = %s AND case_id = %s"
+                   " AND (NOT read_result ? 'read' OR (read_result->>'without_ai')::boolean)"  # the AI was down: try again
                    " AND (kind = 'FILE' OR kind = 'STATEMENT' AND read_result ->> 'text' <> '')", run.key, case_id)
     something_new = False
     for row in new:
         if row["kind"] == "FILE":
             something_new |= await read_file(run, row["evidence_id"])
             continue
-        something_new = True
         text = row["read_result"]["text"]
         if row["read_result"].get("info") == "HOW_IT_HAPPENED":  # "PIN chaise, disi" means nothing without the first message
             asked = row["message_id"] or deciding_message(run.key, case_id)["first_id"]
@@ -97,8 +97,9 @@ async def read_answers(run: RunState, case_id: str) -> bool:
             text = f"{first}\n\nLater, the bank asked how it happened. The customer answered: {text}"
         step = await ai.read_message(text)
         save_usage(run.key, step.usage, case_id)
+        something_new |= "read" not in row["read_result"] or not step.used_fallback
         run_sql("UPDATE evidence SET read_result = read_result || %s WHERE run_key = %s AND evidence_id = %s",
-                as_json({"read": step.data.model_dump()}), run.key, row["evidence_id"])
+                as_json({"read": step.data.model_dump(), "without_ai": step.used_fallback}), run.key, row["evidence_id"])
     return something_new
 
 

@@ -76,7 +76,7 @@ _DIGITS = r"\d[\d,]*(?:\.\d+)?"
 _NUMBER = rf"(?:{_DIGITS}|{'|'.join(sorted(map(re.escape, WORD_VALUE), key=len, reverse=True))})"
 _END = r"(?![a-z0-9\u0980-\u09FF])"  # the word must end here
 _LAKH = r"(?:lakhs?|lacs?|লাখ|লক্ষ)"
-_THOUSAND = rf"(?:hajar|hazar|thousand|হাজার|k{_END})"
+_THOUSAND = rf"(?:hajar|hazar|thousand|হাজার|(?<=\d)\s?k{_END})"  # k only after digits: "onek" means many, not 1,000
 _HUNDRED = rf"(?:sho{_END}|shoto|hundred|শত|শো{_END}|শ{_END})"
 _MONEY = r"(?:tk|taka|bdt|৳|টাকা)"
 
@@ -267,6 +267,8 @@ def wrong_language(text: str, language: str, caller_text: str) -> bool:
     found = detect_language(text)
     if language == "BANGLA" and found == "MIXED":  # a Bangla answer may hold English names, such as account types
         return len(BANGLA_LETTER.findall(text)) * 2 < len(re.findall(r"[A-Za-z]", text))
+    if language == "BANGLISH" and found == "ENGLISH":  # "Branch 14 Station Road e shore jabe" has none of our common words
+        return bool(ENGLISH_WORDS.search(text.lower()))
     return found != language
 
 
@@ -330,6 +332,9 @@ BANGLISH_WORDS = re.compile(
     r"kore|pathai|pathaisi|pathiyechi|gese|geche|kivabe|kibhabe|kemne|keno|koto|kokhon|bolen|bolun|bhai|chole|niye|hoise|"
     r"hoyeche|hoy|hobe|dite|janan|janabo|peyechi|lage|lagbe|ekhon|ekhono|jonno|kintu|ebong|eta|ache|achhe|parchi|parben)\b"
 )
+
+
+ENGLISH_WORDS = re.compile(r"\b(?:the|is|are|was|were|we|you|your|has|have|will|and|from|this|that|of|to)\b")
 
 
 def _mostly_bangla(text: str) -> bool:

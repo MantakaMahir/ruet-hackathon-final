@@ -121,6 +121,14 @@ def test_receiver_paid_regularly_before_is_never_frozen():
     assert theft_score(sent=[now, before[0]]).total > 49
 
 
+def test_small_test_payments_do_not_make_a_scammer_a_regular_receiver():
+    now = item("T1", 0, "OUT", 85000, "mule")
+    small = [item("B1", -3 * DAY, "OUT", 500, "mule"), item("B2", -2 * DAY, "OUT", 1000, "mule")]
+    tonight = [item("B1", -60, "OUT", 20000, "mule"), item("B2", -50, "OUT", 20000, "mule")]
+    assert theft_score(claimed=85000, sent=[now, *small]).total >= 65
+    assert theft_score(claimed=85000, sent=[now, *tonight], transfer_ids=["T1"]).total >= 65
+
+
 def test_goods_quarrel_is_low():
     assert theft_score("GOODS_QUARREL").total < 30
 
@@ -146,7 +154,7 @@ def test_a_caller_alone_can_never_cause_a_permanent_freeze():
     paid = item("T1", 0, "IN", 50000, "victim")
     assert account_score(account("honest"), paid).total == 64
     assert account_score(account("mule"), paid, other_victims=1).total == 65
-    assert account_score(account("mule", sim_changed=clock(-60)), paid).total == 65
+    assert account_score(account("mule", sim_changed=clock(-60)), paid).total == 64  # CN-02: alone, it is no sign
     assert account_score(account("mule", opened="2026-12-20"), paid).total == 80
     assert decide(theft_score(), account_score(account("honest"), paid))["action"] == "TEMPORARY_OR_WATCH"
 
@@ -157,9 +165,12 @@ def test_far_more_than_the_account_normally_gets_is_a_sign():
     assert account_score(account("usual", month_in=15000, month_out=14000), paid).total == 64
 
 
-def test_money_split_to_several_accounts_at_once_is_a_sign():
-    paid, twin = item("T1", 0, "IN", 20000, "victim"), rows(account("mule2"), item("T2", 3, "IN", 20000, "victim"))
-    assert account_score(account("mule"), paid, thefts=("T1", "T2"), extra=twin).total == 65
+def test_a_split_is_a_sign_only_if_another_receiver_passed_the_money_on():
+    """Whoever pays can split a payment, so a liar could name an honest person and a friend."""
+    paid, arrived = item("T1", 0, "IN", 20000, "victim"), item("T2", 3, "IN", 20000, "victim")
+    for twin, total in ((rows(account("friend"), arrived), 64),
+                        (rows(account("mule2"), arrived, item("T3", 5, "OUT", 19000, "next")), 65)):
+        assert account_score(account("other"), paid, thefts=("T1", "T2"), extra=twin).total == total
 
 
 def test_old_account_that_sends_stolen_money_on_gets_nothing_for_its_age():
@@ -265,5 +276,5 @@ def test_limited_account_is_scored_but_marked_unsure():
 def test_recent_sim_change_is_shown_but_gives_no_points():
     changed = account("mule", sim_changed=clock(-DAY))
     score = account_score(changed, item("T1", 0, "IN", 50000, "victim"))
-    assert score.total == 65
+    assert score.total == 64
     assert any("SIM" in text for text in score.unsure_about)

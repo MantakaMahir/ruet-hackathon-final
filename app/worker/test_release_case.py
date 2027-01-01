@@ -51,7 +51,7 @@ class PretendCity:
 
     async def post(self, run_id, path, body, key=None):
         self.sent.append(body)
-        if path.endswith("/close"):
+        if path.endswith(("/close", "/reply")):
             return {}
         result = ({"status": "NONE"} if body["type"] == "ASK_CALLER" else
                   {"status": "ACCEPTED", "freeze_id": body["freeze_id"]})

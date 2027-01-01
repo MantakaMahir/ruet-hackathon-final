@@ -71,8 +71,10 @@ SHOP_COUNT = 10             # transfers a month a working shop or agent has at l
 STEADY_TIMES = 3            # the best month may be this many times the weakest
 USUAL_SHARE_OF_MONTH = 0.5  # one payment above half a normal month is not ordinary trade
 REGULAR_PAYMENTS = 2        # earlier payments from one sender that suggest they know each other
+REGULAR_SHARE = 0.10        # each at least this share of the new payment: small test payments prove nothing
 
-# Warning signs in the bank's records. A caller who lies about a real payment cannot make these up.
+# Warning signs in the bank's records. Most of them a caller cannot make. One they can: a payment far above what the
+# account normally gets. We accept that risk, because thieves borrow old, normal accounts (docs/decision.md, liar check).
 RECORD_SIGNS = {
     "is_new": "the account is new or almost unused",
     "many_accounts": "it dealt with many unrelated accounts tonight",
@@ -81,7 +83,7 @@ RECORD_SIGNS = {
     "other_victims": "other customers reported the same receiver",
     "paid_by_suspect": "a suspicious account paid it",
     "sim_changed": "its SIM changed in the last 72 hours",
-    "split_at_start": "the victim's money went to several accounts within minutes",
+    "split_at_start": "the victim's money went to several accounts within minutes, and one of them passed it on",
     "far_above_usual": f"this is over {BIG_TIMES_OF_MONTH} times what it normally gets in a month",
 }
 # An honest account can show these too, after one unlucky payment. So they never stop a release that the records prove.
@@ -178,7 +180,7 @@ def score_theft(facts):
     claim_matches (bool)     match_claim() was sure
     story_type (str)         the AI's story_type, such as "TRICKED"
     first_payment (bool)     the sender never dealt with this receiver before. None = not known
-    known_receiver (bool)    the sender paid every one of these receivers at least twice before
+    known_receiver (bool)    the sender paid every one of these receivers at least twice before tonight, and no tiny amounts
     unusual_amount (bool)    larger than this sender normally pays. None = not known
     other_victims (int)      other separate victims who reported the same receiver
     records_disagree (bool)  the claim or a file does not fit the records
@@ -252,7 +254,7 @@ def score_account(facts):
         (facts.get("small_share"), SMALL_SHARE, "The stolen part is small next to its normal flow"),
     ])
     caps = [(INNOCENT_CAP, innocent["explanation"])] if innocent.get("proven") else []
-    if not warning_signs(facts):
+    if not set(warning_signs(facts)) - {"sim_changed"}:  # city notice CN-02: a SIM change alone is no sign of fraud
         caps.append((NO_SIGN_CAP, "The bank's records show no warning sign on this account"))
     if officer_says == "HONEST" and facts["correction"]["same_account"]:
         caps.append((CORRECTION_CAP, "A bank officer said that this account is honest"))

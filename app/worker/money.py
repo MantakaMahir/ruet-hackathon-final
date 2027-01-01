@@ -90,8 +90,10 @@ async def same_theft_keys(run: RunState, amount: int | None, text: str) -> list[
 async def follow_money(run: RunState) -> tuple[TraceResult, dict[str, tuple[dict, list[dict]]]]:
     """Trace every theft of the run. Returns the trace and {account_id: (account, its transfers)}.
 
-    Cases that look within a few seconds of each other share one trace, or lookups alone would
-    pass the city's limit of 10 requests a second."""
+    Cases that ask within a few seconds of each other share one trace, or lookups alone would pass the city's
+    limit of 10 requests a second. What counts is when a case asked, not when its turn came: one trace can take
+    5 seconds, and at the end of a run every open case asks at the same moment."""
+    asked = real_now()
     async with run.tracing:
         thefts = all_rows(
             "SELECT case_id, key AS transfer_ref FROM case_keys JOIN cases USING (run_key, case_id) WHERE run_key = %s"
@@ -101,7 +103,7 @@ async def follow_money(run: RunState) -> tuple[TraceResult, dict[str, tuple[dict
                     run.key)["at"]
         if run.last_trace:
             started, old_thefts, answer = run.last_trace
-            if thefts == old_thefts and real_now() - started < TRACE_AGE and not (moved and moved > started):
+            if thefts == old_thefts and asked - started < TRACE_AGE and not (moved and moved > started):
                 return answer
         started = real_now()
         answer = await trace_thefts(run, thefts)
