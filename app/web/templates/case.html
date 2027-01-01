@@ -6,7 +6,8 @@
 {% set not_frozen = [(case.stolen_amount or 0) - case.frozen_amount, 0] | max %}
 {% set for_release = case.outcome in ('RELEASED', 'RELEASE_REFUSED') %}
 {% set first = case.hops[0] if case.hops else none %}
-{% set doubts = case.steps | map(attribute='unsure_about') | select | reject('equalto', case.unsure_reason) | unique | list %}
+{% set told = case.steps | map(attribute='unsure_about') | select | list %}
+{% set doubts = (told + corrections.doubts | reject('in', told | join) | list) | reject('equalto', case.unsure_reason) | unique | list %}
 <p class="back"><a href="/cases">All cases</a></p>
 
 <section class="summary" aria-label="Summary">

@@ -97,6 +97,7 @@ Code answers two questions, each from 0 to 100. **Confidence = the lower of the 
 - **"Like it"** also means the same bank and the same place on the path: first receiver, or later.
 - **Runs:** the correction of one *account* holds only in its own run, because in another run the id can belong to somebody else. The correction of a *pattern of signs* holds in every run: it is a lesson about our rule, not about a person. So the same problem in a new run uses it.
 - **One officer cannot protect thieves for good.** If "honest" counted for an account and that account then shows a stronger sign that the officer had not seen, the correction goes out of use by itself. And 15 points do not save a clear thief: an account that sent the money on within minutes and was emptied stays frozen.
+- **The corrected case itself** shows the objection as an unsure point, and so does its report if it is still open. It says only that an officer objects to this account.
 - The officer's own words stay with that bank. They are not in the steps, so the report and the AI never get them.
 
 ## 3. LLM or code

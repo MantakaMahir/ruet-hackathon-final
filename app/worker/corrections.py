@@ -1,5 +1,5 @@
 """Officers' corrections, as facts for the score. The officer's own words are not read here, so they never reach the AI."""
-from app.fraud.corrections import find_correction
+from app.fraud.corrections import find_correction, objection
 from app.fraud.score import correction_counts, warning_signs
 from app.worker.database import all_rows, one, run_sql
 
@@ -19,6 +19,12 @@ def correction_for(run_key: str, case_id: str, account: dict, facts: dict) -> di
             run_key, case_id, mine, str(found["id"])):
         run_sql("UPDATE corrections SET taken_back_at_real = now() WHERE id = %s", found["id"])
     return found
+
+
+def objections(account_id: str, facts: dict) -> list[str]:
+    """An officer who objects to this very account makes its case unsure, whatever the score does with it."""
+    correction = facts["correction"]
+    return [objection(account_id, correction["verdict"])] if correction and correction["same_account"] else []
 
 
 def about_decision(account_id: str, facts: dict) -> dict:

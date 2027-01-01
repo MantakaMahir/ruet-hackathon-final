@@ -30,6 +30,11 @@ def find_correction(corrections, run_key, account_id, facts):
     return {**found, "same_account": found in same} if found else None
 
 
+def objection(account_id, verdict):
+    """An unsure point for the case itself. Without the officer's own words, because the report gets it too."""
+    return f"A bank officer says that {account_id} {'is honest' if verdict == 'HONEST' else 'should have been frozen'}"
+
+
 def correction_sentence(facts):
     """For the decision step. Without the officer's own words, because other banks get this text in the report."""
     correction = facts.get("correction")

@@ -17,7 +17,7 @@ from app.worker.actions import OPEN_STATUSES, ask_city, case_actions
 from app.worker.clock import city_now, minutes_left, seconds_per_minute
 from app.worker.caller import ask_caller, claim_and_story, compare_files, deciding_message, files, read_answers, still_waiting
 from app.worker.closing import close_case, prepare_texts, tell_it_is_frozen
-from app.worker.corrections import about_decision, correction_for
+from app.worker.corrections import about_decision, correction_for, objections
 from app.worker.database import all_rows, db, one, run_sql, the_row
 from app.worker.money import HOLDING, find_payment, follow_money, holding_since, live_freezes, same_theft_keys
 from app.worker.records import record_step
@@ -180,8 +180,8 @@ def record_account(run: RunState, case_id: str, account: dict, facts: dict, acco
                 reason=f"{choice['reason']} {score.signs_in_words(facts)} Stolen money here now: {here:,} Tk."
                        f" Innocent explanation: {facts['innocent']['explanation']}{correction_sentence(facts)}",
                 shared_text=f"{here:,} Tk of the reported money is in an account at {account['bank']}.",
-                evidence=arrived, unsure_about=account_score.unsure_about + weak_sign(choice, facts),
-                about=about_decision(account["account_id"], facts))
+                evidence=arrived, about=about_decision(account["account_id"], facts),
+                unsure_about=account_score.unsure_about + weak_sign(choice, facts) + objections(account["account_id"], facts))
 
 
 def weak_sign(choice: dict, facts: dict) -> list[str]:
