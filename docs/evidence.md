@@ -15,7 +15,7 @@ Each main choice, the research behind it, and how we tested it. Mobin found the 
 | An old account is not a safe account | About 60% of known mule accounts were older than one year [3] | No age bonus for an account that passes stolen money on | Automatic test |
 | Follow the money over many steps | Middle accounts pass on most of what they receive and keep little [4] | We trace up to 5 steps and score accounts that were emptied | 12 of 12 sample cases |
 | Do not spread the stain by percentage | For one Bitcoin theft, sharing by percentage marked 93% of all addresses. First in, first out marked 1.35% [5] | Stolen money leaves first, and each Taka is counted once | Automatic tests |
-| One service for all banks | With help from the payment system, banks found 12% more illicit accounts, in simulated data [6] | One trace over all five banks. Each bank sees only its own part | 29 live checks of pages and access |
+| One service for all banks | With help from the payment system, banks found 12% more illicit accounts, in simulated data [6] | One trace over all five banks. Each bank sees only its own part | `app/web/test_privacy.py`, in each test run, and 31 live tries to open another bank's case, all refused |
 | Code scores, AI explains | A published system scores mule accounts with a trained model, and an AI writes the explanation [7] | Each step shows its points, rule and evidence | On every case page |
 
 ## Why the bar is 65

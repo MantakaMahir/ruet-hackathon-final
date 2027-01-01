@@ -112,7 +112,7 @@ Everything from outside is untrusted: customer messages, files, web forms, and w
 | A stranger asks about, or wants to unfreeze, an account | No details for a caller who is not the owner. Lifting a freeze needs a one-time code, recent activity and proof of where the money came from | `app/worker/release.py` |
 | Fake events sent to us | `/events` needs the secret key, compared in constant time | `app/web/events.py` |
 | A victim's phone number ends up in a log | Every log line of both programs passes one filter that hides phone numbers, also in error reports | `app/private_logs.py` |
-| SQL injection | Values are always sent apart from the SQL | 110 attack requests on a test copy, none worked |
+| SQL injection | Values are always sent apart from the SQL | `app/web/test_attacks.py`: 10 attack texts in every field of every route, in each test run |
 | Script in a message or notice | Pages escape all text, and the browser may run only our own script file | Content-Security-Policy in `app/web/main.py` |
 | A hidden form on another site | Every form carries a secret token (CSRF), and no site may show our pages in a frame | `check_csrf` in `app/web/main.py` |
 | Guessing passwords | 5 wrong tries for one email, or 30 from one address, then a 15 minute wait. Passwords are stored with scrypt and a salt | `too_many_tries` in `app/web/main.py` |
