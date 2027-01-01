@@ -260,8 +260,9 @@ def score_account(facts):
         (facts.get("shop_like") and not moved_on, SHOP_LIKE, "Long, steady, shop-like history"),
         (facts.get("small_share"), SMALL_SHARE, "The stolen part is small next to its normal flow"),
     ])
-    # Steady trade explains one stolen payment, but not that several victims paid the same account.
-    caps = [(INNOCENT_CAP, innocent["explanation"])] if innocent.get("proven") and not facts.get("other_victims") else []
+    # Steady trade explains one stolen payment, or a few small ones, but not that several victims paid much of it.
+    explained = innocent.get("proven") and (facts.get("small_share") or not facts.get("other_victims"))
+    caps = [(INNOCENT_CAP, innocent["explanation"])] if explained else []
     if not has_sign(facts):
         caps.append((NO_SIGN_CAP, "The bank's records show no warning sign on this account"))
     if correction_caps(facts):

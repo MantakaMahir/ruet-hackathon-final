@@ -6,7 +6,8 @@ from urllib.parse import quote
 from app.city.client import CityError
 from app.fraud.facts import (
     add_receiver_details, caller_fits, stop_at_innocent, transfer_from_lookup, transfers_from_list)
-from app.fraud.score import AMOUNT_TOLERANCE, MAX_HOPS, innocent_check, match_claim
+from app.fraud.score import (
+    AMOUNT_TOLERANCE, MAX_HOPS, SMALL_SHARE_OF_MONTH, average_month_in, innocent_check, match_claim)
 from app.fraud.trace import CASH, TraceResult, one_per_ref, trace_run
 from app.worker.clock import city_now
 from app.worker.database import all_rows, db, the_row
@@ -146,8 +147,11 @@ async def trace_thefts(run: RunState, thefts: list[dict]) -> tuple[TraceResult, 
         for account_id, (account, rows) in seen.items():
             rows = add_receiver_details(rows, accounts)
             seen[account_id] = (account, rows)
-            payers = {hop["from_account"] for hop in trace.hops if hop["to_account"] == account_id and hop["hop"] == 1}
-            if innocent_check(account, rows)["proven"] and len(payers) < 2:  # several victims: follow the money further
+            paid = [hop for hop in trace.hops if hop["to_account"] == account_id and hop["hop"] == 1]
+            # Much money from several victims is not explained by steady trade, so follow it further.
+            doubtful = len({hop["from_account"] for hop in paid}) > 1 and \
+                sum(hop["stolen_amount"] for hop in paid) > SMALL_SHARE_OF_MONTH * average_month_in(account, rows)
+            if innocent_check(account, rows)["proven"] and not doubtful:
                 innocent.add(account_id)
         trace = trace_run(thefts, stop_at_innocent(transfers, innocent), freezes)
     save_trace(run.key, trace)

@@ -220,7 +220,8 @@ def test_steady_trade_does_not_explain_several_victims():
     paid, cash = item("T1", 0, "IN", 140000, "victim"), item("T2", 4, "OUT", 139000, "CASH")
     assert account_score(agent, paid, cash).capped_by
     assert account_score(agent, paid, cash, other_victims=2).total >= 65
-    assert account_score(agent, paid, other_victims=1).total < 50  # an honest shop that two victims paid keeps its money
+    small = item("T1", 0, "IN", 20000, "victim"), item("T2", 4, "OUT", 19500, "CASH")
+    assert account_score(agent, *small, other_victims=1).total <= 29  # an honest agent that two victims paid a little
 
 
 def test_new_shop_or_old_personal_account_is_not_proven_innocent():
