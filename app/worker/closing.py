@@ -1,5 +1,4 @@
 """Close a case: an outcome, a message to the caller and a report to the bank."""
-import asyncio
 import json
 import logging
 
@@ -10,8 +9,8 @@ from app.fraud.trace import CASH
 from app.web.page_data import mask
 from app.worker.caller import deciding_message
 from app.worker.clock import city_now, minutes_left
-from app.worker.database import all_rows, db, run_sql, the_row
-from app.worker.records import record_step, save_usage
+from app.worker.database import all_rows, db, one, run_sql, the_row
+from app.worker.records import doubt_at, record_step, save_usage
 from app.worker.run_state import RunState
 
 log = logging.getLogger("worker")
@@ -85,8 +84,8 @@ def report_steps(steps: list[dict], case: dict, came: set[str]) -> dict:
         "not_done": [f"{step['title']}: {step['result'] or step['reason']}" for step in own if not step["ok"]
                      and not (step["type"] == "CALLER" and step["title"].split(": ")[-1] in came)]
         + list(dict.fromkeys(f"{step['bank']}: {step['shared_text']}" for step in other if not step["ok"])),
-        "unsure_about": list(dict.fromkeys(doubts + [case["unsure_reason"]] * case["unsure"] + [
-            f"A check at {step['bank']} left a doubt. The details stay with that bank" for step in other if step["unsure_about"]])),
+        "unsure_about": list(dict.fromkeys(doubts + [case["unsure_reason"]] * case["unsure"]
+                                           + [doubt_at(step["bank"]) for step in other if step["unsure_about"]])),
         **({"why": decided[-1]} if decided else {}),  # the caller's own reason is about that bank's account
     }
 
@@ -119,7 +118,10 @@ async def close_case(run: RunState, case_id: str, outcome: str, for_caller: dict
     with db() as conn:
         conn.execute("UPDATE cases SET status = 'CLOSED', closed_at = %s, urgent = false, message_to_caller = %s"
                      " WHERE run_key = %s AND case_id = %s", [city_now(run.row()), text, run.key, case_id])
-    record_step(run.key, case_id, "CLOSED", f"Closed as {outcome}", bank=case["victim_bank"], evidence=evidence,
+    # The reason of a release is about the frozen account, so it belongs to the bank of that account.
+    decided = one("SELECT bank FROM steps WHERE run_key = %s AND case_id = %s AND type = 'RELEASE_DECISION'"
+                  " ORDER BY id DESC LIMIT 1", run.key, case_id)
+    record_step(run.key, case_id, "CLOSED", f"Closed as {outcome}", bank=(decided or {"bank": case["victim_bank"]})["bank"], evidence=evidence,
                 confidence=case["confidence"], result=outcome, document_id=None,
                 reason=for_caller["why"],
                 shared_text=f"The case was closed as {outcome}.")

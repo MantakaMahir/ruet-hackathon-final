@@ -55,6 +55,27 @@ def test_every_step_names_the_bank_whose_records_it_used(run, type, body, result
     assert [step["bank"] for step in all_rows("SELECT bank FROM steps WHERE run_key = %s", KEY)] == [bank]
 
 
+@pytest.mark.parametrize("bank, shown", [("BCB", "THE-DOUBT"), ("NEON", "A check at NEON left a doubt. The details stay with that bank")])
+def test_the_doubt_on_a_case_has_no_details_of_another_bank(run, bank, shown):
+    record_step(KEY, "K-1", "ACCOUNT_SCORE", "t", bank=bank, unsure_about=["THE-DOUBT"])
+    assert all_rows("SELECT unsure, unsure_reason FROM cases WHERE run_key = %s", KEY) == [{"unsure": True, "unsure_reason": shown}]
+
+
+@pytest.mark.parametrize("decided_at, bank", [(None, "BCB"), ("NEON", "NEON")])
+def test_the_reason_for_a_release_belongs_to_the_bank_of_the_account(run, monkeypatch, decided_at, bank):
+    if decided_at:
+        record_step(KEY, "K-1", "RELEASE_DECISION", "Release", bank=decided_at)
+
+    async def nothing(*_):
+        return ""
+
+    monkeypatch.setattr(closing, "prepare_texts", nothing)
+    monkeypatch.setattr(closing, "text_for_everybody", nothing)
+    run.post = nothing
+    asyncio.run(closing.close_case(run, "K-1", "RELEASED", {"why": "w"}, ["M-1"]))
+    assert [step["bank"] for step in all_rows("SELECT bank FROM steps WHERE run_key = %s AND type = 'CLOSED'", KEY)] == [bank]
+
+
 def test_the_report_keeps_other_banks_records_out(run, monkeypatch):
     record_step(KEY, "K-1", "THEFT_SCORE", "Checked the report", bank="BCB", reason="OWN-REASON", evidence=["TX-0"],
                 shared_text="S", unsure_about=["OWN-DOUBT"])
