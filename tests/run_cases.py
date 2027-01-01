@@ -10,6 +10,7 @@ import json
 import sys
 from datetime import datetime, timedelta
 from pathlib import Path
+from typing import cast
 
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT))
@@ -20,6 +21,7 @@ from app.fraud.facts import account_facts, stop_at_innocent, theft_facts, transf
 from app.fraud.rules import choose_rule  # noqa: E402
 from app.fraud.trace import CASH, one_per_ref, trace_run  # noqa: E402
 from app.worker import release  # noqa: E402
+from app.worker.run_state import RunState  # noqa: E402
 
 DATA = ROOT / "app" / "fraud" / "data"
 CARDS = json.loads((DATA / "rule_cards.json").read_text(encoding="utf8"))
@@ -128,7 +130,7 @@ def release_request(case, amount, now):
     release.one = lambda *_: None  # no theft report of tonight is about this account
     account, rows = look_up(case, case["event"]["customer"]["accounts"][0])
     frozen = account["freezes"][0]
-    source = asyncio.run(release.check_source(FakeRun(case), account, rows, frozen, {"amount": amount}))
+    source = asyncio.run(release.check_source(cast(RunState, FakeRun(case)), account, rows, frozen, {"amount": amount}))
     evidence = {"ACCOUNT_CHECK", "STATEMENT"} | ({"TRACE"} if source["payment"] else set())
     rule = choose_rule(CARDS, DOCUMENTS, now, account["bank"], "RELEASE", frozen["amount"], evidence)
     choice = decide_release(True, source["proven"], rule.ready)

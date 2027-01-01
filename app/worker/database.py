@@ -3,17 +3,19 @@
 Everything in the worker runs in one thread. A `with db() as conn:` block never contains
 an `await`, so no transaction can stay open while we wait for the city or the AI.
 """
+from collections.abc import Iterator
 from contextlib import contextmanager
+from typing import Any, LiteralString
 
 from psycopg.types.json import Jsonb
 
-from app.db.connection import connect
+from app.db.connection import Connection, connect
 
-_conn = None
+_conn: Connection | None = None
 
 
 @contextmanager
-def db():
+def db() -> Iterator[Connection]:
     """One short transaction. Commits at the end, rolls back after an error."""
     global _conn
     if _conn is None or _conn.closed:
@@ -25,21 +27,29 @@ def db():
         yield _conn
 
 
-def one(sql: str, *values) -> dict | None:
+def one(sql: LiteralString, *values: Any) -> dict | None:
     with db() as conn:
         return conn.execute(sql, values).fetchone()
 
 
-def all_rows(sql: str, *values) -> list[dict]:
+def the_row(sql: LiteralString, *values: Any) -> dict:
+    """Like one(), for a row that must be there."""
+    row = one(sql, *values)
+    if row is None:
+        raise LookupError("A row that must be in the database is missing")
+    return row
+
+
+def all_rows(sql: LiteralString, *values: Any) -> list[dict]:
     with db() as conn:
         return conn.execute(sql, values).fetchall()
 
 
-def run_sql(sql: str, *values) -> int:
+def run_sql(sql: LiteralString, *values: Any) -> int:
     """Returns how many rows changed."""
     with db() as conn:
         return conn.execute(sql, values).rowcount
 
 
-def as_json(value) -> Jsonb:
+def as_json(value: Any) -> Jsonb:
     return Jsonb(value)

@@ -2,7 +2,7 @@
 import logging
 
 from app.worker.clock import city_now
-from app.worker.database import as_json, db, one
+from app.worker.database import as_json, db, one, the_row
 
 log = logging.getLogger("worker")
 
@@ -35,7 +35,7 @@ def record_step(run_key: str, case_id: str, type: str, title: str, *, reason: st
     )
     if same:
         return
-    run = one("SELECT * FROM runs WHERE run_key = %s", run_key)
+    run = the_row("SELECT * FROM runs WHERE run_key = %s", run_key)
     with db() as conn:
         conn.execute(
             "INSERT INTO steps (run_key, case_id, at, bank, type, title, reason, shared_text, document_id, evidence,"

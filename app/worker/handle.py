@@ -5,6 +5,7 @@ Marking the event as processed and adding its jobs is one transaction.
 import logging
 from itertools import groupby
 
+from app.db.connection import Connection
 from app.worker.database import all_rows, as_json, db
 from app.worker.jobs import add_job, wake_case
 
@@ -45,7 +46,7 @@ def process(event: dict) -> None:
         mark_processed(conn, event, error)
 
 
-def mark_processed(conn, event: dict, error: str | None) -> None:
+def mark_processed(conn: Connection, event: dict, error: str | None) -> None:
     conn.execute("UPDATE events SET processed_at_real = now(), error = %s WHERE run_key = %s AND n = %s",
                  [error, event["run_key"], event["n"]])
     conn.execute("UPDATE runs SET last_n = GREATEST(last_n, %s) WHERE run_key = %s", [event["n"], event["run_key"]])
@@ -53,14 +54,14 @@ def mark_processed(conn, event: dict, error: str | None) -> None:
 
 # --- One function for each kind of event ---
 
-def bank_joined(conn, run_key, data, _event):
+def bank_joined(conn: Connection, run_key: str, data: dict, _event: dict) -> None:
     conn.execute(
         "INSERT INTO run_banks (run_key, bank, token) VALUES (%s, %s, %s) ON CONFLICT DO NOTHING",
         [run_key, data["bank"], data["token"]])
     add_job(conn, run_key, "CONNECT_BANK", name=f"connect:{data['bank']}", payload={"bank": data["bank"]})
 
 
-def run_started(conn, run_key, data, event):
+def run_started(conn: Connection, run_key: str, data: dict, event: dict) -> None:
     conn.execute(
         "UPDATE runs SET status = 'RUNNING', starts_at = %s, ends_at = %s, seconds_per_minute = %s,"
         " clock_city = %s, clock_real = %s WHERE run_key = %s",
@@ -69,7 +70,7 @@ def run_started(conn, run_key, data, event):
     add_job(conn, run_key, "LOAD_RULES", name="rules")
 
 
-def message(conn, run_key, data, _event):
+def message(conn: Connection, run_key: str, data: dict, _event: dict) -> None:
     conn.execute(
         "INSERT INTO messages (run_key, message_id, at, bank, customer_id, text, transfer_ref)"
         " VALUES (%s, %s, %s, %s, %s, %s, %s) ON CONFLICT DO NOTHING",
@@ -78,7 +79,7 @@ def message(conn, run_key, data, _event):
             payload={"accounts": data["customer"]["accounts"], "attachments": data["attachments"]})
 
 
-def action_result(conn, run_key, data, _event):
+def action_result(conn: Connection, run_key: str, data: dict, _event: dict) -> None:
     action = conn.execute(
         "UPDATE actions SET status = 'DONE', result = %s WHERE run_key = %s AND action_id = %s RETURNING case_id",
         [as_json(data["result"]), run_key, data["action_id"]]).fetchone()
@@ -89,17 +90,17 @@ def action_result(conn, run_key, data, _event):
                 payload={"action_id": data["action_id"]}, in_seconds=0.5)
 
 
-def caller_update(conn, run_key, data, _event):
+def caller_update(conn: Connection, run_key: str, data: dict, _event: dict) -> None:
     row = conn.execute("SELECT case_id FROM messages WHERE run_key = %s AND message_id = %s",
                        [run_key, data["message_id"]]).fetchone()
     if data["info"] == "ONE_TIME_CODE":
         data = {**data, "text": None}  # the code stays in the raw event only
-    save_statement(conn, run_key, row and row["case_id"], data)
+    save_statement(conn, run_key, row["case_id"] if row else None, data)
     if row and row["case_id"]:
         wake_case(conn, run_key, row["case_id"])
 
 
-def save_statement(conn, run_key, case_id, data):
+def save_statement(conn: Connection, run_key: str, case_id: str | None, data: dict) -> None:
     """A caller's answer and its files. A file counts as evidence only after we compare it with the records."""
     conn.execute(
         "INSERT INTO evidence (run_key, evidence_id, kind, case_id, message_id, read_result, at)"
@@ -114,7 +115,7 @@ def save_statement(conn, run_key, case_id, data):
              as_json({"name": file["name"], "url": file["url"], "info": data.get("info")}), data.get("at")])
 
 
-def transfer_seen(conn, run_key, data, _event):
+def transfer_seen(conn: Connection, run_key: str, data: dict, _event: dict) -> None:
     """Money moved on a watched account. Every open case of the run with money there looks again."""
     cases = conn.execute(
         "SELECT case_id FROM actions WHERE run_key = %s AND action_id = %s UNION"
@@ -124,7 +125,7 @@ def transfer_seen(conn, run_key, data, _event):
         wake_case(conn, run_key, row["case_id"])
 
 
-def freeze_lapsed(conn, run_key, data, _event):
+def freeze_lapsed(conn: Connection, run_key: str, data: dict, _event: dict) -> None:
     row = conn.execute("UPDATE freezes SET status = 'LAPSED' WHERE run_key = %s AND freeze_id = %s RETURNING case_id",
                        [run_key, data["freeze_id"]]).fetchone()
     if row:
@@ -133,17 +134,17 @@ def freeze_lapsed(conn, run_key, data, _event):
         wake_case(conn, run_key, row["case_id"])
 
 
-def rule_change(conn, run_key, data, _event):
+def rule_change(conn: Connection, run_key: str, data: dict, _event: dict) -> None:
     add_job(conn, run_key, "CHANGE_RULE", name=f"rule:{data['document']['id']}", payload=data)
 
 
-def run_ended(conn, run_key, _data, _event):
+def run_ended(conn: Connection, run_key: str, _data: dict, _event: dict) -> None:
     conn.execute("UPDATE runs SET status = 'ENDED' WHERE run_key = %s", [run_key])
     conn.execute("UPDATE jobs SET status = 'DONE', last_error = 'The run ended' WHERE run_key = %s"
                  " AND status IN ('READY', 'RUNNING')", [run_key])
 
 
-def unknown_kind(_conn, _run_key, _data, event):
+def unknown_kind(_conn: Connection, _run_key: str, _data: dict, event: dict) -> None:
     log.warning("unknown event kind %s", event["kind"])
 
 

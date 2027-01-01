@@ -1,11 +1,13 @@
 """Tests for the confirm gate and for comparing a caller's file with our records."""
 import asyncio
 from types import SimpleNamespace
+from typing import cast
 
 import pytest
 
 from app.city.client import BankDown
 from app.worker import caller, files, theft
+from app.worker.run_state import RunState
 
 FREEZE = {"freeze_id": "FZ-1", "account_id": "NB-1", "bank": "NEON", "amount": 20000, "kind": "TEMPORARY", "expires_at": None}
 RULE = SimpleNamespace(ready=True, missing_evidence=[], needed_evidence=["TRACE"], basis="NB-C14", reason="", shape="ONE_REQUEST")
@@ -25,13 +27,13 @@ def test_a_temporary_freeze_is_only_confirmed_with_proof(monkeypatch, certain, e
     async def ask_caller(run, case_id, info):
         asked.append(info)
 
-    for name, fake in {"all_rows": lambda *_: [FREEZE], "one": lambda *_: {"transfer_ref": "TX-1"},
+    for name, fake in {"all_rows": lambda *_: [FREEZE], "the_row": lambda *_: {"transfer_ref": "TX-1"},
                        "evidence_for": lambda *_: evidence, "choose_rule": lambda *_, **__: RULE, "city_now": lambda _: None,
                        "record_step": lambda *_, **__: None, "case_actions": lambda *_: [],
                        "ask_city": ask_city, "ask_caller": ask_caller}.items():
         monkeypatch.setattr(theft, name, fake)
     run = SimpleNamespace(key="r", cards=lambda: [], documents=[], row=lambda: {})
-    asyncio.run(theft.confirm_temporary(run, "K-1", certain))
+    asyncio.run(theft.confirm_temporary(cast(RunState, run), "K-1", certain))
     assert (sent == ["CONFIRM_FREEZE"]) == confirmed
     assert (asked == ["POLICE_REPORT"]) != confirmed
 
@@ -53,6 +55,6 @@ def test_a_file_that_cannot_be_downloaded_does_not_stop_the_case(monkeypatch):
     async def download(run_id, url):
         raise BankDown(503, "BANK_UNAVAILABLE")
 
-    monkeypatch.setattr(files, "one", lambda *_: {"read_result": {"url": "/v1/x"}})
+    monkeypatch.setattr(files, "the_row", lambda *_: {"read_result": {"url": "/v1/x"}})
     run = SimpleNamespace(key="r", city_id="R-1", city=SimpleNamespace(file=download))
-    assert asyncio.run(files.read_file(run, "F-1")) is False  # so the case goes on, and does not look again at once
+    assert asyncio.run(files.read_file(cast(RunState, run), "F-1")) is False  # so the case goes on, and does not look again at once

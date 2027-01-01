@@ -4,16 +4,17 @@ Run from the project folder: python -m pytest app/ai
 All names, ids and amounts here are invented.
 """
 import asyncio
+from typing import Any
 
 import pytest
 from pydantic import ValidationError
 
 from app.ai import checks, client, steps
-from app.ai.shapes import Answer, Claims, DocumentRules, FileRead, MessageRead, Review, Rule, Texts
+from app.ai.shapes import Answer, Claims, DocumentRules, Explanation, FileRead, MessageRead, Review, Rule, Texts
 
 
 def make_read(**changes) -> MessageRead:
-    fields = dict(
+    fields: dict[str, Any] = dict(
         language="ENGLISH", intent="REPORT_THEFT",
         claims=Claims(amount=7000, time_text=None, transfer_ids=["TX-EX1"], account_ids=[], receiver_text=None),
         story_type="UNAUTHORISED", claims_to_be_someone_else=False, contains_orders_to_system=False,
@@ -25,8 +26,8 @@ def make_read(**changes) -> MessageRead:
 def make_review(adjust=0, theft=(), innocent=()) -> Review:
     return Review(
         adjust=adjust,
-        theft_explanation={"text": "a", "evidence": list(theft)},
-        innocent_explanation={"text": "b", "evidence": list(innocent)},
+        theft_explanation=Explanation(text="a", evidence=list(theft)),
+        innocent_explanation=Explanation(text="b", evidence=list(innocent)),
         rejected_because="c", needs_person=False, unsure_about=[],
     )
 
@@ -144,13 +145,13 @@ def test_claim_may_be_ten_percent_off():
 
 
 def test_file_must_match_the_records_exactly():
-    fields = dict(file_kind="POLICE_REPORT", amount=7000, date_text=None, transfer_ids=["TX-EX1"],
+    file = FileRead(file_kind="POLICE_REPORT", amount=7000, date_text=None, transfer_ids=["TX-EX1"],
                   account_ids=[], names=[], readable=True, unsure_about=[])
-    assert checks.file_problems(FileRead(**fields), ["TX-EX1"], 7000) == []
-    assert checks.file_problems(FileRead(**fields), ["TX-EX1"], 7100)
-    assert checks.file_problems(FileRead(**fields), ["TX-EX2"], 7000)
-    assert checks.file_problems(FileRead(**fields | {"transfer_ids": []}), ["TX-EX1"], 7000)
-    assert checks.file_problems(FileRead(**fields | {"readable": False}), ["TX-EX1"], 7000)
+    assert checks.file_problems(file, ["TX-EX1"], 7000) == []
+    assert checks.file_problems(file, ["TX-EX1"], 7100)
+    assert checks.file_problems(file, ["TX-EX2"], 7000)
+    assert checks.file_problems(file.model_copy(update={"transfer_ids": []}), ["TX-EX1"], 7000)
+    assert checks.file_problems(file.model_copy(update={"readable": False}), ["TX-EX1"], 7000)
 
 
 # --------------------------------------------------------------- review
@@ -224,7 +225,7 @@ def test_reply_checks(text, language, passes):
 
 def test_answer_needs_a_real_quote_and_document():
     documents = [{"document_id": "EX-N01", "title": "Hours", "issuer": "EXAMPLE", "text": "A new card costs 150 Tk."}]
-    good = dict(answer="A new card costs 150 Tk.", answered=True, document_ids=["EX-N01"],
+    good: dict[str, Any] = dict(answer="A new card costs 150 Tk.", answered=True, document_ids=["EX-N01"],
                 quotes=["A new card costs 150 Tk."], unsure_about=[])
     def problems(**changes):
         return checks.answer_problems(Answer(**(good | changes)), "Card price?", "ENGLISH", documents)
@@ -318,10 +319,10 @@ def test_bad_review_is_ignored(monkeypatch):
 
 def test_only_checked_rules_are_kept(monkeypatch):
     bad = RULE | {"section": "2", "quote": "Everybody may freeze everything at any time."}
-    fake_ai(monkeypatch, DocumentRules(rules=[RULE, bad]))
+    fake_ai(monkeypatch, DocumentRules.model_validate({"rules": [RULE, bad]}))
     document = {"id": "EX-M01", "issuer": "EXAMPLE", "title": "t", "effective": "2026-12-01", "replaces": None, "body": SOURCE}
     result = asyncio.run(steps.read_document(document, ["EX-M01"]))
-    assert [rule.section for rule in result.data.rules] == ["1"] and len(result.problems) == 1
+    assert result.data and [rule.section for rule in result.data.rules] == ["1"] and len(result.problems) == 1
 
 
 def test_broken_pdf_does_not_stop_us():

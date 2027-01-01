@@ -118,7 +118,7 @@ def test_neon_limit():
     assert (at_limit.basis, at_limit.kind) == ("NB-M03", "PERMANENT")
     above = choose("NEON", "FREEZE", 25001, {"TRACE", "STATEMENT"})
     assert (above.basis, above.kind, above.ready) == ("NB-C14", "TEMPORARY", True)
-    assert (above.rule["duration_minutes"], above.rule["renewable"]) == (30, True)
+    assert above.rule and (above.rule["duration_minutes"], above.rule["renewable"]) == (30, True)
     with_report = choose("NEON", "FREEZE", 25001, {"TRACE", "STATEMENT", "POLICE_REPORT"})
     assert (with_report.basis, with_report.kind) == ("NB-M03", "PERMANENT")
 

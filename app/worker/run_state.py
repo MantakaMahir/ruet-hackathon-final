@@ -4,11 +4,15 @@ All of it can be read again from the database or the city, so a restart loses no
 """
 import asyncio
 import json
+from collections.abc import Iterable
+from datetime import datetime
 from pathlib import Path
 
 from app.ai import steps as ai
 from app.city.client import CityClient
-from app.worker.database import all_rows, as_json, db, one
+from app.db.connection import Connection
+from app.fraud.trace import TraceResult
+from app.worker.database import all_rows, as_json, db, one, the_row
 from app.worker.records import save_usage
 
 LIBRARY_CARDS = Path(__file__).parents[1] / "fraud" / "data" / "rule_cards.json"
@@ -16,7 +20,7 @@ LIBRARY = Path(__file__).parents[1] / "fraud" / "data" / "library.json"
 
 
 class RunState:
-    def __init__(self, run_key: str, city: CityClient):
+    def __init__(self, run_key: str, city: CityClient) -> None:
         self.key = run_key
         self.city = city
         self.city_id = self.row()["city_run_id"]
@@ -25,11 +29,12 @@ class RunState:
         self.opening = asyncio.Lock()            # one message at a time may open or join a case
         self._loading = asyncio.Lock()
         self.tracing = asyncio.Lock()
-        self.last_trace = None                   # (when it started, its thefts, the answer of follow_money)
+        self.last_trace: tuple[datetime, list[dict], tuple[TraceResult, dict[str, tuple[dict, list[dict]]]]] | None = None
+        # last_trace: when it started, its thefts, the answer of follow_money
 
     def row(self) -> dict:
         """The run as it is in the database now."""
-        return one("SELECT * FROM runs WHERE run_key = %s", self.key)
+        return the_row("SELECT * FROM runs WHERE run_key = %s", self.key)
 
     async def get(self, path: str, params: dict | None = None) -> dict:
         return await self.city.get(self.city_id, path, params)
@@ -59,7 +64,7 @@ class RunState:
                     await self.read_new_document(doc, in_run)
             self.documents = documents
 
-    async def read_new_document(self, doc: dict, known_ids) -> int:
+    async def read_new_document(self, doc: dict, known_ids: Iterable[str]) -> int:
         """Turn a document we have never seen into rule cards, for this run only. Returns how many."""
         pdf = None
         if not doc.get("body") and doc.get("attachment"):
@@ -77,7 +82,7 @@ class RunState:
         return [row["card"] for row in all_rows("SELECT card FROM rule_cards WHERE run_key = %s", self.key)]
 
 
-def save_card(conn, run_key: str, card: dict) -> None:
+def save_card(conn: Connection, run_key: str, card: dict) -> None:
     conn.execute(
         "INSERT INTO rule_cards (run_key, document_id, section, action, issuer, effective, card)"
         " VALUES (%s, %s, %s, %s, %s, %s, %s) ON CONFLICT DO NOTHING",

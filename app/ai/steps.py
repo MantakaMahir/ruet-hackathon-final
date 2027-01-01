@@ -22,8 +22,8 @@ MAX_FILE_PAGES = 5  # customer files are short, and each page takes seconds
 
 
 @dataclass
-class StepResult:
-    data: BaseModel | None    # None only when there is no safe code-only answer
+class StepResult[T: BaseModel | None]:
+    data: T                   # None only when there is no safe code-only answer
     usage: list[dict]         # one row for llm_calls per call. Usually one, two after a retry
     problems: list[str] = field(default_factory=list)  # anything here means: mark the case unsure
     used_fallback: bool = False                        # True if code wrote (part of) the answer
@@ -33,7 +33,7 @@ def pdf_text(pdf: bytes) -> str:
     """The text layer of a PDF. A scan or a broken file gives an empty string."""
     try:
         with pymupdf.open(stream=pdf, filetype="pdf") as document:
-            return "\n".join(page.get_text() for page in document).strip()
+            return "\n".join(str(page.get_text()) for page in document).strip()
     except (RuntimeError, ValueError):
         return ""
 
@@ -49,7 +49,7 @@ def pdf_images(pdf: bytes, max_pages: int) -> tuple[list[bytes], int]:
         return [], 0
 
 
-async def read_message(text: str, transfer_ref: str | None = None, own_accounts: list[str] | None = None) -> StepResult:
+async def read_message(text: str, transfer_ref: str | None = None, own_accounts: list[str] | None = None) -> StepResult[MessageRead]:
     """Customer message -> MessageRead."""
     fields = {"message_text": text, "transfer_ref": transfer_ref, "own_accounts": own_accounts or []}
     call = await client.call_model("read_message", fields, MessageRead, client.CHEAP_MODEL)
@@ -60,7 +60,7 @@ async def read_message(text: str, transfer_ref: str | None = None, own_accounts:
     return StepResult(call.data, [call.usage], problems)
 
 
-async def read_file(file_id: str, pdf: bytes) -> StepResult:
+async def read_file(file_id: str, pdf: bytes) -> StepResult[FileRead]:
     """PDF from a customer, scans too -> FileRead.
 
     The file is only a claim. Use checks.file_problems before it counts as evidence.
@@ -95,7 +95,7 @@ async def write_texts(
     facts_for_bank: dict,
     caller_is_owner: bool,
     caller_text: str = "",
-) -> StepResult:
+) -> StepResult[Texts]:
     """Facts from code -> Texts. After one retry, a text that still fails a check is replaced by a fixed one.
 
     Useful keys in facts_for_caller: outcome, doing_now, why, stolen_amount, frozen_amount, not_frozen_amount,
@@ -109,7 +109,10 @@ async def write_texts(
         "facts_for_caller": facts_for_caller, "facts_for_bank": facts_for_bank,
     }
     fixed = checks.fixed_texts(language, facts_for_caller, facts_for_bank, caller_is_owner, caller_text)
-    usage, texts, caller_problems, report_problems = [], None, [], []
+    usage: list[dict] = []
+    texts: Texts | None = None
+    caller_problems: list[str] = []
+    report_problems: list[str] = []
     for _ in range(2):
         call = await client.call_model("write_texts", fields, Texts, client.CHEAP_MODEL)
         usage.append(call.usage)
@@ -134,7 +137,7 @@ async def write_texts(
     return StepResult(texts, usage, caller_problems + report_problems, True)
 
 
-async def answer_question(question: str, language: str, documents: list[dict]) -> StepResult:
+async def answer_question(question: str, language: str, documents: list[dict]) -> StepResult[Answer]:
     """Question + documents in force -> Answer.
 
     Each document is {"document_id", "title", "issuer", "text"}. Code picks them: only the caller's
@@ -158,7 +161,7 @@ async def answer_question(question: str, language: str, documents: list[dict]) -
     return StepResult(checks.no_answer(language, question, "; ".join(problems)), usage, problems, True)
 
 
-async def review_case(facts: dict, cheap_only: bool = False) -> StepResult:
+async def review_case(facts: dict, cheap_only: bool = False) -> StepResult[Review | None]:
     """Facts of an unclear case -> Review, or None. Then use checks.apply_review(score, adjust).
 
     Score 40 to 64: call this before acting. Score 65 or more: freeze first, then call this.
@@ -174,7 +177,7 @@ async def review_case(facts: dict, cheap_only: bool = False) -> StepResult:
     return StepResult(call.data, [call.usage])
 
 
-async def read_document(document: dict, known_document_ids: list[str], pdf: bytes | None = None) -> StepResult:
+async def read_document(document: dict, known_document_ids: list[str], pdf: bytes | None = None) -> StepResult[DocumentRules | None]:
     """One bank document -> DocumentRules. Only rules that pass every check are kept.
 
     `document` is the city's own object (id, issuer, title, effective, replaces, body). Give `pdf` when body is null.

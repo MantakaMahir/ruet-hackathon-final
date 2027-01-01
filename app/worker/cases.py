@@ -3,7 +3,7 @@ from app.ai.shapes import MessageRead
 from app.city.client import CityError
 from app.worker import actions, release, theft
 from app.worker.clock import city_now
-from app.worker.database import db, one, run_sql
+from app.worker.database import db, one, run_sql, the_row
 from app.worker.jobs import wake_case
 from app.worker.money import find_payment, live_freezes, look_up, same_theft_keys
 from app.worker.records import record_step
@@ -31,7 +31,7 @@ async def place_message(run: RunState, message: dict, read: MessageRead, problem
             else:
                 case_id = (await run.post("/cases", {"message_ids": [message["message_id"]]}))["case_id"]
         except CityError as problem:
-            if problem.code != "MESSAGE_IN_CASE":
+            if problem.code != "MESSAGE_IN_CASE" or not problem.case_id:
                 raise
             case_id = problem.case_id  # an earlier try worked, but we did not hear the answer
         save_case(run, case_id, message, keys)
@@ -81,11 +81,11 @@ async def advance_case(run: RunState, job: dict) -> float | None:
 
     Every event only wakes this job, and it decides from the records. So it does not matter
     in which order events arrive, or if the worker was restarted in between."""
-    case = one("SELECT * FROM cases WHERE run_key = %s AND case_id = %s", run.key, job["case_id"])
+    case = the_row("SELECT * FROM cases WHERE run_key = %s AND case_id = %s", run.key, job["case_id"])
     if case["status"] != "OPEN":
         return None
     await run.load_rules()
     await actions.settle_open_actions(run, case["case_id"])
-    first = one("SELECT read_result FROM messages WHERE run_key = %s AND case_id = %s ORDER BY at, message_id LIMIT 1",
+    first = the_row("SELECT read_result FROM messages WHERE run_key = %s AND case_id = %s ORDER BY at, message_id LIMIT 1",
                 run.key, case["case_id"])["read_result"]["read"]
     return await (release if first["intent"] == "ASK_RELEASE" else theft).advance(run, case)

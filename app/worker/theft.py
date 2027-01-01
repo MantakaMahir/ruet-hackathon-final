@@ -10,12 +10,12 @@ from datetime import datetime, timedelta
 from app.fraud import score
 from app.fraud.decide import cap_to_case_total, decide, freeze_amount
 from app.fraud.facts import account_facts, theft_facts
-from app.fraud.rules import choose_rule
+from app.fraud.rules import RuleChoice, choose_rule
 from app.worker.actions import OPEN_STATUSES, ask_city, case_actions
 from app.worker.clock import city_now, minutes_left, seconds_per_minute
 from app.worker.caller import ask_caller, claim_and_story, compare_files, files, read_answers, still_waiting
 from app.worker.closing import close_case, prepare_texts
-from app.worker.database import all_rows, db, one, run_sql
+from app.worker.database import all_rows, db, one, run_sql, the_row
 from app.worker.files import read_file
 from app.worker.money import HOLDING, find_payment, follow_money, live_freezes, same_theft_keys
 from app.worker.records import record_step
@@ -74,7 +74,9 @@ async def advance(run: RunState, case: dict) -> float | None:
                 shared_text="The sender's bank checked the report against its records.",
                 evidence=match["refs"], confidence=theft.total, points=theft.points, unsure_about=theft.unsure_about)
 
-    best, scores, unclear, certain = 0, {}, [], set()
+    best, unclear = 0, []
+    scores: dict[str, int] = {}
+    certain: set[str] = set()
     for account_id in sorted(seen, key=lambda a: min((h["hop"] for h in trace.hops if h["to_account"] == a), default=99)):
         account, rows = seen[account_id]
         arrived = [hop for hop in trace.hops if hop["to_account"] == account_id and hop["case_id"] == case_id]
@@ -138,7 +140,7 @@ async def advance(run: RunState, case: dict) -> float | None:
 
 def other_victims(run_key: str, case_id: str) -> int:
     """How many other victims paid one of this case's first receivers directly."""
-    return one("SELECT count(DISTINCT other.from_account) AS n FROM hops JOIN hops other"
+    return the_row("SELECT count(DISTINCT other.from_account) AS n FROM hops JOIN hops other"
                " ON other.run_key = hops.run_key AND other.to_account = hops.to_account AND other.hop = 1"
                " AND other.case_id <> hops.case_id AND other.from_account <> hops.from_account"
                " WHERE hops.run_key = %s AND hops.case_id = %s AND hops.hop = 1", run_key, case_id)["n"]
@@ -193,7 +195,7 @@ def evidence_for(run_key: str, case_id: str, account_id: str, trace_ref: str) ->
     return found
 
 
-def evidence_to_send(rule, evidence: dict[str, str], tried: list[dict]) -> list[str]:
+def evidence_to_send(rule: RuleChoice, evidence: dict[str, str], tried: list[dict]) -> list[str]:
     """What the rule asks for. If the document is silent, or the bank said that it is not enough,
     send all we have: the bank's answer counts more than our reading of its document."""
     if not rule.needed_evidence or any((a["result"] or {}).get("reason") == "EVIDENCE_MISSING" for a in tried):
@@ -213,7 +215,7 @@ async def freeze(run: RunState, case: dict, choice: dict, account: dict, here: i
     if account.get("balance") is not None:
         free = account["balance"] - sum(f["amount"] for f in live_freezes(account)) - waiting
     amount = freeze_amount(here, free, held + waiting)
-    stolen = one("SELECT stolen_amount FROM cases WHERE run_key = %s AND case_id = %s", run.key, case_id)["stolen_amount"]
+    stolen = the_row("SELECT stolen_amount FROM cases WHERE run_key = %s AND case_id = %s", run.key, case_id)["stolen_amount"]
     asked_in_case = sum(a["amount"] for a in requests if a["status"] in OPEN_STATUSES)
     amount = cap_to_case_total(amount, stolen, frozen_total(run.key, case_id) + asked_in_case)
     if not amount:
@@ -266,7 +268,7 @@ async def confirm_temporary(run: RunState, case_id: str, certain: set[str]) -> N
     freeze ends by itself: a bank may accept less, but a liar must not lock an honest account for good."""
     for frozen in all_rows("SELECT * FROM freezes WHERE run_key = %s AND case_id = %s AND status = ANY(%s)"
                            " AND (kind = 'TEMPORARY' OR status = 'UNDER_REVIEW')", run.key, case_id, list(HOLDING)):
-        last = one("SELECT transfer_ref FROM hops WHERE run_key = %s AND case_id = %s AND to_account = %s"
+        last = the_row("SELECT transfer_ref FROM hops WHERE run_key = %s AND case_id = %s AND to_account = %s"
                    " ORDER BY at DESC LIMIT 1", run.key, case_id, frozen["account_id"])
         evidence = evidence_for(run.key, case_id, frozen["account_id"], last["transfer_ref"])
         rule = choose_rule(run.cards(), run.documents, city_now(run.row()), frozen["bank"], "CONFIRM",
@@ -296,7 +298,7 @@ async def renew(run: RunState, case_id: str, frozen: dict, evidence: dict[str, s
     if frozen["expires_at"] - now > timedelta(minutes=RENEW_BEFORE_END):
         return
     rule = choose_rule(run.cards(), run.documents, now, frozen["bank"], "TEMPORARY_FREEZE", frozen["amount"], evidence)
-    if rule.ready and rule.rule["renewable"]:
+    if rule.ready and rule.rule and rule.rule["renewable"]:
         body = {"type": "REQUEST_FREEZE", "account_id": frozen["account_id"], "amount": frozen["amount"],
                 "basis": rule.basis, "evidence": [evidence[name] for name in rule.needed_evidence]}
         if rule.channel:
@@ -313,10 +315,10 @@ async def close_when_ready(run: RunState, case_id: str, best: int, story: str, m
     close_at = max(CLOSE_AT, 8 / seconds_per_minute(run.row()))
     prepare_at = max(PREPARE_TEXTS_AT, 2.5 * close_at)
     frozen = frozen_total(run.key, case_id)
-    kept = one("SELECT coalesce(sum(amount), 0)::bigint AS total FROM freezes WHERE run_key = %s AND case_id = %s"
-               " AND kind = 'PERMANENT' AND status = 'ACTIVE'", run.key, case_id)["total"]
-    stolen = one("SELECT stolen_amount FROM cases WHERE run_key = %s AND case_id = %s", run.key, case_id)["stolen_amount"]
-    still_there = one("SELECT coalesce(sum(amount), 0)::bigint AS total FROM stolen_parts WHERE run_key = %s"
+    kept = the_row("SELECT coalesce(sum(amount), 0)::bigint AS total FROM freezes WHERE run_key = %s AND case_id = %s"
+                   " AND kind = 'PERMANENT' AND status = 'ACTIVE'", run.key, case_id)["total"]
+    stolen = the_row("SELECT stolen_amount FROM cases WHERE run_key = %s AND case_id = %s", run.key, case_id)["stolen_amount"]
+    still_there = the_row("SELECT coalesce(sum(amount), 0)::bigint AS total FROM stolen_parts WHERE run_key = %s"
                       " AND case_id = %s", run.key, case_id)["total"]
     busy = any(action["status"] in OPEN_STATUSES for action in case_actions(run.key, case_id))
     confirming = any(action["status"] in OPEN_STATUSES for action in case_actions(run.key, case_id, "CONFIRM_FREEZE"))

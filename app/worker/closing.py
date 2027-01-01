@@ -5,7 +5,7 @@ from app.ai import checks
 from app.ai import steps as ai
 from app.city.client import CityError
 from app.worker.clock import city_now, minutes_left
-from app.worker.database import all_rows, db, one, run_sql
+from app.worker.database import all_rows, db, run_sql, the_row
 from app.worker.records import record_step, save_usage
 from app.worker.run_state import RunState
 
@@ -18,10 +18,10 @@ async def prepare_texts(run: RunState, case_id: str, outcome: str, for_caller: d
     for_caller   facts worked out by code: amounts, and "why"
     may_know     False for a caller who did not prove that the account is theirs: they hear no details
     """
-    case = one("SELECT * FROM cases WHERE run_key = %s AND case_id = %s", run.key, case_id)
+    case = the_row("SELECT * FROM cases WHERE run_key = %s AND case_id = %s", run.key, case_id)
     if case["outcome"] == outcome and case["message_to_caller"]:
         return
-    message = one("SELECT * FROM messages WHERE run_key = %s AND case_id = %s ORDER BY at LIMIT 1", run.key, case_id)
+    message = the_row("SELECT * FROM messages WHERE run_key = %s AND case_id = %s ORDER BY at LIMIT 1", run.key, case_id)
     read = message["read_result"]["read"]
     freezes = all_rows("SELECT * FROM freezes WHERE run_key = %s AND case_id = %s AND status = 'ACTIVE'", run.key, case_id)
     steps = all_rows("SELECT * FROM steps WHERE run_key = %s AND case_id = %s ORDER BY id", run.key, case_id)
@@ -57,7 +57,7 @@ def case_refs(run_key: str, case_id: str) -> list[str]:
 
 async def close_case(run: RunState, case_id: str, outcome: str, for_caller: dict, may_know: bool = True) -> None:
     await prepare_texts(run, case_id, outcome, for_caller, may_know)
-    case = one("SELECT * FROM cases WHERE run_key = %s AND case_id = %s", run.key, case_id)
+    case = the_row("SELECT * FROM cases WHERE run_key = %s AND case_id = %s", run.key, case_id)
     evidence = list(dict.fromkeys(item["id"] for item in all_rows(
         "SELECT jsonb_array_elements_text(evidence) AS id FROM steps WHERE run_key = %s AND case_id = %s"
         " AND type <> 'MESSAGE' ORDER BY steps.id", run.key, case_id)))

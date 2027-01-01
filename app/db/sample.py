@@ -6,19 +6,20 @@
 
 import sys
 
+from psycopg import sql
 from psycopg.types.json import Jsonb
 
-from app.db.connection import connect
+from app.db.connection import Connection, connect
 
 RUN = "SAMPLE"  # the screens show a SAMPLE DATA label for this run
 NOTICE = "SAMPLE DATA: Branch hours"
 
 
-def at(time):
+def at(time: str) -> str:
     return f"2027-01-01 {time}+06:00"
 
 
-def points(*pairs):
+def points(*pairs: tuple[int, str]) -> list[dict]:
     return [{"points": number, "why": why} for number, why in pairs]
 
 
@@ -111,16 +112,17 @@ CASE_BANKS = [dict(case_id="S-1", bank="BCB", role="VICTIM"), dict(case_id="S-1"
               dict(case_id="S-2", bank="BCB", role="VICTIM"), dict(case_id="S-3", bank="NEON", role="VICTIM")]
 
 
-def insert(db, table, row):
-    db.execute(f"INSERT INTO {table} ({', '.join(row)}) VALUES ({', '.join(f'%({name})s' for name in row)})", row)
+def insert(db: Connection, table: str, row: dict) -> None:
+    db.execute(sql.SQL("INSERT INTO {} ({}) VALUES ({})").format(
+        sql.Identifier(table), sql.SQL(", ").join(map(sql.Identifier, row)), sql.SQL(", ").join(map(sql.Placeholder, row))), row)
 
 
-def remove(db):
+def remove(db: Connection) -> None:
     db.execute("DELETE FROM runs WHERE run_key = %s", [RUN])  # every run table follows
     db.execute("DELETE FROM notices WHERE title = %s", [NOTICE])
 
 
-def load(db):
+def load(db: Connection) -> None:
     remove(db)
     insert(db, "runs", dict(run_key=RUN, status="ENDED", created_at_real=at("00:00")))
     for table, rows in {"cases": CASES, "case_banks": CASE_BANKS, **ROWS}.items():

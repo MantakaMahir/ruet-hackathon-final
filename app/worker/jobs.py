@@ -5,7 +5,8 @@ A job with a unique_key exists once. Adding it again wakes it up instead of maki
 """
 from datetime import datetime, timedelta, timezone
 
-from app.worker.database import all_rows, as_json, one, run_sql
+from app.db.connection import Connection
+from app.worker.database import all_rows, as_json, one, run_sql, the_row
 
 MAX_ATTEMPTS = 6
 
@@ -14,8 +15,8 @@ def real_now() -> datetime:
     return datetime.now(timezone.utc)
 
 
-def add_job(db, run_key: str, kind: str, *, name: str, case_id: str | None = None, message_id: str | None = None,
-            payload: dict | None = None, in_seconds: float = 0) -> None:
+def add_job(db: Connection, run_key: str, kind: str, *, name: str, case_id: str | None = None,
+            message_id: str | None = None, payload: dict | None = None, in_seconds: float = 0) -> None:
     """`name` makes the job unique inside its run."""
     db.execute(
         "INSERT INTO jobs (run_key, case_id, message_id, kind, payload, unique_key, due_at_real)"
@@ -28,7 +29,7 @@ def add_job(db, run_key: str, kind: str, *, name: str, case_id: str | None = Non
     )
 
 
-def wake_case(db, run_key: str, case_id: str, in_seconds: float = 0) -> None:
+def wake_case(db: Connection, run_key: str, case_id: str, in_seconds: float = 0) -> None:
     """Ask the worker to look at this case again. This is how every event reaches a case."""
     add_job(db, run_key, "ADVANCE_CASE", name=f"case:{case_id}", case_id=case_id, in_seconds=in_seconds)
 
@@ -58,7 +59,7 @@ def finish_job(job: dict, again_in: float | None) -> None:
 
 def fail_job(job: dict, error: str) -> None:
     """Try again, a little later each time. After MAX_ATTEMPTS the job is marked FAILED for the admin page."""
-    attempts = one("SELECT attempts FROM jobs WHERE id = %s", job["id"])["attempts"]
+    attempts = the_row("SELECT attempts FROM jobs WHERE id = %s", job["id"])["attempts"]
     status = "FAILED" if attempts >= MAX_ATTEMPTS else "READY"
     run_sql(
         "UPDATE jobs SET status = %s, last_error = %s, due_at_real = %s WHERE id = %s",

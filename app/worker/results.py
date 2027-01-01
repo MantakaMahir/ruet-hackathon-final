@@ -1,9 +1,9 @@
 """Turn finished actions into evidence, freezes and steps. Each result is handled once."""
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from app.worker.actions import case_actions
 from app.worker.clock import city_now
-from app.worker.database import db, one, run_sql
+from app.worker.database import db, one, run_sql, the_row
 from app.worker.handle import save_statement
 from app.worker.money import HOLDING
 from app.worker.records import record_step
@@ -81,7 +81,7 @@ def save_freeze_result(run: RunState, case_id: str, action: dict, result: dict) 
             frozen_total(run.key, case_id), run.key, case_id)
 
 
-def temporary_end(run: RunState, action: dict, result: dict):
+def temporary_end(run: RunState, action: dict, result: dict) -> datetime | None:
     """When the bank's document says a temporary freeze ends. None for a permanent one."""
     if result["kind"] != "TEMPORARY":
         return None
@@ -91,6 +91,6 @@ def temporary_end(run: RunState, action: dict, result: dict):
 
 
 def frozen_total(run_key: str, case_id: str, account_id: str | None = None) -> int:
-    return one("SELECT coalesce(sum(amount), 0)::bigint AS total FROM freezes WHERE run_key = %s AND case_id = %s"
+    return the_row("SELECT coalesce(sum(amount), 0)::bigint AS total FROM freezes WHERE run_key = %s AND case_id = %s"
                " AND (%s::text IS NULL OR account_id = %s) AND status = ANY(%s)",
                run_key, case_id, account_id, account_id, list(HOLDING))["total"]

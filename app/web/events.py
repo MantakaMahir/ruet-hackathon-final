@@ -52,5 +52,5 @@ def health() -> JSONResponse:
             ).fetchone()
     except Exception:
         return JSONResponse({"ok": False, "database": False, "worker_seen_seconds_ago": None}, 503)
-    seen = None if row["seconds"] is None else max(0, int(row["seconds"]))
+    seen = None if not row or row["seconds"] is None else max(0, int(row["seconds"]))
     return JSONResponse({"ok": True, "database": True, "worker_seen_seconds_ago": seen})

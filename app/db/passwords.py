@@ -8,16 +8,15 @@ import os
 COST, BLOCK, PARALLEL = 2**14, 8, 1
 
 
-def hash_password(password):
+def hash_password(password: str) -> str:
     salt = os.urandom(16)
     digest = hashlib.scrypt(password.encode(), salt=salt, n=COST, r=BLOCK, p=PARALLEL)
     return "scrypt$" + base64.b64encode(salt).decode() + "$" + base64.b64encode(digest).decode()
 
 
-def check_password(password, stored):
+def check_password(password: str, stored: str) -> bool:
     try:
-        _, salt, digest = stored.split("$")
-        salt, digest = base64.b64decode(salt), base64.b64decode(digest)
+        salt, digest = (base64.b64decode(part) for part in stored.split("$")[1:])
     except ValueError:
         return False
     given = hashlib.scrypt(password.encode(), salt=salt, n=COST, r=BLOCK, p=PARALLEL)

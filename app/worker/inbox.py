@@ -6,8 +6,10 @@ import uuid
 
 from psycopg.types.json import Jsonb
 
+from app.db.connection import Connection
 
-def save_event(db, city_url: str, event: dict) -> bool:
+
+def save_event(db: Connection, city_url: str, event: dict) -> bool:
     """Store the raw event under (run_key, n). False if we already had it."""
     city_run_id, n = event["run_id"], event["n"]
     # Two events of one run can arrive together. The lock lets only one of them create the run.
@@ -20,7 +22,7 @@ def save_event(db, city_url: str, event: dict) -> bool:
     return saved.rowcount == 1
 
 
-def find_run(db, city_url: str, event: dict) -> str | None:
+def find_run(db: Connection, city_url: str, event: dict) -> str | None:
     """Our run for this event, or None if it starts a new run."""
     run = db.execute(
         "SELECT run_key, status FROM runs WHERE city_url = %s AND city_run_id = %s"
@@ -38,7 +40,7 @@ def find_run(db, city_url: str, event: dict) -> str | None:
     return run["run_key"] if run["status"] == "JOINING" else None
 
 
-def create_run(db, city_url: str, city_run_id: str) -> str:
+def create_run(db: Connection, city_url: str, city_run_id: str) -> str:
     """Start a new run, and end older runs that had the same city id."""
     db.execute("UPDATE runs SET status = 'ENDED' WHERE city_url = %s AND city_run_id = %s", [city_url, city_run_id])
     run_key = uuid.uuid4().hex[:12]

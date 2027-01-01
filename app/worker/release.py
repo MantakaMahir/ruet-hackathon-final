@@ -15,7 +15,7 @@ from app.worker.actions import ask_city, case_actions
 from app.worker.caller import answer, ask_caller, claim_and_story, compare_files, read_answers, still_waiting
 from app.worker.clock import city_now, seconds_per_minute
 from app.worker.closing import close_case
-from app.worker.database import one
+from app.worker.database import one, the_row
 from app.worker.money import live_freezes, look_up
 from app.worker.records import record_step
 from app.worker.results import save_results
@@ -27,7 +27,7 @@ SIM_HOURS = 72    # city notice: after a SIM change, a correct code proves nothi
 
 async def advance(run: RunState, case: dict) -> float | None:
     case_id = case["case_id"]
-    message = one("SELECT * FROM messages WHERE run_key = %s AND case_id = %s ORDER BY at, message_id LIMIT 1",
+    message = the_row("SELECT * FROM messages WHERE run_key = %s AND case_id = %s ORDER BY at, message_id LIMIT 1",
                   run.key, case_id)["read_result"]
     save_results(run, case_id)
     for sent in case_actions(run.key, case_id, "RELEASE_FREEZE"):  # already decided: only the answer is missing
@@ -104,13 +104,13 @@ async def finish(run: RunState, case_id: str, sent: dict) -> float | None:
                             {"frozen_amount": freeze["amount"], "why": "The bank did not accept the release."})
 
 
-def check_identity(run: RunState, account: dict, rows: list[dict], code: dict, asked: list[dict]) -> tuple[bool, str]:
+def check_identity(run: RunState, account: dict, rows: list[dict], code: dict | None, asked: list[dict]) -> tuple[bool, str]:
     """The full check for a caller who does not own the account: the right code and the recent activity."""
     now = city_now(run.row())
     changed = account.get("sim_changed")
     if changed and now - datetime.fromisoformat(changed) < timedelta(hours=SIM_HOURS):
         return False, "The SIM of this account changed in the last 72 hours, so a code proves nothing."
-    sent = (code["result"] or {}).get("code")
+    sent = ((code and code["result"]) or {}).get("code")
     given = next((answer(run.key, a).get("text") or "" for a in asked if a["body"]["info"] == "ONE_TIME_CODE"), "")
     if not sent or str(sent) not in checks.clean(given):
         return False, "The caller did not give the code sent to the phone of this account."

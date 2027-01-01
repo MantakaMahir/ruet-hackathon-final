@@ -26,7 +26,7 @@ TRIES = 4                 # for lookups and for SLOW_DOWN
 
 
 class CityError(Exception):
-    def __init__(self, status: int, code: str, details: dict | None = None):
+    def __init__(self, status: int, code: str, details: dict | None = None) -> None:
         super().__init__(f"{status} {code}")
         self.status = status
         self.code = code
@@ -52,11 +52,11 @@ class UnknownResult(CityError):
 class RateLimit:
     """At most REQUESTS_PER_WINDOW requests in any WINDOW_S seconds."""
 
-    def __init__(self):
-        self.sent = deque()
+    def __init__(self) -> None:
+        self.sent: deque[float] = deque()
         self.lock = asyncio.Lock()
 
-    async def wait(self):
+    async def wait(self) -> None:
         async with self.lock:
             while True:
                 now = time.monotonic()
@@ -69,14 +69,14 @@ class RateLimit:
 
 
 class CityClient:
-    def __init__(self, url: str, key: str, transport: httpx.AsyncBaseTransport | None = None):
+    def __init__(self, url: str, key: str, transport: httpx.AsyncBaseTransport | None = None) -> None:
         self.http = httpx.AsyncClient(
             base_url=url.rstrip("/"), headers={"Authorization": f"Bearer {key}"},
             timeout=httpx.Timeout(15.0, connect=5.0), transport=transport,
         )
-        self.limits = defaultdict(RateLimit)  # one for each run id
+        self.limits: defaultdict[str, RateLimit] = defaultdict(RateLimit)  # one for each run id
 
-    async def close(self):
+    async def close(self) -> None:
         await self.http.aclose()
 
     async def get(self, run_id: str, path: str, params: dict | None = None) -> dict:
@@ -92,7 +92,7 @@ class CityClient:
 
     async def documents(self, run_id: str) -> list[dict]:
         """All documents of this run, every page."""
-        found = []
+        found: list[dict] = []
         while True:
             page = await self.get(run_id, "/documents", {"limit": 50, "offset": len(found)})
             found += page["documents"]
@@ -102,7 +102,9 @@ class CityClient:
     async def post(self, run_id: str, path: str, body: dict, key: str | None = None) -> dict:
         """Something that changes the city. Sent once. Only SLOW_DOWN is retried here."""
         headers = {"Idempotency-Key": key} if key else {}
-        for attempt in range(TRIES):
+        attempt = 0
+        while True:
+            attempt += 1
             await self.limits[run_id].wait()
             try:
                 response = await self.http.post(f"/v1/runs/{run_id}{path}", json=body, headers=headers)
@@ -113,12 +115,12 @@ class CityClient:
             if response.is_success:
                 return response.json()
             error = read_error(response)
-            if error.code != "SLOW_DOWN" or attempt == TRIES - 1:
+            if error.code != "SLOW_DOWN" or attempt == TRIES:
                 raise error
             await asyncio.sleep(1)
 
     async def _lookup(self, run_id: str, path: str, params: dict | None) -> httpx.Response:
-        error = None
+        error = CityError(0, "NOT_SENT")
         for attempt in range(TRIES):
             if attempt:
                 await asyncio.sleep(attempt)

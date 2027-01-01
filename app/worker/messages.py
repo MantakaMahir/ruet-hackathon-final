@@ -12,7 +12,7 @@ from app.city.client import CityError, RunOver, UnknownResult
 from app.fraud.rules import CITY, document_problem
 from app.worker import cases
 from app.worker.clock import city_now
-from app.worker.database import all_rows, as_json, db, one, run_sql
+from app.worker.database import all_rows, as_json, db, one, run_sql, the_row
 from app.worker.files import read_file
 from app.worker.handle import save_statement
 from app.worker.records import save_usage
@@ -29,7 +29,7 @@ SPAM_REPLY = {
 
 async def read_new_message(run: RunState, job: dict) -> None:
     message_id = job["message_id"]
-    message = one("SELECT * FROM messages WHERE run_key = %s AND message_id = %s", run.key, message_id)
+    message = the_row("SELECT * FROM messages WHERE run_key = %s AND message_id = %s", run.key, message_id)
     files = asyncio.create_task(read_files(run, message, job["payload"]["attachments"]))
     try:
         read = await read_text(run, message, job["payload"]["accounts"])
@@ -39,7 +39,7 @@ async def read_new_message(run: RunState, job: dict) -> None:
         await files
     finally:
         await asyncio.gather(files, return_exceptions=True)
-    problems = one("SELECT read_result -> 'problems' AS p FROM messages WHERE run_key = %s AND message_id = %s",
+    problems = the_row("SELECT read_result -> 'problems' AS p FROM messages WHERE run_key = %s AND message_id = %s",
                    run.key, message_id)["p"]
     await cases.place_message(run, message, read, [p for p in problems if p not in read.unsure_about],
                               job["payload"]["accounts"])
@@ -54,13 +54,14 @@ async def read_text(run: RunState, message: dict, accounts: list[str]) -> Messag
         return MessageRead.model_validate(message["read_result"]["read"])
     step = await ai.read_message(message["text"], message["transfer_ref"], accounts)
     save_usage(run.key, step.usage, message_id=message["message_id"])
-    saved = {"read": step.data.model_dump(), "problems": step.problems, "without_ai": step.used_fallback,
+    read = step.data
+    saved = {"read": read.model_dump(), "problems": step.problems, "without_ai": step.used_fallback,
              "accounts": accounts}
     run_sql("UPDATE messages SET read_result = %s WHERE run_key = %s AND message_id = %s",
             as_json(saved), run.key, message["message_id"])
-    log.info("message=%s intent=%s story=%s without_ai=%s", message["message_id"], step.data.intent,
-             step.data.story_type, step.used_fallback)
-    return step.data
+    log.info("message=%s intent=%s story=%s without_ai=%s", message["message_id"], read.intent,
+             read.story_type, step.used_fallback)
+    return read
 
 
 async def read_files(run: RunState, message: dict, files: list[dict]) -> None:
@@ -83,9 +84,10 @@ async def reply_without_case(run: RunState, message: dict, read: MessageRead) ->
         await run.load_rules()
         step = await ai.answer_question(message["text"], read.language, documents_for_answers(run, message["bank"]))
         save_usage(run.key, step.usage, message_id=message["message_id"])
-        text, sources = step.data.answer, step.data.document_ids
-        reason = "Answered from current documents" if step.data.answered else \
-            "Our documents do not answer this: " + "; ".join(step.data.unsure_about)
+        answer = step.data
+        text, sources = answer.answer, answer.document_ids
+        reason = "Answered from current documents" if answer.answered else \
+            "Our documents do not answer this: " + "; ".join(answer.unsure_about)
     await send_reply(run, message["message_id"], text, reason, sources)
 
 

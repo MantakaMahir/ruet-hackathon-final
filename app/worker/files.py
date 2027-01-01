@@ -3,7 +3,7 @@ import logging
 
 from app.ai import steps as ai
 from app.city.client import CityError, RunOver
-from app.worker.database import as_json, one, run_sql
+from app.worker.database import as_json, run_sql, the_row
 from app.worker.records import save_usage
 from app.worker.run_state import RunState
 
@@ -14,7 +14,7 @@ async def read_file(run: RunState, file_id: str) -> bool:
     """Download one PDF and save what it says. It is only a claim until the records agree.
 
     False if there is nothing new. A failed download never stops the case: its next look tries again."""
-    row = one("SELECT * FROM evidence WHERE run_key = %s AND evidence_id = %s", run.key, file_id)
+    row = the_row("SELECT * FROM evidence WHERE run_key = %s AND evidence_id = %s", run.key, file_id)
     if "read" in row["read_result"]:
         return False
     try:

@@ -46,7 +46,8 @@ def claim_and_story(run_key: str, case_id: str, read: dict) -> tuple[dict, str]:
     """What the first message says, with the caller's later answers added."""
     claim = dict(read["claims"])
     # A quarrel, or a wish to have someone else frozen, is never a theft by itself.
-    story = {"DISPUTE": "GOODS_QUARREL", "REQUEST_FREEZE_OTHER": "NOT_A_LOSS"}.get(read["intent"], read["story_type"])
+    other = {"DISPUTE": "GOODS_QUARREL", "REQUEST_FREEZE_OTHER": "NOT_A_LOSS"}
+    story: str = other[read["intent"]] if read["intent"] in other else read["story_type"]
     for row in all_rows("SELECT read_result -> 'read' AS later FROM evidence WHERE run_key = %s AND case_id = %s"
                         " AND kind = 'STATEMENT' AND read_result ? 'read' ORDER BY at", run_key, case_id):
         later = row["later"]
