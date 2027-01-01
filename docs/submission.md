@@ -50,7 +50,7 @@ OPTIONAL TASKS: all four are built.
 
 2. Money map. Open a theft case and click "Money path": every move of the money, bank by bank. "Freezes", next to it, shows what was frozen. Example: run R-52, case K-2.
 
-3. Officer corrections. Sign in as the bank that holds the account, open a case, go to a "Freeze" step, click "Is this decision wrong?", choose, write why and save. In a later, similar case, the decision names the correction, says if it was followed and why, and changes the points by 15. Two examples with the NEON login: in run R-36, case K-1, step "Freeze: NB-7315", the correction took 15 points away. In run R-42, case K-1, it was read but not followed, because the records showed stronger signs.
+3. Officer corrections. Sign in as the bank that holds the account, open a case, go to a "Freeze" step, click "Is this decision wrong?", choose, write why and save. In a later, similar case, the decision names the correction, says if it was followed and why, and changes the points by 15. Two examples with the NEON login: in run R-36, case K-1, step "Freeze: NB-7315", the correction took 15 points away (click "Why this score"). In run R-42, case K-1, it was read but not followed, because the records showed stronger signs.
 
 4. Private logs. Run this on the server with the victim's phone number. It should find nothing:
 sudo journalctl -u golden-hour-web -u golden-hour-worker | grep "<number>"
